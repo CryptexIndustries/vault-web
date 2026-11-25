@@ -2,6 +2,12 @@
 
 Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the Android & iOS tab of the changelog page show that version's section.
 
+## Unreleased
+
+### Added
+
+- Search also looks at a login's website addresses, so `github` finds a login for github.com under any name. The new `url:` filter searches website addresses only.
+
 ## 0.7.0 - 2026-11-26
 
 ### Added

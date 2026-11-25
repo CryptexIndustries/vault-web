@@ -8253,6 +8253,10 @@ msgstr "Pretraži po bilješci"
 msgid "Search by tag"
 msgstr "Pretraži po oznaci"
 
+#: app/(app)/(tabs)/vault/search.tsx
+msgid "Search by website"
+msgstr "Pretraži po web-mjestu"
+
 #: app/(app)/(tabs)/devices.tsx
 msgid "Search devices"
 msgstr "Pretraži uređaje"
@@ -8290,10 +8294,10 @@ msgstr "Pretraži dijeljene poveznice"
 msgid "Search your vault"
 msgstr "Pretraži trezor"
 
-#. name:, tag: and note: are search syntax; keep them as typed
+#. name:, tag:, note: and url: are search syntax; keep them as typed
 #: app/(app)/(tabs)/vault/search.tsx
-msgid "Search… try name: tag: or note:"
-msgstr "Pretraži… probaj name: tag: ili note:"
+msgid "Search… try name: tag: note: or url:"
+msgstr "Pretraži… probaj name: tag: note: ili url:"
 
 #. Shared link for text that has no label
 #. Signaling server app secret
@@ -10928,6 +10932,7 @@ msgstr "Web-aplikacija, aplikacije za Android i iOS, proširenje za preglednik"
 msgid "WebAuthn PRF is not available on mobile yet."
 msgstr "WebAuthn PRF još nije dostupan na mobitelu."
 
+#: app/(app)/(tabs)/vault/search.tsx
 #: app/(app)/share/index.tsx
 #: src/components/about-sheet.tsx
 msgid "Website"

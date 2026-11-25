@@ -8,6 +8,7 @@ import {
     sortCredentials,
 } from "@/utils/credential-search";
 import { CredentialConstants } from "@cryptex-industries/vault-core/consts";
+import { CredentialURLMatchMode } from "@cryptex-industries/vault-core/proto";
 import { VaultCredential } from "@cryptex-industries/vault-core/vault-utils/vault";
 
 function cred(
@@ -53,16 +54,17 @@ describe("credential search", () => {
         expect(items).toEqual(original);
     });
 
-    it("parses free text and tag/note identifiers", () => {
+    it("parses free text and name/tag/note/url identifiers", () => {
         expect(
             parseSearchQuery(
-                'github name:git tag:work,personal note:"vpn key"',
+                'github name:git tag:work,personal note:"vpn key" url:example.com',
             ),
         ).toEqual({
             freeText: "github",
             nameTerms: ["git"],
             tagTerms: ["work", "personal"],
             noteTerms: ["vpn key"],
+            urlTerms: ["example.com"],
         });
     });
 
@@ -101,13 +103,19 @@ describe("credential search", () => {
     });
 
     it("suggests trailing field prefixes and preserves existing filters", () => {
-        expect(searchFieldSuggestions("")).toEqual(["name", "tag", "note"]);
+        expect(searchFieldSuggestions("")).toEqual([
+            "name",
+            "tag",
+            "note",
+            "url",
+        ]);
         expect(searchFieldSuggestions("N")).toEqual(["name", "note"]);
         expect(searchFieldSuggestions("tag:work na")).toEqual(["name"]);
         expect(searchFieldSuggestions("tag:work ")).toEqual([
             "name",
             "tag",
             "note",
+            "url",
         ]);
         for (const query of ["tag:", "tag:na", "github", 'note:"na']) {
             expect(searchFieldSuggestions(query)).toEqual([]);
@@ -123,7 +131,7 @@ describe("credential search", () => {
             cred({ ID: "1", Name: "Alpha", Tags: "work" }),
             cred({ ID: "2", Name: "Beta" }),
         ];
-        for (const query of ["", "name:", "tag:", "NOTE: "]) {
+        for (const query of ["", "name:", "tag:", "NOTE: ", "url:"]) {
             expect(filterCredentials(items, query)).toEqual(items);
         }
         expect(filterCredentials(items, "tag:work name:")).toEqual([items[0]]);
@@ -161,10 +169,30 @@ describe("credential search", () => {
             filterCredentials(items, 'name:"Alpha Team",Beta tag:work'),
         ).toEqual([items[0]]);
         expect(filterCredentials(items, "ALICE")).toEqual([items[0]]);
-        expect(filterCredentials(items, "only-url.example")).toEqual([]);
-        expect(
-            filterCredentials(items, "only-url.example", { includeURLs: true }),
-        ).toEqual([items[0]]);
+        expect(filterCredentials(items, "only-url.example")).toEqual([
+            items[0],
+        ]);
+    });
+
+    it("matches primary and additional URLs in free text and url: filters", () => {
+        const items = [
+            cred({
+                ID: "1",
+                Name: "Work login",
+                URL: "https://github.com/login",
+                AdditionalURLs: [
+                    {
+                        URL: "https://gitlab.example.org",
+                        MatchMode: CredentialURLMatchMode.ExactHost,
+                    },
+                ],
+            }),
+            cred({ ID: "2", Name: "Bank", URL: "https://bank.example" }),
+        ];
+        expect(filterCredentials(items, "gitlab.example")).toEqual([items[0]]);
+        expect(filterCredentials(items, "url:bank,gitlab")).toEqual(items);
+        expect(filterCredentials(items, "url:github name:bank")).toEqual([]);
+        expect(filterCredentials(items, "url:work")).toEqual([]);
     });
 
     it("sorts by name and modified timestamps", () => {

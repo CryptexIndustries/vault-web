@@ -8253,6 +8253,10 @@ msgstr "Search by note"
 msgid "Search by tag"
 msgstr "Search by tag"
 
+#: app/(app)/(tabs)/vault/search.tsx
+msgid "Search by website"
+msgstr "Search by website"
+
 #: app/(app)/(tabs)/devices.tsx
 msgid "Search devices"
 msgstr "Search devices"
@@ -8290,10 +8294,10 @@ msgstr "Search shared links"
 msgid "Search your vault"
 msgstr "Search your vault"
 
-#. name:, tag: and note: are search syntax; keep them as typed
+#. name:, tag:, note: and url: are search syntax; keep them as typed
 #: app/(app)/(tabs)/vault/search.tsx
-msgid "Search… try name: tag: or note:"
-msgstr "Search… try name: tag: or note:"
+msgid "Search… try name: tag: note: or url:"
+msgstr "Search… try name: tag: note: or url:"
 
 #. Shared link for text that has no label
 #. Signaling server app secret
@@ -10928,6 +10932,7 @@ msgstr "Web app, Android & iOS apps, browser extension"
 msgid "WebAuthn PRF is not available on mobile yet."
 msgstr "WebAuthn PRF is not available on mobile yet."
 
+#: app/(app)/(tabs)/vault/search.tsx
 #: app/(app)/share/index.tsx
 #: src/components/about-sheet.tsx
 msgid "Website"

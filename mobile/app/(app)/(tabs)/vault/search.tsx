@@ -15,6 +15,7 @@ import {
     AlignLeft,
     Copy,
     FileKey,
+    Globe,
     Search,
     Tag,
     Type,
@@ -115,7 +116,9 @@ export default function VaultSearchScreen() {
                                 ? Type
                                 : field === "tag"
                                   ? Tag
-                                  : AlignLeft;
+                                  : field === "note"
+                                    ? AlignLeft
+                                    : Globe;
                         const label =
                             field === "name"
                                 ? t({
@@ -127,16 +130,20 @@ export default function VaultSearchScreen() {
                                         message: "Tag",
                                         comment: "Search field: item tag",
                                     })
-                                  : t({
-                                        message: "Note",
-                                        comment: "Search field: item notes",
-                                    });
+                                  : field === "note"
+                                    ? t({
+                                          message: "Note",
+                                          comment: "Search field: item notes",
+                                      })
+                                    : t`Website`;
                         const searchByLabel =
                             field === "name"
                                 ? t`Search by name`
                                 : field === "tag"
                                   ? t`Search by tag`
-                                  : t`Search by note`;
+                                  : field === "note"
+                                    ? t`Search by note`
+                                    : t`Search by website`;
                         const keyword = `${field}:`;
                         return (
                             <Pressable
@@ -224,9 +231,9 @@ export default function VaultSearchScreen() {
                         else inputRef.current?.blur();
                     }}
                     placeholder={t({
-                        message: "Search… try name: tag: or note:",
+                        message: "Search… try name: tag: note: or url:",
                         comment:
-                            "name:, tag: and note: are search syntax; keep them as typed",
+                            "name:, tag:, note: and url: are search syntax; keep them as typed",
                     })}
                     accessibilityLabel={t`Search your vault`}
                     autoCapitalize="none"

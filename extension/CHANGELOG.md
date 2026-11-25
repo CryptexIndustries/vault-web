@@ -2,6 +2,12 @@
 
 Each `extension-vX.Y.Z` release and the Extension tab of the changelog page show that version's section. The extension's version follows the web app's, so a version can have no extension changes.
 
+## Unreleased
+
+### Added
+
+- Search also looks at a login's website addresses, so `github` finds a login for github.com under any name. The new `url:` filter searches website addresses only.
+
 ## 1.13.0 - 2026-11-26
 
 ### Fixed

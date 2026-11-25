@@ -6,7 +6,7 @@ import { CredentialConstants } from "@/utils/consts";
 import type { VaultCredential } from "@cryptex-industries/vault-core/vault-utils/vault";
 import { getSSHKeyInfo } from "@/utils/ssh-key";
 
-const FIELDS = ["name", "tag", "note"] as const;
+const FIELDS = ["name", "tag", "note", "url"] as const;
 type Field = (typeof FIELDS)[number];
 
 export function parseTags(tags?: string): string[] {
@@ -18,10 +18,15 @@ export function parseTags(tags?: string): string[] {
 }
 
 function parseSearchQuery(query: string) {
-    const terms: Record<Field, string[]> = { name: [], tag: [], note: [] };
+    const terms: Record<Field, string[]> = {
+        name: [],
+        tag: [],
+        note: [],
+        url: [],
+    };
 
     const remaining = query.replace(
-        /(^|\s)(name|tag|note):((?:"[^"]*"|[^,\s]+)(?:\s*,\s*(?:"[^"]*"|[^,\s]+))*)/g,
+        /(^|\s)(name|tag|note|url):((?:"[^"]*"|[^,\s]+)(?:\s*,\s*(?:"[^"]*"|[^,\s]+))*)/g,
         (_match, whitespace: string, field: Field, raw: string) => {
             for (const part of raw.matchAll(/"([^"]*)"|([^,]+)/g)) {
                 const value = (part[1] ?? part[2] ?? "").trim();
@@ -33,7 +38,7 @@ function parseSearchQuery(query: string) {
 
     // Drop bare trailing prefixes (e.g. `name:`) so they don't filter as free text.
     const freeText = remaining
-        .replace(/(^|\s)(name|tag|note):\s*$/i, "$1")
+        .replace(/(^|\s)(name|tag|note|url):\s*$/i, "$1")
         .trim()
         .replace(/\s+/g, " ");
 
@@ -57,6 +62,10 @@ export function credentialMatchesSearch(
 ): boolean {
     const { terms, freeText } = parseSearchQuery(query);
     const tags = parseTags(credential.Tags);
+    const urls = [
+        credential.URL,
+        ...credential.AdditionalURLs.map((rule) => rule.URL),
+    ];
 
     const freeOk =
         !freeText ||
@@ -64,6 +73,7 @@ export function credentialMatchesSearch(
             credential.Name,
             credential.Username,
             credential.Notes,
+            ...urls,
             credential.Passkey?.RPID ?? "",
             credential.Passkey?.UserName ?? "",
             credential.Passkey?.UserDisplayName ?? "",
@@ -76,11 +86,12 @@ export function credentialMatchesSearch(
         freeOk &&
         matchesAny(terms.name, [credential.Name]) &&
         matchesAny(terms.tag, tags) &&
-        matchesAny(terms.note, [credential.Notes])
+        matchesAny(terms.note, [credential.Notes]) &&
+        matchesAny(terms.url, urls)
     );
 }
 
-/** Trailing word-boundary token that can complete to name:/tag:/note:. */
+/** Trailing word-boundary token that can complete to a search field. */
 function autocompleteToken(query: string): string | null {
     const match = query.match(/(?:^|\s)([a-z]*)$/i);
     if (!match) return null;
@@ -161,7 +172,7 @@ export function CredentialSearch({
                 aria-controls={listId}
                 aria-activedescendant={activeOptionId}
                 aria-haspopup="listbox"
-                placeholder="Search… try name: tag: or note:"
+                placeholder="Search… try name: tag: note: or url:"
                 value={value}
                 autoComplete="off"
                 spellCheck={false}

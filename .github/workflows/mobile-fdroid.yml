@@ -50,7 +50,11 @@ jobs:
           # superseded digests, so a digest pin breaks once F-Droid rebuilds
           # it; the log records which image built this run.
           image=registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie
-          docker pull --quiet "$image"
+          for attempt in 1 2 3 4 5; do
+            docker pull --quiet "$image" && break
+            if [ "$attempt" = 5 ]; then exit 1; fi
+            sleep $((attempt * 30))
+          done
           echo "F-Droid build image: $(docker image inspect --format '{{index .RepoDigests 0}}' "$image")"
           docker run --rm \
             --mount "type=bind,source=$GITHUB_WORKSPACE,target=/app,readonly" \

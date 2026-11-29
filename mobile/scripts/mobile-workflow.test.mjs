@@ -272,6 +272,7 @@ test("release triggers select preproduction manually and production only for tag
     assert.deepEqual(workflow.jobs.fdroid_release.needs, [
         "fdroid_sign",
         "google_play_sign",
+        "app_store",
     ]);
 });
 

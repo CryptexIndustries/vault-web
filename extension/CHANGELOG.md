@@ -8,6 +8,10 @@ Each `extension-vX.Y.Z` release and the Extension tab of the changelog page show
 
 - Search also looks at a login's website addresses, so `github` finds a login for github.com under any name. The new `url:` filter searches website addresses only.
 
+### Fixed
+
+- Vaults take less browser storage. The extension no longer keeps a second copy of each encrypted vault.
+
 ## 1.13.0 - 2026-11-26
 
 ### Fixed

@@ -91,8 +91,8 @@ export class VaultMetadataDatabase extends Dexie {
 
     constructor() {
         super("vaultDB");
-        this.version(2).stores({
-            vaults: "++id, data",
+        this.version(3).stores({
+            vaults: "++id",
             keyPairs: "keyId, createdAt, status",
         });
     }

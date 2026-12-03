@@ -19,7 +19,10 @@ const toOrigin = (value: string | undefined) => {
 };
 
 /** Build the application CSP from the running container's public settings. */
-export const createContentSecurityPolicy = (env: ContentSecurityPolicyEnv) => {
+export const createContentSecurityPolicy = (
+    env: ContentSecurityPolicyEnv,
+    scriptHashes = "",
+) => {
     const appOrigin = toOrigin(env.NEXT_PUBLIC_APP_URL);
     const apiOrigin = env.NEXT_PUBLIC_CLOUD_ENABLED
         ? toOrigin(
@@ -51,7 +54,7 @@ export const createContentSecurityPolicy = (env: ContentSecurityPolicyEnv) => {
         "default-src 'self'",
         "base-uri 'self'",
         "object-src 'none'",
-        "script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com https://js.stripe.com",
+        `script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com https://js.stripe.com ${scriptHashes}`.trimEnd(),
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data: blob:",
         "font-src 'self' data:",
@@ -87,13 +90,16 @@ export const turnstileMobileContentSecurityPolicy = [
  * CSP for the public /s/<id> share page. The page talks only to its own
  * origin; the decryption key never leaves the browser.
  */
-export const shareRecipientContentSecurityPolicy = (development: boolean) =>
+export const shareRecipientContentSecurityPolicy = (
+    development: boolean,
+    scriptHashes: string,
+) =>
     [
         "default-src 'none'",
         "base-uri 'none'",
         "object-src 'none'",
         // libsodium runs Argon2id for passphrase-protected shares.
-        "script-src 'self' 'wasm-unsafe-eval'",
+        `script-src 'self' 'wasm-unsafe-eval' ${scriptHashes}`.trimEnd(),
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data:",
         "font-src 'self' data:",

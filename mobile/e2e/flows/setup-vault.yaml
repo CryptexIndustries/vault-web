@@ -48,6 +48,9 @@ appId: ${CRYPTEX_APP_ID}
           - assertVisible: Additional key protection
 - tapOn:
       id: create-vault
+- assertVisible: Pick the app you're moving from.*
+- tapOn:
+      id: create-vault
 - runFlow:
       when:
           visible: Failed to create vault.*

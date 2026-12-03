@@ -5,7 +5,6 @@ import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { Archive, Download, FileJson } from "lucide-react-native";
 import { useAtomValue } from "jotai";
-import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 
 import { vaultToJSONString } from "@cryptex-industries/vault-core/vault-utils/import-export";
@@ -20,7 +19,10 @@ import {
 } from "@cryptex-industries/vault-core/vault-utils/encryption";
 import { serializeVault } from "@/app_lib/vault-utils/storage";
 import { unlockedVaultAtom, unlockedVaultMetadataAtom } from "@/utils/atoms";
-import { getVaultDEKFromSession } from "@/utils/vault-session";
+import {
+    getVaultDEKFromSession,
+    getVaultSessionGeneration,
+} from "@/utils/vault-session";
 import { useSecretRelease } from "@/utils/secret-release";
 import { shareSecretFile } from "@/utils/secret-share";
 import { BACKUP_FILE_EXTENSION } from "@cryptex-industries/vault-core/consts";
@@ -36,31 +38,42 @@ import {
 } from "@/components/unlocked/unlocked-ui";
 import { Dialog, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { InlineNotice } from "@/components/inline-notice";
-import { ImportWizard } from "@/components/vault-import/import-wizard";
+import {
+    ImportResultPanel,
+    ImportWizard,
+    type ImportSummary,
+} from "@/components/vault-import/import-wizard";
+import { Snackbar, useSnackbar } from "@/components/snackbar";
 import { isProtectionPhraseKind } from "@/components/vault-security/additional-key-protection-options";
 import { uint8ToBase64 } from "@cryptex-industries/vault-core/encoding";
-import { readPickedImportFile } from "@/utils/mobile-import-picker";
-import {
-    ensureSecretTempFilesReady,
-    writeSecretTempFile,
-} from "@/utils/secret-temp-files";
+import { writeSecretTempFile } from "@/utils/secret-temp-files";
 
 const SESSION_ENDED = msg`Vault session expired. Unlock and try again.`;
+
+type Sheet = "import" | "encrypted";
+const isSheet = (pane?: string): pane is Sheet =>
+    pane === "import" || pane === "encrypted";
 
 export function ImportExportScreen({
     view = "root",
 }: {
-    view?: "root" | "import" | "plain";
+    view?: "root" | "plain";
 }) {
     const { t } = useLingui();
     const params = useLocalSearchParams<{ pane?: string }>();
-    const [pane, setPane] = useState<"root" | "import" | "encrypted" | "plain">(
-        params.pane === "encrypted" ? "encrypted" : view,
+    const [pane, setPane] = useState<"root" | "plain" | Sheet>(
+        isSheet(params.pane) ? params.pane : view,
     );
     useEffect(() => {
-        if (params.pane === "encrypted") setPane("encrypted");
+        if (isSheet(params.pane)) setPane(params.pane);
     }, [params.pane]);
-    const [importStep, setImportStep] = useState<1 | 2 | 3>(1);
+    const [importBusy, setImportBusy] = useState(false);
+    // Kept outside the sheet, which an approval prompt can close and reopen.
+    const [imported, setImported] = useState<ImportSummary | null>(null);
+    const importFeedback = useSnackbar(
+        getVaultSessionGeneration(),
+        pane === "import",
+    );
     const vault = useAtomValue(unlockedVaultAtom);
     const metadata = useAtomValue(unlockedVaultMetadataAtom);
     const [status, setStatus] = useState("");
@@ -73,14 +86,14 @@ export function ImportExportScreen({
 
     const factorKind = metadata?.Blob?.Envelope?.PrimaryProtectionKind;
 
-    const pickAndReadFile = async () => {
-        await ensureSecretTempFilesReady();
-        const picked = await DocumentPicker.getDocumentAsync({
-            copyToCacheDirectory: true,
-            type: "*/*",
-        });
-        if (picked.canceled || !picked.assets?.[0]) return null;
-        return readPickedImportFile(picked.assets[0]);
+    // A sheet opened through the route's pane param returns to where it came from.
+    const closeSheet = () => {
+        setPane("root");
+        setImported(null);
+        if (isSheet(params.pane)) {
+            router.setParams({ pane: undefined });
+            router.back();
+        }
     };
 
     // An export on its way to the share sheet; a lock, leaving this screen or
@@ -235,18 +248,47 @@ export function ImportExportScreen({
         }
     };
 
-    if (pane === "root" || pane === "encrypted") {
+    if (pane !== "plain") {
         return (
             <UnlockedTaskScreen title={t`Import / Export`}>
                 <Dialog
+                    open={pane === "import"}
+                    onOpenChange={(open) => {
+                        if (!open) closeSheet();
+                    }}
+                    placement="bottom"
+                    scroll
+                    dismissible={!importBusy}
+                    loading={importBusy}
+                    loadingLabel={t`Importing…`}
+                    footer={
+                        <Snackbar
+                            feedback={importFeedback.feedback}
+                            onDismiss={importFeedback.dismiss}
+                            floating={false}
+                        />
+                    }
+                >
+                    <DialogHeader>
+                        <DialogTitle>{t`Import passwords`}</DialogTitle>
+                    </DialogHeader>
+                    {imported ? (
+                        <ImportResultPanel
+                            imported={imported}
+                            onDone={closeSheet}
+                        />
+                    ) : (
+                        <ImportWizard
+                            onError={importFeedback.show}
+                            onBusyChange={setImportBusy}
+                            onImported={setImported}
+                        />
+                    )}
+                </Dialog>
+                <Dialog
                     open={pane === "encrypted"}
                     onOpenChange={(open) => {
-                        if (open) return;
-                        setPane("root");
-                        if (params.pane === "encrypted") {
-                            router.setParams({ pane: undefined });
-                            router.back();
-                        }
+                        if (!open) closeSheet();
                     }}
                     placement="bottom"
                     scroll
@@ -321,9 +363,7 @@ export function ImportExportScreen({
                     icon={Download}
                     title={t`Import passwords`}
                     subtitle={t`From another password manager or vault`}
-                    onPress={() =>
-                        router.push("/(app)/settings/import-export/import")
-                    }
+                    onPress={() => setPane("import")}
                 />
                 <UnlockedText className="mb-[6px] mt-[26px] text-[11px] uppercase tracking-[1px] text-muted-foreground">
                     {t({ message: "Export", comment: "Section heading" })}
@@ -355,34 +395,7 @@ export function ImportExportScreen({
     }
 
     return (
-        <UnlockedTaskScreen
-            title={
-                pane === "import"
-                    ? importStep === 1
-                        ? t`Import passwords`
-                        : importStep === 2
-                          ? t`Choose import file`
-                          : t`Review import`
-                    : t`Unencrypted export`
-            }
-            onBack={() => {
-                if (pane === "import" && importStep > 1) {
-                    setImportStep((importStep - 1) as 1 | 2);
-                } else {
-                    router.back();
-                }
-            }}
-        >
-            {pane === "import" ? (
-                <ImportWizard
-                    unlocked
-                    pickAndReadFile={pickAndReadFile}
-                    onComplete={(message) => setStatus(message)}
-                    step={importStep}
-                    onStepChange={setImportStep}
-                />
-            ) : null}
-
+        <UnlockedTaskScreen title={t`Unencrypted export`}>
             {pane === "plain" ? (
                 <View className="gap-4">
                     <View className="mb-[6px] border-b border-border pb-[22px]">

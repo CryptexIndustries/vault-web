@@ -16,16 +16,6 @@ msgstr "“No directory” is reserved for unfiled credentials."
 msgid "{0, plural, one {# AutoFill login could not be added to your vault.} other {# AutoFill logins could not be added to your vault.}}"
 msgstr "{0, plural, one {# AutoFill login could not be added to your vault.} other {# AutoFill logins could not be added to your vault.}}"
 
-#. placeholder {0}: initialImport.credentials.length
-#: src/components/vault-manager/create-tab.tsx
-msgid "{0, plural, one {# credential is staged. It will be added when this vault is created.} other {# credentials are staged. They will be added when this vault is created.}}"
-msgstr "{0, plural, one {# credential is staged. It will be added when this vault is created.} other {# credentials are staged. They will be added when this vault is created.}}"
-
-#. placeholder {0}: initialImport.credentials.length
-#: src/components/vault-manager/create-tab.tsx
-msgid "{0, plural, one {# credential ready} other {# credentials ready}}"
-msgstr "{0, plural, one {# credential ready} other {# credentials ready}}"
-
 #. placeholder {0}: filteredRows.length
 #: app/(app)/settings/security-report/index.tsx
 msgid "{0, plural, one {# credential} other {# credentials}}"
@@ -70,6 +60,16 @@ msgstr "{0, plural, one {Added # website from AutoFill to your logins.} other {A
 #: app/(app)/settings/security-report/index.tsx
 msgid "{0, plural, one {credential to review} other {credentials to review}}"
 msgstr "{0, plural, one {credential to review} other {credentials to review}}"
+
+#. placeholder {0}: result.credentials.length
+#: src/components/vault-import/import-wizard.tsx
+msgid "{0, plural, one {Import # login} other {Import # logins}}"
+msgstr "{0, plural, one {Import # login} other {Import # logins}}"
+
+#. placeholder {0}: imported.credentials
+#: src/components/vault-import/import-wizard.tsx
+msgid "{0, plural, one {Imported # login} other {Imported # logins}}"
+msgstr "{0, plural, one {Imported # login} other {Imported # logins}}"
 
 #. placeholder {0}: row.reuseCount
 #: app/(app)/settings/security-report/index.tsx
@@ -195,10 +195,6 @@ msgstr "{count, plural, one {# Website addresses will be saved as text} other {#
 msgid "{count, plural, one {# Website matching settings will be saved as text} other {# Website matching settings will be saved as text}}"
 msgstr "{count, plural, one {# Website matching settings will be saved as text} other {# Website matching settings will be saved as text}}"
 
-#: src/components/vault-import/import-wizard.tsx
-msgid "{credentialCount, plural, one {Imported # credential} other {Imported # credentials}}"
-msgstr "{credentialCount, plural, one {Imported # credential} other {Imported # credentials}}"
-
 #: app/(app)/share/index.tsx
 msgid "{days, plural, one {# day} other {# days}}"
 msgstr "{days, plural, one {# day} other {# days}}"
@@ -247,6 +243,10 @@ msgstr "{fieldName} boolean value"
 #: src/components/vault/credential-form.tsx
 msgid "{fieldName} value"
 msgstr "{fieldName} value"
+
+#: src/components/vault-import/import-wizard.tsx
+msgid "{fileName} is protected. Enter the password you set when exporting it."
+msgstr "{fileName} is protected. Enter the password you set when exporting it."
 
 #: app/(app)/devices/connectivity/agent-relay.tsx
 msgid "{hostedRelayHost}, included with your plan"
@@ -338,14 +338,6 @@ msgstr "{localSuccessMessage} Updating managed backup…"
 #: src/components/autofill/request-ui.tsx
 msgid "{loginCount, plural, one {# login} other {# logins}} ({visibleMatchCount, plural, one {# match} other {# matches}})"
 msgstr "{loginCount, plural, one {# login} other {# logins}} ({visibleMatchCount, plural, one {# match} other {# matches}})"
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "{loginCount, plural, one {Import # login} other {Import # logins}}"
-msgstr "{loginCount, plural, one {Import # login} other {Import # logins}}"
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "{loginCount, plural, one {Ready to import # credential when the vault is created.} other {Ready to import # credentials when the vault is created.}}"
-msgstr "{loginCount, plural, one {Ready to import # credential when the vault is created.} other {Ready to import # credentials when the vault is created.}}"
 
 #: src/components/account/membership-benefits.tsx
 msgid "{maxSshAgents, plural, one {Approve SSH logins on up to # Linux machine without running your own relay.} other {Approve SSH logins on up to # Linux machines without running your own relay.}}"
@@ -562,14 +554,6 @@ msgstr "<strong>Important:</strong> Store this document offline in a safe place.
 #: src/components/account/membership-benefits.tsx
 msgid "150 MB of encrypted backup storage, with version history and Recovery Kit access."
 msgstr "150 MB of encrypted backup storage, with version history and Recovery Kit access."
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "1Password 1PUX / unencrypted archive (.1pux)"
-msgstr "1Password 1PUX / unencrypted archive (.1pux)"
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "1Password CSV export (.csv)"
-msgstr "1Password CSV export (.csv)"
 
 #: app/(app)/settings/security-report/index.tsx
 msgid "A clear overview, then the passwords worth your attention."
@@ -1347,6 +1331,7 @@ msgstr "Awaiting payment"
 #: src/components/autofill/request-ui.tsx
 #: src/components/devices/device-details-sheet.tsx
 #: src/components/unlocked/unlocked-ui.tsx
+#: src/components/vault-manager/create-tab.tsx
 #: src/components/vault/credential-form.tsx
 msgid "Back"
 msgstr "Back"
@@ -1572,14 +1557,6 @@ msgstr "Biometrics unavailable"
 msgid "Bitdefender SecurePass exports don't include the files themselves."
 msgstr "Bitdefender SecurePass exports don't include the files themselves."
 
-#: src/components/vault-import/import-wizard.tsx
-msgid "Bitdefender SecurePass JSON or CSV export, with or without a password"
-msgstr "Bitdefender SecurePass JSON or CSV export, with or without a password"
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "Bitwarden JSON export (.json)"
-msgstr "Bitwarden JSON export (.json)"
-
 #. Custom field type: on/off switch
 #: src/components/vault/credential-form.tsx
 msgid "Bool"
@@ -1659,7 +1636,6 @@ msgstr "Can't reach the share server. Check your connection and try again."
 #: src/components/backup-destinations/backup-destinations-section.tsx
 #: src/components/devices/device-details-sheet.tsx
 #: src/components/unlocked/unlocked-ui.tsx
-#: src/components/vault-import/import-wizard.tsx
 #: src/components/vault-manager/unlock-tab.tsx
 #: src/components/vault-security/vault-security-dialog.tsx
 #: src/components/vault/credential-form.tsx
@@ -1894,13 +1870,13 @@ msgstr "Choose an action for this agent."
 msgid "Choose an action for this item."
 msgstr "Choose an action for this item."
 
-#: src/components/vault-import/import-wizard.tsx
-msgid "Choose an exported file from your password manager. {guidance}"
-msgstr "Choose an exported file from your password manager. {guidance}"
-
 #: src/components/vault/credential-detail-panel.tsx
 msgid "Choose an item from the list to view its details."
 msgstr "Choose an item from the list to view its details."
+
+#: src/components/vault-import/import-wizard.tsx
+msgid "Choose another file"
+msgstr "Choose another file"
 
 #: src/components/vault-manager/restore-tab.tsx
 msgid "Choose backup file"
@@ -1923,11 +1899,6 @@ msgstr "Choose how this vault opens on this device."
 msgid "Choose how your devices find and connect to each other."
 msgstr "Choose how your devices find and connect to each other."
 
-#: app/(app)/settings/import-export/index.tsx
-#: src/components/vault-import/import-wizard.tsx
-msgid "Choose import file"
-msgstr "Choose import file"
-
 #: src/components/vault/ssh-key-form.tsx
 msgid "Choose key file"
 msgstr "Choose key file"
@@ -1944,6 +1915,11 @@ msgstr "Choose login to update"
 #: src/components/account/subscription-signup.tsx
 msgid "Choose plan"
 msgstr "Choose plan"
+
+#. Import step: where the data comes from
+#: src/components/vault-import/import-wizard.tsx
+msgid "Choose source"
+msgstr "Choose source"
 
 #: src/components/vault/credential-form.tsx
 msgid "Choose specific hostnames or paths using * and **."
@@ -1964,10 +1940,6 @@ msgstr "Choose where suggestions appear"
 #: src/components/devices/device-removal-content.tsx
 msgid "Choose which connection to unlink."
 msgstr "Choose which connection to unlink."
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "Chrome passwords CSV (.csv)"
-msgstr "Chrome passwords CSV (.csv)"
 
 #. Label for the encryption algorithm row
 #: src/components/vault-security/vault-security-dialog.tsx
@@ -2147,14 +2119,6 @@ msgstr "Confirm password"
 #: app/(app)/settings/import-export/index.tsx
 msgid "Confirm that you want to create an unencrypted migration file."
 msgstr "Confirm that you want to create an unencrypted migration file."
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "Confirm to merge these items into your vault. This cannot be undone automatically."
-msgstr "Confirm to merge these items into your vault. This cannot be undone automatically."
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "Confirm to stage these items. Nothing is added until you create the vault."
-msgstr "Confirm to stage these items. Nothing is added until you create the vault."
 
 #: app/(app)/settings/security/index.tsx
 msgid "Confirm vault password for biometric unlock"
@@ -3076,10 +3040,6 @@ msgstr "Critical"
 msgid "Critically weak"
 msgstr "Critically weak"
 
-#: src/components/vault-import/import-wizard.tsx
-msgid "Cryptex cleartext JSON export (.json)"
-msgstr "Cryptex cleartext JSON export (.json)"
-
 #: src/components/account/recovery-kit-text.ts
 msgid "Cryptex Vault - Online Services Recovery Kit"
 msgstr "Cryptex Vault - Online Services Recovery Kit"
@@ -3135,6 +3095,10 @@ msgstr "Cryptex Vault is selected"
 #: src/components/account/recovery-kit-text.ts
 msgid "Cryptex Vault Recovery Kit"
 msgstr "Cryptex Vault Recovery Kit"
+
+#: src/components/vault-import/import-wizard.tsx
+msgid "CSV export (.csv)"
+msgstr "CSV export (.csv)"
 
 #: src/components/devices/device-overviews.tsx
 msgid "Current device"
@@ -3302,6 +3266,10 @@ msgstr "Delete server"
 msgid "Delete server?"
 msgstr "Delete server?"
 
+#: src/components/vault-import/import-wizard.tsx
+msgid "Delete the export file now. Anyone who has it can read these passwords."
+msgstr "Delete the export file now. Anyone who has it can read these passwords."
+
 #: src/components/vault/vault-home.tsx
 msgid "Delete this item?"
 msgstr "Delete this item?"
@@ -3346,10 +3314,6 @@ msgstr "Description"
 #: src/components/vault-manager/restore-tab.tsx
 msgid "Description (optional)"
 msgstr "Description (optional)"
-
-#: src/components/vault-manager/create-tab.tsx
-msgid "Description & password import"
-msgstr "Description & password import"
 
 #: src/components/backup-destinations/backup-destinations-section.tsx
 msgid "Destination added"
@@ -3465,10 +3429,13 @@ msgstr "Digits"
 msgid "Digits must be at least 1"
 msgstr "Digits must be at least 1"
 
-#: src/components/vault-import/import-wizard.tsx
 #: src/components/vault/directory-manager.tsx
 msgid "Directories"
 msgstr "Directories"
+
+#: src/components/vault-import/import-wizard.tsx
+msgid "Directories added"
+msgstr "Directories added"
 
 #: src/components/vault/credential-form.tsx
 #: src/components/vault/directory-manager.tsx
@@ -3568,6 +3535,7 @@ msgstr "Do not store in cloud drives, email, or password managers tied to this a
 #: app/(app)/share/links.tsx
 #: src/components/account/payment-status.tsx
 #: src/components/account/recovery-status.tsx
+#: src/components/vault-import/import-wizard.tsx
 msgid "Done"
 msgstr "Done"
 
@@ -3931,6 +3899,10 @@ msgstr "Enter the bucket your devices back up to. Backups stay encrypted until y
 msgid "Enter the endpoint as an https:// address with no path."
 msgstr "Enter the endpoint as an https:// address with no path."
 
+#: src/components/vault-import/import-wizard.tsx
+msgid "Enter the export password"
+msgstr "Enter the export password"
+
 #: src/components/vault-manager/unlock-tab.tsx
 msgid "Enter the generated protection phrase saved with this vault."
 msgstr "Enter the generated protection phrase saved with this vault."
@@ -4042,13 +4014,13 @@ msgstr "Example: {example}"
 msgid "Exchanging authenticated post-quantum sync keys…"
 msgstr "Exchanging authenticated post-quantum sync keys…"
 
-#: src/components/vault-import/import-wizard.tsx
-msgid "Existing items remain. This import cannot be undone automatically."
-msgstr "Existing items remain. This import cannot be undone automatically."
-
 #: app/link-receive.tsx
 msgid "Existing items stay in this vault. New items from the other vault will be added."
 msgstr "Existing items stay in this vault. New items from the other vault will be added."
+
+#: src/components/vault-import/import-wizard.tsx
+msgid "Existing items stay. An import can't be undone automatically."
+msgstr "Existing items stay. An import can't be undone automatically."
 
 #. Agent request outcome
 #: src/agent/agent-wording.ts
@@ -4127,8 +4099,8 @@ msgid "Export file"
 msgstr "Export file"
 
 #: src/components/vault-import/import-wizard.tsx
-msgid "Export files contain readable secrets. Import on a trusted device, then delete the export file."
-msgstr "Export files contain readable secrets. Import on a trusted device, then delete the export file."
+msgid "Export files contain readable passwords. Import on a trusted device, then delete the file."
+msgstr "Export files contain readable passwords. Import on a trusted device, then delete the file."
 
 #: app/(app)/settings/import-export/index.tsx
 msgid "Export JSON"
@@ -4324,12 +4296,6 @@ msgstr "Field name"
 msgid "Field type"
 msgstr "Field type"
 
-#. Import review row
-#. Import step
-#: src/components/vault-import/import-wizard.tsx
-msgid "File"
-msgstr "File"
-
 #: src/components/vault/ssh-key-details.tsx
 msgid "File passphrase"
 msgstr "File passphrase"
@@ -4469,10 +4435,6 @@ msgstr "Finished: {syncQueueDone} processed, {failedCount} failed"
 #: src/utils/linking-messages.ts
 msgid "Finishing establishing private connection..."
 msgstr "Finishing establishing private connection..."
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "Firefox passwords CSV (.csv)"
-msgstr "Firefox passwords CSV (.csv)"
 
 #: src/components/devices/device-network.tsx
 msgid "Fit all visible devices"
@@ -4889,9 +4851,11 @@ msgstr "If you finished paying in your browser, it can take a moment to arrive. 
 msgid "Ignored malformed link key message."
 msgstr "Ignored malformed link key message."
 
+#. Create vault step
 #. Section heading
 #: app/(app)/settings/import-export/index.tsx
 #: src/components/vault-import/import-wizard.tsx
+#: src/components/vault-manager/create-tab.tsx
 msgid "Import"
 msgstr "Import"
 
@@ -4908,30 +4872,14 @@ msgstr "Import failed while applying changes."
 msgid "Import failed: {code}"
 msgstr "Import failed: {code}"
 
-#: src/components/vault-import/import-wizard.tsx
-msgid "Import from {sourceLabel}"
-msgstr "Import from {sourceLabel}"
-
 #: app/(app)/settings/import-export/index.tsx
 #: src/components/vault/vault-home.tsx
 msgid "Import passwords"
 msgstr "Import passwords"
 
-#: src/components/vault-import/import-wizard.tsx
-msgid "Import source"
-msgstr "Import source"
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "Imported {credentialCount, plural, one {# credential} other {# credentials}} ({noticeCount, plural, one {# import notice} other {# import notices}})"
-msgstr "Imported {credentialCount, plural, one {# credential} other {# credentials}} ({noticeCount, plural, one {# import notice} other {# import notices}})"
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "Imported {credentialCount, plural, one {# credential} other {# credentials}} and {directoryCount, plural, one {# directory} other {# directories}}"
-msgstr "Imported {credentialCount, plural, one {# credential} other {# credentials}} and {directoryCount, plural, one {# directory} other {# directories}}"
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "Imported {credentialCount, plural, one {# credential} other {# credentials}} and {directoryCount, plural, one {# directory} other {# directories}} ({noticeCount, plural, one {# import notice} other {# import notices}})"
-msgstr "Imported {credentialCount, plural, one {# credential} other {# credentials}} and {directoryCount, plural, one {# directory} other {# directories}} ({noticeCount, plural, one {# import notice} other {# import notices}})"
+#: app/(app)/settings/import-export/index.tsx
+msgid "Importing…"
+msgstr "Importing…"
 
 #: src/components/account/membership-benefits.tsx
 msgid "Imports & exports"
@@ -5066,10 +5014,6 @@ msgstr "Item details"
 msgid "Item not found"
 msgstr "Item not found"
 
-#: src/components/vault-import/import-wizard.tsx
-msgid "Items"
-msgstr "Items"
-
 #: app/link-receive.tsx
 msgid "Items from the other device were added to this vault. Nothing here was overwritten."
 msgstr "Items from the other device were added to this vault. Nothing here was overwritten."
@@ -5081,6 +5025,10 @@ msgstr "Items not added"
 #: src/components/vault-security/vault-security-dialog.tsx
 msgid "Iterations"
 msgstr "Iterations"
+
+#: src/components/vault-import/import-wizard.tsx
+msgid "JSON or CSV export, with or without a password"
+msgstr "JSON or CSV export, with or without a password"
 
 #: src/agent/agent-wording.ts
 #: src/components/devices/device-dates.ts
@@ -5174,21 +5122,21 @@ msgstr "Keep your way back in"
 msgid "Keep your way back in."
 msgstr "Keep your way back in."
 
+#: src/components/vault-import/import-wizard.tsx
+msgid "KeePass 1.x or KeePassXC CSV export (.csv)"
+msgstr "KeePass 1.x or KeePassXC CSV export (.csv)"
+
+#: src/components/vault-import/import-wizard.tsx
+msgid "KeePass 2.x XML export (.xml)"
+msgstr "KeePass 2.x XML export (.xml)"
+
 #: src/components/vault-import/import-messages.ts
 msgid "KeePass 2.x XML is missing Root > Group."
 msgstr "KeePass 2.x XML is missing Root > Group."
 
-#: src/components/vault-import/import-wizard.tsx
-msgid "KeePass CSV export (.csv)"
-msgstr "KeePass CSV export (.csv)"
-
 #: src/components/vault-import/import-messages.ts
 msgid "KeePass CSV must be either KeePass 1.x CSV (Account, Login Name, Password, Web Site, Comments) or KeePassXC CSV (Group, Title, Username, Password, URL, Notes)."
 msgstr "KeePass CSV must be either KeePass 1.x CSV (Account, Login Name, Password, Web Site, Comments) or KeePassXC CSV (Group, Title, Username, Password, URL, Notes)."
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "KeePass XML export (.xml)"
-msgstr "KeePass XML export (.xml)"
 
 #. Signaling server app key
 #. The SSH key the request wants to sign with
@@ -5294,10 +5242,6 @@ msgstr "Last sync"
 #: src/components/devices/device-browser.tsx
 msgid "Last sync {lastSync}"
 msgstr "Last sync {lastSync}"
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "LastPass CSV export (.csv)"
-msgstr "LastPass CSV export (.csv)"
 
 #. Button: skip creating a Recovery Kit for now
 #: src/components/account/recovery-status.tsx
@@ -5539,6 +5483,14 @@ msgstr "Locking vault…"
 #: src/components/vault/credential-detail-panel.tsx
 msgid "Login"
 msgstr "Login"
+
+#: src/components/vault-import/import-wizard.tsx
+msgid "Logins added"
+msgstr "Logins added"
+
+#: src/components/vault-import/import-wizard.tsx
+msgid "Logins exported from Firefox (.csv)"
+msgstr "Logins exported from Firefox (.csv)"
 
 #: src/components/vault-security/vault-security-dialog.tsx
 msgid "Logins saved by AutoFill could not be added to this vault, so its key was not changed. Try again."
@@ -6687,10 +6639,6 @@ msgstr "Operations limit must be between {minOperations} and {maxOperations}."
 msgid "Optional"
 msgstr "Optional"
 
-#: src/components/vault-manager/create-tab.tsx
-msgid "Optional vault details"
-msgstr "Optional vault details"
-
 #: app/(app)/settings/autofill.tsx
 msgid "Other browsers may use Android’s selected service directly, without a separate setting."
 msgstr "Other browsers may use Android’s selected service directly, without a separate setting."
@@ -6831,6 +6779,10 @@ msgstr "Password strength: {strength}"
 #: src/components/vault/credential-detail-panel.tsx
 msgid "Passwordless sign-in"
 msgstr "Passwordless sign-in"
+
+#: src/components/vault-import/import-wizard.tsx
+msgid "Passwords exported from Chrome (.csv)"
+msgstr "Passwords exported from Chrome (.csv)"
 
 #: app/(app)/(tabs)/settings.tsx
 msgid "Passwords, passkeys, and verification codes"
@@ -6988,6 +6940,10 @@ msgstr "Permanently remove the server account"
 #: src/components/vault-manager/create-tab.tsx
 msgid "Personalize"
 msgstr "Personalize"
+
+#: src/components/vault-import/import-wizard.tsx
+msgid "Pick the app you're moving from, then choose its export file."
+msgstr "Pick the app you're moving from, then choose its export file."
 
 #. Row label: the chosen billing interval
 #: src/components/account/payment-status.tsx
@@ -7604,10 +7560,6 @@ msgstr "Remove root access"
 msgid "Remove root access for {deviceName}?"
 msgstr "Remove root access for {deviceName}?"
 
-#: src/components/vault-manager/create-tab.tsx
-msgid "Remove staged import"
-msgstr "Remove staged import"
-
 #: app/(app)/settings/diagnostics.tsx
 msgid "Remove the in-memory log history from this session."
 msgstr "Remove the in-memory log history from this session."
@@ -7878,10 +7830,6 @@ msgstr "Review export"
 msgid "Review file contents"
 msgstr "Review file contents"
 
-#: app/(app)/settings/import-export/index.tsx
-msgid "Review import"
-msgstr "Review import"
-
 #: app/link-receive.tsx
 msgid "Review invitation"
 msgstr "Review invitation"
@@ -7893,10 +7841,6 @@ msgstr "Review recovery and replace your code"
 #: src/components/devices/device-details-sheet.tsx
 msgid "Review saved connections"
 msgstr "Review saved connections"
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "Review what will be added before changing your vault."
-msgstr "Review what will be added before changing your vault."
 
 #: app/(app)/settings/security-report/index.tsx
 msgid "Review your findings"
@@ -8454,21 +8398,9 @@ msgstr "Select where this item belongs."
 msgid "Selected"
 msgstr "Selected"
 
-#: src/components/vault-import/import-wizard.tsx
-msgid "Selected import file"
-msgstr "Selected import file"
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "Selected source: {sourceLabel}"
-msgstr "Selected source: {sourceLabel}"
-
 #: src/components/vault-manager/unlock-tab.tsx
 msgid "Selected vault {selectedName}. Choose another vault"
 msgstr "Selected vault {selectedName}. Choose another vault"
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "Selected: {fileName}"
-msgstr "Selected: {fileName}"
 
 #: src/components/account/membership-benefits.tsx
 msgid "Self-hosted sync infrastructure"
@@ -8830,11 +8762,6 @@ msgstr "Signing…"
 msgid "Size"
 msgstr "Size"
 
-#. Count of import items not added
-#: src/components/vault-import/import-wizard.tsx
-msgid "Skipped"
-msgstr "Skipped"
-
 #: src/components/vault-security/vault-security-dialog.tsx
 msgid "Some logins saved by AutoFill could not be read and were not added to this vault."
 msgstr "Some logins saved by AutoFill could not be read and were not added to this vault."
@@ -8868,9 +8795,7 @@ msgid "Sort: {sortLabel}"
 msgstr "Sort: {sortLabel}"
 
 #. Backup detail row: device that made the backup
-#. Import step: where the data comes from
 #: app/(app)/settings/backup-center/managed.tsx
-#: src/components/vault-import/import-wizard.tsx
 msgid "Source"
 msgstr "Source"
 
@@ -8926,10 +8851,6 @@ msgstr "SSH login, destination unknown"
 msgid "SSH request"
 msgstr "SSH request"
 
-#: src/components/vault-import/import-wizard.tsx
-msgid "Stage import"
-msgstr "Stage import"
-
 #: src/components/account/membership-upgrade.tsx
 msgid "Start 14-day free trial"
 msgstr "Start 14-day free trial"
@@ -8946,18 +8867,6 @@ msgstr "Starting cleanup of private connection..."
 #: src/components/devices/device-network.tsx
 msgid "Status unknown"
 msgstr "Status unknown"
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "Step {step} of 3. Choose source"
-msgstr "Step {step} of 3. Choose source"
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "Step {step} of 3. Confirm import"
-msgstr "Step {step} of 3. Confirm import"
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "Step {step} of 3. Select file"
-msgstr "Step {step} of 3. Select file"
 
 #: src/components/account/payment-status.tsx
 msgid "Still confirming"
@@ -9584,6 +9493,10 @@ msgstr "Their key data is damaged, so they can't be used as SSH keys."
 msgid "These are configured servers. This view does not confirm whether the active connection uses a TURN relay."
 msgstr "These are configured servers. This view does not confirm whether the active connection uses a TURN relay."
 
+#: src/components/vault-import/import-wizard.tsx
+msgid "These items are added when the vault is created."
+msgstr "These items are added when the vault is created."
+
 #: src/components/devices/use-device-topology.ts
 msgid "This account cannot change root permissions."
 msgstr "This account cannot change root permissions."
@@ -9712,7 +9625,6 @@ msgid "This elliptic curve keys aren't supported. Supported types are Ed25519, E
 msgstr "This elliptic curve keys aren't supported. Supported types are Ed25519, ECDSA and RSA."
 
 #: src/components/vault-import/import-messages.ts
-#: src/components/vault-import/import-wizard.tsx
 msgid "This export is protected with a password. Enter the password you set when exporting it."
 msgstr "This export is protected with a password. Enter the password you set when exporting it."
 
@@ -10254,9 +10166,21 @@ msgstr "Unavailable in this vault"
 msgid "Unavailable on this device"
 msgstr "Unavailable on this device"
 
+#: src/components/vault-import/import-wizard.tsx
+msgid "Unencrypted 1PUX export (.1pux)"
+msgstr "Unencrypted 1PUX export (.1pux)"
+
 #: app/(app)/settings/import-export/index.tsx
 msgid "Unencrypted export"
 msgstr "Unencrypted export"
+
+#: src/components/vault-import/import-wizard.tsx
+msgid "Unencrypted export from Cryptex Vault (.json)"
+msgstr "Unencrypted export from Cryptex Vault (.json)"
+
+#: src/components/vault-import/import-wizard.tsx
+msgid "Unencrypted JSON export (.json)"
+msgstr "Unencrypted JSON export (.json)"
 
 #. Agent request outcome
 #. App version is not known

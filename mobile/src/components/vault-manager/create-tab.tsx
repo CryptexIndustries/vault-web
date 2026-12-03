@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Keyboard, Pressable, View, type TextInput } from "react-native";
 import { router } from "expo-router";
-import * as DocumentPicker from "expo-document-picker";
 import { useSetAtom } from "jotai";
 import { Check, ChevronDown } from "lucide-react-native";
 import type { MessageDescriptor } from "@lingui/core";
-import { msg, plural } from "@lingui/core/macro";
+import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 
 import { VaultMetadata } from "@/app_lib/vault-utils/storage";
@@ -26,7 +25,6 @@ import {
     DialogTitle,
 } from "@/components/ui/dialog";
 import { InlineNotice } from "@/components/inline-notice";
-import { AdvancedDisclosure } from "@/components/section";
 import { PasswordGeneratorDialog } from "@/components/vault/password-generator";
 import { PasswordStrengthMeter } from "@/components/vault/password-strength-meter";
 import {
@@ -45,11 +43,12 @@ import { setVaultDEKInSessionForMetadata } from "@/utils/vault-session";
 import { vaultLog } from "@/utils/logging";
 import { cn } from "@/lib/utils";
 import { colors } from "@/theme";
-import type { ImportResult } from "@cryptex-industries/vault-core/vault-utils/import-export";
-import { ImportWizard } from "@/components/vault-import/import-wizard";
+import {
+    ImportWizard,
+    type ImportReview,
+} from "@/components/vault-import/import-wizard";
 import { useScrollToNode } from "@/components/keyboard-scroll";
-import { readPickedImportFile } from "@/utils/mobile-import-picker";
-import { ensureSecretTempFilesReady } from "@/utils/secret-temp-files";
+import { lockedSnackbarAtom } from "@/utils/locked-snackbar";
 
 /** Mobile-friendly Argon2 defaults (lower mem than desktop 256). */
 const MOBILE_MEM_LIMIT = 128;
@@ -68,6 +67,7 @@ export function CreateTab() {
     const { t } = useLingui();
     const setUnlockedVault = useSetAtom(unlockedVaultAtom);
     const setUnlockedVaultMetadata = useSetAtom(unlockedVaultMetadataAtom);
+    const setSnackbar = useSetAtom(lockedSnackbarAtom);
 
     const [name, setName] = useState("");
     const [description, setDescription] = useState("");
@@ -81,7 +81,7 @@ export function CreateTab() {
         password: "",
         confirm: "",
     });
-    const [formStage, setFormStage] = useState<0 | 1>(0);
+    const [formStage, setFormStage] = useState<0 | 1 | 2>(0);
     const [recoveryCode, setRecoveryCode] = useState<string | null>(null);
     const [additionalKeyProtectionChoice, setAdditionalKeyProtectionChoice] =
         useState<AdditionalKeyProtectionChoice>("none");
@@ -92,9 +92,7 @@ export function CreateTab() {
     const [recoveryAck, setRecoveryAck] = useState(false);
     const [additionalKeyProtectionAck, setAdditionalKeyProtectionAck] =
         useState(false);
-    const [initialImport, setInitialImport] = useState<ImportResult | null>(
-        null,
-    );
+    const [importReview, setImportReview] = useState<ImportReview | null>(null);
     const [importBusy, setImportBusy] = useState(false);
     const pendingUnlock = useRef<Awaited<
         ReturnType<typeof VaultMetadata.createNewVault>
@@ -173,7 +171,7 @@ export function CreateTab() {
                         additionalKeyProtectionChoice,
                     ),
                 },
-                initialImport ?? undefined,
+                importReview?.result ?? undefined,
             );
 
             if (created.revealSecrets.recoveryCode) {
@@ -250,6 +248,7 @@ export function CreateTab() {
     const stepLabels = [
         t({ message: "Protect", comment: "Create vault step" }),
         t({ message: "Personalize", comment: "Create vault step" }),
+        t({ message: "Import", comment: "Create vault step" }),
         t({ message: "Save recovery", comment: "Create vault step" }),
     ];
 
@@ -335,6 +334,13 @@ export function CreateTab() {
                         {t`Choose a password you can remember. If you forget it, you'll need your vault recovery code.`}
                     </Text>
                 </>
+            ) : formStage === 2 ? (
+                <ImportWizard
+                    onReviewChange={setImportReview}
+                    onError={(message) => setSnackbar({ message })}
+                    onBusyChange={setImportBusy}
+                    disabled={loading}
+                />
             ) : (
                 <>
                     <Text className="mb-4 text-sm text-muted-foreground">
@@ -370,75 +376,18 @@ export function CreateTab() {
                             {t`Your master password is always required. A generated phrase adds another secret to keep for restores on a new device.`}
                         </Text>
                     </View>
-                    <AdvancedDisclosure
-                        ruled
-                        className="mt-4"
-                        title={t`Description & password import`}
-                        description={
-                            initialImport
-                                ? plural(initialImport.credentials.length, {
-                                      one: "# credential ready",
-                                      other: "# credentials ready",
-                                  })
-                                : t`Optional vault details`
-                        }
-                    >
-                        <View>
-                            <Label className="mb-[7px] text-xs font-normal text-muted-foreground">
-                                {t`Description (optional)`}
-                            </Label>
-                            <Input
-                                value={description}
-                                onChangeText={setDescription}
-                                placeholder={t`Optional`}
-                                accessibilityLabel={t`Vault description, optional`}
-                                className="h-[54px] min-h-[54px] rounded-md border-border bg-transparent px-3.5"
-                            />
-                        </View>
-                        {initialImport ? (
-                            <View className="gap-2">
-                                <InlineNotice
-                                    tone="success"
-                                    message={plural(
-                                        initialImport.credentials.length,
-                                        {
-                                            one: "# credential is staged. It will be added when this vault is created.",
-                                            other: "# credentials are staged. They will be added when this vault is created.",
-                                        },
-                                    )}
-                                />
-                                <Button
-                                    variant="outline"
-                                    disabled={loading}
-                                    onPress={() => setInitialImport(null)}
-                                >
-                                    {t`Remove staged import`}
-                                </Button>
-                            </View>
-                        ) : (
-                            <ImportWizard
-                                pickAndReadFile={async () => {
-                                    await ensureSecretTempFilesReady();
-                                    const picked =
-                                        await DocumentPicker.getDocumentAsync({
-                                            copyToCacheDirectory: true,
-                                            type: "*/*",
-                                        });
-                                    if (picked.canceled || !picked.assets[0]) {
-                                        return null;
-                                    }
-                                    return readPickedImportFile(
-                                        picked.assets[0],
-                                    );
-                                }}
-                                onApply={async (result) => {
-                                    setInitialImport(result);
-                                }}
-                                onBusyChange={setImportBusy}
-                                disabled={loading}
-                            />
-                        )}
-                    </AdvancedDisclosure>
+                    <View className="mt-4">
+                        <Label className="mb-[7px] text-xs font-normal text-muted-foreground">
+                            {t`Description (optional)`}
+                        </Label>
+                        <Input
+                            value={description}
+                            onChangeText={setDescription}
+                            placeholder={t`Optional`}
+                            accessibilityLabel={t`Vault description, optional`}
+                            className="h-[54px] min-h-[54px] rounded-md border-border bg-transparent px-3.5"
+                        />
+                    </View>
                 </>
             )}
 
@@ -452,28 +401,32 @@ export function CreateTab() {
                 testID="create-vault"
                 className="mt-5"
                 loading={loading || importBusy}
+                disabled={importReview?.ready === false}
                 onPress={() =>
                     formStage === 0
                         ? continueToPersonalize()
-                        : void handleCreate()
+                        : formStage === 1
+                          ? setFormStage(2)
+                          : void handleCreate()
                 }
             >
-                {formStage === 0 ? t`Continue` : t`Create vault`}
+                {formStage === 2 ? t`Create vault` : t`Continue`}
             </VaultEntryAction>
-            {formStage === 1 ? (
+            {formStage > 0 ? (
                 <Button
                     variant="ghost"
-                    disabled={loading}
+                    disabled={loading || importBusy}
                     onPress={() => {
                         setError("");
-                        setFormStage(0);
+                        setImportReview(null);
+                        setFormStage(formStage === 2 ? 1 : 0);
                     }}
                 >
-                    {t`Back to password`}
+                    {formStage === 2 ? t`Back` : t`Back to password`}
                 </Button>
             ) : null}
             <VaultEntryAssurance
-                className={formStage === 1 ? "mb-2 mt-10" : "mt-10"}
+                className={formStage > 0 ? "mb-2 mt-10" : "mt-10"}
             >
                 {t`Encrypted before it's saved`}
             </VaultEntryAssurance>
@@ -548,7 +501,7 @@ export function CreateTab() {
                         {t`Store this offline. It can unlock the vault if you forget your master password.`}
                     </DialogDescription>
                 </DialogHeader>
-                <VaultEntrySteps labels={stepLabels} current={2} />
+                <VaultEntrySteps labels={stepLabels} current={3} />
                 {recoveryCode ? (
                     <SecretReveal
                         label={t`Recovery code`}

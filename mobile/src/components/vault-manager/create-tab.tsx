@@ -409,6 +409,7 @@ export function CreateTab() {
                                 />
                                 <Button
                                     variant="outline"
+                                    disabled={loading}
                                     onPress={() => setInitialImport(null)}
                                 >
                                     {t`Remove staged import`}
@@ -434,6 +435,7 @@ export function CreateTab() {
                                     setInitialImport(result);
                                 }}
                                 onBusyChange={setImportBusy}
+                                disabled={loading}
                             />
                         )}
                     </AdvancedDisclosure>

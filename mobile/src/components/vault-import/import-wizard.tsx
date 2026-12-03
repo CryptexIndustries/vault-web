@@ -57,6 +57,7 @@ type Props = {
     step?: 1 | 2 | 3;
     onStepChange?: (step: 1 | 2 | 3) => void;
     onBusyChange?: (busy: boolean) => void;
+    disabled?: boolean;
     unlocked?: boolean;
 };
 
@@ -83,6 +84,7 @@ export function ImportWizard({
     step: controlledStep,
     onStepChange,
     onBusyChange,
+    disabled = false,
     unlocked = false,
 }: Props) {
     const { t } = useLingui();
@@ -176,7 +178,7 @@ export function ImportWizard({
     // One press decrypts and imports. The review stays on screen when a notice
     // needs confirmation, nothing is importable or the save fails.
     const handleImportLocked = async (file: File) => {
-        if (importingLocked.current || !password) return;
+        if (disabled || importingLocked.current || !password) return;
         importingLocked.current = true;
         setBusy(true);
         setError("");
@@ -467,7 +469,7 @@ export function ImportWizard({
                                 autoCapitalize="none"
                                 autoCorrect={false}
                                 autoFocus
-                                editable={!busy}
+                                editable={!busy && !disabled}
                                 onSubmitEditing={() =>
                                     void handleImportLocked(lockedFile)
                                 }
@@ -477,7 +479,7 @@ export function ImportWizard({
                                     unlocked ? "min-h-[54px]" : "min-h-[44px]"
                                 }
                                 loading={busy}
-                                disabled={!password}
+                                disabled={disabled || !password}
                                 onPress={() =>
                                     void handleImportLocked(lockedFile)
                                 }
@@ -636,6 +638,7 @@ export function ImportWizard({
                         }
                         loading={busy}
                         disabled={
+                            disabled ||
                             (result.credentials.length === 0 &&
                                 result.directories.length === 0) ||
                             (confirmationNotices.length > 0 &&

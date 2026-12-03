@@ -1467,8 +1467,9 @@ describe("vault import and export", () => {
                                     urlfilter: "github.com",
                                     create_date: "2025-01-02T03:04:05.000Z",
                                     website_password_title: "GitHub",
-                                    website_password_url:
+                                    website_password_url: [
                                         "https://github.com/login",
+                                    ],
                                     website_password_url_filter:
                                         "github.com gist.github.com",
                                     website_password_username: "octo",

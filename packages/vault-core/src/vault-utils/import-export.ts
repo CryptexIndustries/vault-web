@@ -1969,17 +1969,17 @@ const securePassCredential = (
         modifiedAt: parseTimestamp(item.write_date),
     });
 
+    // SecurePass stores the URL of items it imported from other managers as a list.
+    const values = (value: unknown) =>
+        (Array.isArray(value) ? value : [value]).map(asString);
     // URL filters usually repeat the website's host, so only other hosts are kept.
-    const filters = [item.urlfilter, item[`${type}_url_filter`]].flatMap(
-        (value) =>
-            (Array.isArray(value) ? value : [value]).flatMap((entry) =>
-                asString(entry).split(/[\s,]+/u),
-            ),
-    );
+    const filters = [item.urlfilter, item[`${type}_url_filter`]]
+        .flatMap(values)
+        .flatMap((value) => value.split(/[\s,]+/u));
     const hosts = new Set<string>();
     assignNativeUrls(
         credential,
-        [field("url"), ...filters]
+        [...values(item[`${type}_url`]), ...filters]
             .map((url) => ({
                 URL: url,
                 MatchMode: CredentialURLMatchMode.ExactHost,

@@ -383,7 +383,7 @@ export function CreateTab() {
                         <Input
                             value={description}
                             onChangeText={setDescription}
-                            placeholder={t`Optional`}
+                            placeholder={t`e.g. Logins for home and family`}
                             accessibilityLabel={t`Vault description, optional`}
                             className="h-[54px] min-h-[54px] rounded-md border-border bg-transparent px-3.5"
                         />

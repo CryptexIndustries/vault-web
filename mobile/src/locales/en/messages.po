@@ -3580,6 +3580,11 @@ msgid "e.g. Laptop"
 msgstr "e.g. Laptop"
 
 #: src/components/vault-manager/create-tab.tsx
+#: src/components/vault-manager/restore-tab.tsx
+msgid "e.g. Logins for home and family"
+msgstr "e.g. Logins for home and family"
+
+#: src/components/vault-manager/create-tab.tsx
 msgid "e.g. Personal"
 msgstr "e.g. Personal"
 
@@ -6634,8 +6639,6 @@ msgstr "Operations limit must be between {minOperations} and {maxOperations}."
 
 #. Section heading for optional autofill features
 #: app/(app)/settings/autofill.tsx
-#: src/components/vault-manager/create-tab.tsx
-#: src/components/vault-manager/restore-tab.tsx
 msgid "Optional"
 msgstr "Optional"
 

@@ -1,9 +1,9 @@
 /**
  * Mobile replacement for libsodium-wrappers-sumo (WASM).
- * - Argon2id / random: Quick Crypto (native OpenSSL)
+ * - Argon2id / scrypt / random: Quick Crypto (native OpenSSL)
  * - secretstream: sodium-javascript (pure JS, wire-compatible)
  */
-import { argon2Sync, randomBytes } from "react-native-quick-crypto";
+import { argon2Sync, randomBytes, scryptSync } from "react-native-quick-crypto";
 // CommonJS pure-JS secretstream (sodium-native API shape)
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const sj = require("sodium-javascript") as {
@@ -80,6 +80,18 @@ export function crypto_pwhash(
         version: 0x13,
     });
     // Keep Uint8Array semantics, including copying .slice(), without a key copy.
+    return new Uint8Array(result.buffer, result.byteOffset, result.byteLength);
+}
+
+export function crypto_pwhash_scryptsalsa208sha256_ll(
+    password: Uint8Array,
+    salt: Uint8Array,
+    N: number,
+    r: number,
+    p: number,
+    keyLength: number,
+): Uint8Array {
+    const result = scryptSync(password, salt, keyLength, { N, r, p });
     return new Uint8Array(result.buffer, result.byteOffset, result.byteLength);
 }
 
@@ -196,6 +208,7 @@ const sodium = {
     crypto_pwhash,
     crypto_pwhash_ALG_ARGON2ID13,
     crypto_pwhash_SALTBYTES,
+    crypto_pwhash_scryptsalsa208sha256_ll,
     randombytes_buf,
     crypto_shorthash_KEYBYTES,
     crypto_secretstream_xchacha20poly1305_KEYBYTES,

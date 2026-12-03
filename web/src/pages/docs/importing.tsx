@@ -131,6 +131,18 @@ export default function Importing() {
                             imported. Each entry uses a single website URL.
                         </p>
                     </li>
+                    <li>
+                        <strong>Bitdefender SecurePass</strong>
+                        <p>
+                            Accepts JSON and CSV exports, with or without an
+                            export password. Imports logins, notes, cards,
+                            identities, folders, extra website addresses, and
+                            one-time codes. Card and identity details become
+                            custom fields. Files and items in the trash are not
+                            imported. Use JSON when you can, since CSV exports
+                            leave out creation and change dates.
+                        </p>
+                    </li>
                 </ul>
                 <DocCallout title="The export is readable text" tone="warning">
                     <p>

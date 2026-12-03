@@ -148,6 +148,12 @@ export function importErrorText(error: unknown): string {
         }
         case "IMPORT_FILE_TOO_LARGE":
             return t`This file is larger than the 1 GB import limit.`;
+        case "IMPORT_PASSWORD_REQUIRED":
+            return t`This export is protected with a password. Enter the password you set when exporting it.`;
+        case "IMPORT_PASSWORD_INCORRECT":
+            return t`The export password is incorrect.`;
+        case "SECUREPASS_SCHEMA_MISMATCH":
+            return t`This file is not a Bitdefender SecurePass export.`;
         case "UNSUPPORTED_IMPORT_SOURCE":
             return t`The selected import source is not supported.`;
     }
@@ -209,6 +215,7 @@ export function importNoticeHeading(notice: ImportNotice): string {
         case "BITWARDEN_DELETED_ITEMS_SKIPPED":
         case "KEEPASS_DELETED_ITEMS_SKIPPED":
         case "ONEPASSWORD_DELETED_ITEMS_SKIPPED":
+        case "SECUREPASS_DELETED_ITEMS_SKIPPED":
         case "CRYPTEX_DELETED_RECORDS_SKIPPED":
             return plural(count, {
                 one: "# Items in the source trash will not be added",
@@ -228,6 +235,11 @@ export function importNoticeHeading(notice: ImportNotice): string {
             return plural(count, {
                 one: "# Documents whose files are not supported will not be added",
                 other: "# Documents whose files are not supported will not be added",
+            });
+        case "SECUREPASS_FILES_SKIPPED":
+            return plural(count, {
+                one: "# Files will not be added",
+                other: "# Files will not be added",
             });
     }
     return `${count} ${notice.title}`;
@@ -273,6 +285,8 @@ export function importNoticeDetail(notice: ImportNotice): string | undefined {
             return t`The rest of each affected item will still be added.`;
         case "BITWARDEN_PASSKEY_UNSUPPORTED":
             return t`Cryptex Vault could not import these as usable passkeys because their key format is unsupported or the item already has an imported passkey.`;
+        case "SECUREPASS_FILES_SKIPPED":
+            return t`Bitdefender SecurePass exports don't include the files themselves.`;
     }
     return notice.detail;
 }

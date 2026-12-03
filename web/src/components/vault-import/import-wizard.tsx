@@ -1,8 +1,9 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, FileUp, LoaderCircle } from "lucide-react";
 
 import {
     getImportErrorMessage,
+    ImportFileError,
     ImportSourceLabels,
     ImportSources,
     parseImportFile,
@@ -47,6 +48,7 @@ const sourceAccept: Record<ImportSource, string> = {
     "lastpass-csv": ".csv,text/csv",
     "chrome-csv": ".csv,text/csv",
     "firefox-csv": ".csv,text/csv",
+    "bitdefender-securepass": ".json,.csv,.encrypted,application/json,text/csv",
 };
 
 export function ImportWizard({
@@ -62,7 +64,16 @@ export function ImportWizard({
     const [isConfirming, setIsConfirming] = useState(false);
     const [acceptedUnsupportedData, setAcceptedUnsupportedData] =
         useState(false);
+    const [lockedFile, setLockedFile] = useState<File | null>(null);
+    const [password, setPassword] = useState("");
     const parseRequest = useRef(0);
+    // Unmounting, for example when the vault locks, drops a parse still running.
+    useEffect(
+        () => () => {
+            parseRequest.current += 1;
+        },
+        [],
+    );
 
     const confirmationNotices =
         result?.notices.filter((notice) => notice.requiresConfirmation) ?? [];
@@ -75,6 +86,8 @@ export function ImportWizard({
         setIsParsing(false);
         setIsConfirming(false);
         setAcceptedUnsupportedData(false);
+        setLockedFile(null);
+        setPassword("");
     };
 
     const handleFileChange: React.ChangeEventHandler<HTMLInputElement> = async (
@@ -85,16 +98,34 @@ export function ImportWizard({
         setResult(null);
         setError("");
         setAcceptedUnsupportedData(false);
+        setLockedFile(null);
+        setPassword("");
         if (!file) return;
 
         setFileName(file.name);
+        await parse(file);
+    };
+
+    const parse = async (file: File, exportPassword?: string) => {
+        setError("");
         setIsParsing(true);
         const request = ++parseRequest.current;
         try {
-            const parsed = await parseImportFile(source, file);
-            if (request === parseRequest.current) setResult(parsed);
+            const parsed = await parseImportFile(source, file, exportPassword);
+            if (request !== parseRequest.current) return;
+            setLockedFile(null);
+            setPassword("");
+            setResult(parsed);
+            return parsed;
         } catch (parseError) {
             if (request !== parseRequest.current) return;
+            if (
+                parseError instanceof ImportFileError &&
+                parseError.code === "IMPORT_PASSWORD_REQUIRED"
+            ) {
+                setLockedFile(file);
+                return;
+            }
             importLog.error("Import parse failed", {
                 source,
                 fileName: file.name,
@@ -113,17 +144,30 @@ export function ImportWizard({
     };
 
     const handleConfirm = async () => {
-        if (!result) return;
+        let target = result;
+        // One press decrypts and imports. Returning here leaves the review on screen.
+        if (lockedFile) {
+            target = (await parse(lockedFile, password)) ?? null;
+            if (
+                !target ||
+                target.notices.some((notice) => notice.requiresConfirmation) ||
+                (target.credentials.length === 0 &&
+                    target.directories.length === 0)
+            ) {
+                return;
+            }
+        }
+        if (!target) return;
         setIsConfirming(true);
         setError("");
         try {
-            await onConfirm(result);
+            await onConfirm(target);
             reset();
             onOpenChange(false);
         } catch (confirmError) {
             importLog.error("Import save failed", {
-                source: result.source,
-                itemCount: result.credentials.length,
+                source: target.source,
+                itemCount: target.credentials.length,
                 error: confirmError,
             });
             setError("Could not save the imported data. Nothing was imported.");
@@ -164,6 +208,8 @@ export function ImportWizard({
                                 setFileName("");
                                 setIsParsing(false);
                                 setAcceptedUnsupportedData(false);
+                                setLockedFile(null);
+                                setPassword("");
                             }}
                         >
                             <SelectTrigger>
@@ -194,6 +240,34 @@ export function ImportWizard({
                             </p>
                         ) : null}
                     </div>
+
+                    {lockedFile ? (
+                        <div className="space-y-2">
+                            <Label htmlFor="import-password">
+                                Export password
+                            </Label>
+                            <p className="text-xs text-muted-foreground">
+                                This export is protected with a password. Enter
+                                the password you set when exporting it.
+                            </p>
+                            <Input
+                                id="import-password"
+                                type="password"
+                                autoComplete="off"
+                                autoFocus
+                                value={password}
+                                onChange={(event) =>
+                                    setPassword(event.target.value)
+                                }
+                                onKeyDown={(event) => {
+                                    if (event.key === "Enter" && password) {
+                                        void handleConfirm();
+                                    }
+                                }}
+                                disabled={isParsing}
+                            />
+                        </div>
+                    ) : null}
 
                     {isParsing ? (
                         <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -371,8 +445,8 @@ export function ImportWizard({
                     <Button
                         onClick={handleConfirm}
                         disabled={
-                            !result ||
-                            (result.credentials.length === 0 &&
+                            (lockedFile ? !password : !result) ||
+                            (result?.credentials.length === 0 &&
                                 result.directories.length === 0) ||
                             isParsing ||
                             isConfirming ||

@@ -136,6 +136,10 @@ msgid "{count, plural, one {# Documents whose files are not supported will not b
 msgstr "{count, plural, one {# Documents whose files are not supported will not be added} other {# Documents whose files are not supported will not be added}}"
 
 #: src/components/vault-import/import-messages.ts
+msgid "{count, plural, one {# Files will not be added} other {# Files will not be added}}"
+msgstr "{count, plural, one {# Files will not be added} other {# Files will not be added}}"
+
+#: src/components/vault-import/import-messages.ts
 msgid "{count, plural, one {# Folder notes can't be carried over} other {# Folder notes can't be carried over}}"
 msgstr "{count, plural, one {# Folder notes can't be carried over} other {# Folder notes can't be carried over}}"
 
@@ -1563,6 +1567,14 @@ msgstr "Biometrics available. Enable in Settings after unlock."
 #: app/(app)/settings/security/index.tsx
 msgid "Biometrics unavailable"
 msgstr "Biometrics unavailable"
+
+#: src/components/vault-import/import-messages.ts
+msgid "Bitdefender SecurePass exports don't include the files themselves."
+msgstr "Bitdefender SecurePass exports don't include the files themselves."
+
+#: src/components/vault-import/import-wizard.tsx
+msgid "Bitdefender SecurePass JSON or CSV export, with or without a password"
+msgstr "Bitdefender SecurePass JSON or CSV export, with or without a password"
 
 #: src/components/vault-import/import-wizard.tsx
 msgid "Bitwarden JSON export (.json)"
@@ -4122,6 +4134,10 @@ msgstr "Export files contain readable secrets. Import on a trusted device, then 
 msgid "Export JSON"
 msgstr "Export JSON"
 
+#: src/components/vault-import/import-wizard.tsx
+msgid "Export password"
+msgstr "Export password"
+
 #: app/(app)/settings/import-export/index.tsx
 msgid "Export readable data"
 msgstr "Export readable data"
@@ -4875,6 +4891,7 @@ msgstr "Ignored malformed link key message."
 
 #. Section heading
 #: app/(app)/settings/import-export/index.tsx
+#: src/components/vault-import/import-wizard.tsx
 msgid "Import"
 msgstr "Import"
 
@@ -9272,6 +9289,10 @@ msgstr "The device removal could not be completed. Refresh account data before t
 msgid "The endpoint didn't answer like an S3 service."
 msgstr "The endpoint didn't answer like an S3 service."
 
+#: src/components/vault-import/import-messages.ts
+msgid "The export password is incorrect."
+msgstr "The export password is incorrect."
+
 #: app/(app)/settings/import-export/index.tsx
 msgid "The export uses this vault’s current password and protection settings."
 msgstr "The export uses this vault’s current password and protection settings."
@@ -9691,6 +9712,11 @@ msgid "This elliptic curve keys aren't supported. Supported types are Ed25519, E
 msgstr "This elliptic curve keys aren't supported. Supported types are Ed25519, ECDSA and RSA."
 
 #: src/components/vault-import/import-messages.ts
+#: src/components/vault-import/import-wizard.tsx
+msgid "This export is protected with a password. Enter the password you set when exporting it."
+msgstr "This export is protected with a password. Enter the password you set when exporting it."
+
+#: src/components/vault-import/import-messages.ts
 msgid "This file can't be imported because 1Password account {account} is missing its attributes. Nothing was imported."
 msgstr "This file can't be imported because 1Password account {account} is missing its attributes. Nothing was imported."
 
@@ -9778,6 +9804,10 @@ msgstr "This file holds more than one key. Split it into one file per key."
 #: src/utils/mobile-import-picker.ts
 msgid "This file is larger than the 1 GB import limit."
 msgstr "This file is larger than the 1 GB import limit."
+
+#: src/components/vault-import/import-messages.ts
+msgid "This file is not a Bitdefender SecurePass export."
+msgstr "This file is not a Bitdefender SecurePass export."
 
 #: src/components/vault-import/import-messages.ts
 msgid "This file is not a Bitwarden vault JSON export: the items array is missing."

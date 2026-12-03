@@ -7,6 +7,7 @@ Each `web-vX.Y.Z` release and the Web app tab of the changelog page show that ve
 ### Added
 
 - Search also looks at a login's website addresses, so `github` finds a login for github.com under any name. The new `url:` filter searches website addresses only.
+- Import from Bitdefender SecurePass, including password-protected exports.
 
 ### Fixed
 

@@ -7,6 +7,7 @@ Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the
 ### Added
 
 - Search also looks at a login's website addresses, so `github` finds a login for github.com under any name. The new `url:` filter searches website addresses only.
+- Import from Bitdefender SecurePass, including password-protected exports.
 
 ## 0.7.0 - 2026-11-26
 

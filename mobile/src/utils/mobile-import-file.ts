@@ -112,8 +112,10 @@ class MobileXMLDOMParser {
 export const parseMobileImportFile = async (
     source: ImportSource,
     file: File,
+    password?: string,
 ): Promise<ImportResult> => {
-    if (source !== "keepass-xml") return parseImportFile(source, file);
+    if (source !== "keepass-xml")
+        return parseImportFile(source, file, password);
 
     const runtime = globalThis as typeof globalThis & {
         DOMParser?: typeof DOMParser;

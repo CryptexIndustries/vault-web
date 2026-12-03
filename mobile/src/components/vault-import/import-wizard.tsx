@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import type { MessageDescriptor } from "@lingui/core";
 import { msg, plural } from "@lingui/core/macro";
@@ -6,6 +6,7 @@ import { useLingui } from "@lingui/react/macro";
 
 import {
     applyImportToVault,
+    ImportFileError,
     ImportSourceLabels,
     ImportSources,
     type ImportResult,
@@ -19,10 +20,12 @@ import {
 } from "@/components/vault-import/import-messages";
 import { parseMobileImportFile } from "@/utils/mobile-import-file";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
 import {
     UnlockedButton,
     UnlockedCheckbox,
+    UnlockedInput,
     UnlockedText,
 } from "@/components/unlocked/unlocked-ui";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -40,6 +43,7 @@ const sourceGuidance: Record<ImportSource, MessageDescriptor> = {
     "lastpass-csv": msg`LastPass CSV export (.csv)`,
     "chrome-csv": msg`Chrome passwords CSV (.csv)`,
     "firefox-csv": msg`Firefox passwords CSV (.csv)`,
+    "bitdefender-securepass": msg`Bitdefender SecurePass JSON or CSV export, with or without a password`,
 };
 
 type Props = {
@@ -52,6 +56,7 @@ type Props = {
     onApply?: (result: ImportResult) => Promise<string | void>;
     step?: 1 | 2 | 3;
     onStepChange?: (step: 1 | 2 | 3) => void;
+    onBusyChange?: (busy: boolean) => void;
     unlocked?: boolean;
 };
 
@@ -77,6 +82,7 @@ export function ImportWizard({
     onApply,
     step: controlledStep,
     onStepChange,
+    onBusyChange,
     unlocked = false,
 }: Props) {
     const { t } = useLingui();
@@ -93,7 +99,10 @@ export function ImportWizard({
     const [busy, setBusy] = useState(false);
     const [acceptedUnsupportedData, setAcceptedUnsupportedData] =
         useState(false);
+    const [lockedFile, setLockedFile] = useState<File | null>(null);
+    const [password, setPassword] = useState("");
     const WizardButton = unlocked ? UnlockedButton : Button;
+    const WizardInput = unlocked ? UnlockedInput : Input;
     const ConfirmationCheckbox = unlocked ? UnlockedCheckbox : Checkbox;
     const Copy = unlocked ? UnlockedText : Text;
     const sourceLabel = ImportSourceLabels[source];
@@ -109,6 +118,80 @@ export function ImportWizard({
         setError("");
         setBusy(false);
         setAcceptedUnsupportedData(false);
+        setLockedFile(null);
+        setPassword("");
+    };
+
+    const chooseSource = (next: ImportSource) => {
+        setSource(next);
+        setLockedFile(null);
+        setPassword("");
+    };
+
+    const importingLocked = useRef(false);
+    const parseRequest = useRef(0);
+    // Leaving the step or the screen drops a file that is still being read.
+    useEffect(
+        () => () => {
+            parseRequest.current += 1;
+        },
+        [step],
+    );
+    useEffect(() => {
+        onBusyChange?.(busy);
+        return () => onBusyChange?.(false);
+    }, [busy, onBusyChange]);
+
+    const parse = async (file: File, exportPassword?: string) => {
+        const request = parseRequest.current;
+        try {
+            // Do not log file contents or secrets.
+            const parsed = await parseMobileImportFile(
+                source,
+                file,
+                exportPassword,
+            );
+            if (request !== parseRequest.current) return;
+            setLockedFile(null);
+            setPassword("");
+            return parsed;
+        } catch (parseError) {
+            if (request !== parseRequest.current) return;
+            if (
+                parseError instanceof ImportFileError &&
+                parseError.code === "IMPORT_PASSWORD_REQUIRED"
+            ) {
+                setLockedFile(file);
+            } else {
+                setError(importErrorText(parseError));
+            }
+        }
+    };
+
+    const review = (parsed: ImportResult) => {
+        setResult(parsed);
+        setStep(3);
+    };
+
+    // One press decrypts and imports. The review stays on screen when a notice
+    // needs confirmation, nothing is importable or the save fails.
+    const handleImportLocked = async (file: File) => {
+        if (importingLocked.current || !password) return;
+        importingLocked.current = true;
+        setBusy(true);
+        setError("");
+        const parsed = await parse(file, password);
+        setBusy(false);
+        if (parsed) {
+            review(parsed);
+            if (
+                !parsed.notices.some((notice) => notice.requiresConfirmation) &&
+                (parsed.credentials.length > 0 || parsed.directories.length > 0)
+            ) {
+                await handleConfirm(parsed);
+            }
+        }
+        importingLocked.current = false;
     };
 
     const handlePick = async () => {
@@ -116,6 +199,8 @@ export function ImportWizard({
         setError("");
         setResult(null);
         setAcceptedUnsupportedData(false);
+        setLockedFile(null);
+        setPassword("");
         try {
             const picked = await pickAndReadFile();
             if (!picked) {
@@ -131,10 +216,8 @@ export function ImportWizard({
                           picked.bytes,
                           picked.mimeType ?? "text/plain",
                       );
-            // Do not log file contents or secrets.
-            const parsed = await parseMobileImportFile(source, file);
-            setResult(parsed);
-            setStep(3);
+            const parsed = await parse(file);
+            if (parsed) review(parsed);
         } catch (parseError) {
             setError(importErrorText(parseError));
         } finally {
@@ -142,13 +225,14 @@ export function ImportWizard({
         }
     };
 
-    const handleConfirm = async () => {
-        if (!result) return;
+    const handleConfirm = async (target = result) => {
+        if (!target) return;
+        const loginCount = target.credentials.length;
         setBusy(true);
         setError("");
         try {
             if (onApply) {
-                const message = await onApply(result);
+                const message = await onApply(target);
                 await reset();
                 onComplete?.(
                     message ??
@@ -162,7 +246,7 @@ export function ImportWizard({
             const mutationResult = await persistVaultMutation(
                 "credentials.import",
                 async (current) => {
-                    const applied = await applyImportToVault(current, result);
+                    const applied = await applyImportToVault(current, target);
                     return { vault: applied.vault, result: applied };
                 },
             );
@@ -174,7 +258,7 @@ export function ImportWizard({
             const applied = mutationResult.value;
             const credentialCount = applied.importedCredentials;
             const directoryCount = applied.importedDirectories;
-            const noticeCount = result.notices.length;
+            const noticeCount = target.notices.length;
             const message = directoryCount
                 ? noticeCount
                     ? t`Imported ${plural(credentialCount, { one: "# credential", other: "# credentials" })} and ${plural(directoryCount, { one: "# directory", other: "# directories" })} (${plural(noticeCount, { one: "# import notice", other: "# import notices" })})`
@@ -264,7 +348,7 @@ export function ImportWizard({
                                     accessibilityState={{
                                         selected: source === s,
                                     }}
-                                    onPress={() => setSource(s)}
+                                    onPress={() => chooseSource(s)}
                                     className="min-h-[58px] flex-row items-center gap-3 border-b border-border"
                                 >
                                     <View
@@ -302,7 +386,7 @@ export function ImportWizard({
                                     className={cn(
                                         source === s && "opacity-100",
                                     )}
-                                    onPress={() => setSource(s)}
+                                    onPress={() => chooseSource(s)}
                                     accessibilityState={{
                                         selected: source === s,
                                     }}
@@ -367,6 +451,40 @@ export function ImportWizard({
                         <Copy className="text-xs text-muted-foreground">
                             {t`Selected: ${fileName}`}
                         </Copy>
+                    ) : null}
+                    {lockedFile ? (
+                        <View className="gap-3">
+                            <Copy className="text-xs leading-5 text-muted-foreground">
+                                {t`This export is protected with a password. Enter the password you set when exporting it.`}
+                            </Copy>
+                            <WizardInput
+                                testID="import-password"
+                                value={password}
+                                onChangeText={setPassword}
+                                placeholder={t`Export password`}
+                                accessibilityLabel={t`Export password`}
+                                secureTextEntry
+                                autoCapitalize="none"
+                                autoCorrect={false}
+                                autoFocus
+                                editable={!busy}
+                                onSubmitEditing={() =>
+                                    void handleImportLocked(lockedFile)
+                                }
+                            />
+                            <WizardButton
+                                className={
+                                    unlocked ? "min-h-[54px]" : "min-h-[44px]"
+                                }
+                                loading={busy}
+                                disabled={!password}
+                                onPress={() =>
+                                    void handleImportLocked(lockedFile)
+                                }
+                            >
+                                {onApply ? t`Stage import` : t`Import`}
+                            </WizardButton>
+                        </View>
                     ) : null}
                 </View>
             ) : null}

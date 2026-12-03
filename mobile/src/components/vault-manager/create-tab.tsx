@@ -95,6 +95,7 @@ export function CreateTab() {
     const [initialImport, setInitialImport] = useState<ImportResult | null>(
         null,
     );
+    const [importBusy, setImportBusy] = useState(false);
     const pendingUnlock = useRef<Awaited<
         ReturnType<typeof VaultMetadata.createNewVault>
     > | null>(null);
@@ -432,6 +433,7 @@ export function CreateTab() {
                                 onApply={async (result) => {
                                     setInitialImport(result);
                                 }}
+                                onBusyChange={setImportBusy}
                             />
                         )}
                     </AdvancedDisclosure>
@@ -447,7 +449,7 @@ export function CreateTab() {
             <VaultEntryAction
                 testID="create-vault"
                 className="mt-5"
-                loading={loading}
+                loading={loading || importBusy}
                 onPress={() =>
                     formStage === 0
                         ? continueToPersonalize()

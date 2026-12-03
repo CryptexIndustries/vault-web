@@ -136,6 +136,10 @@ msgid "{count, plural, one {# Documents whose files are not supported will not b
 msgstr "{count, plural, one {# dokument s nepodržanom datotekom neće biti dodan} few {# dokumenta s nepodržanim datotekama neće biti dodana} other {# dokumenata s nepodržanim datotekama neće biti dodano}}"
 
 #: src/components/vault-import/import-messages.ts
+msgid "{count, plural, one {# Files will not be added} other {# Files will not be added}}"
+msgstr "{count, plural, one {# datoteka neće biti dodana} few {# datoteke neće biti dodane} other {# datoteka neće biti dodano}}"
+
+#: src/components/vault-import/import-messages.ts
 msgid "{count, plural, one {# Folder notes can't be carried over} other {# Folder notes can't be carried over}}"
 msgstr "{count, plural, one {# bilješka mape ne može se prenijeti} few {# bilješke mapa ne mogu se prenijeti} other {# bilješki mapa ne može se prenijeti}}"
 
@@ -1563,6 +1567,14 @@ msgstr "Biometrija je dostupna. Uključi je u postavkama nakon otključavanja."
 #: app/(app)/settings/security/index.tsx
 msgid "Biometrics unavailable"
 msgstr "Biometrija nije dostupna"
+
+#: src/components/vault-import/import-messages.ts
+msgid "Bitdefender SecurePass exports don't include the files themselves."
+msgstr "Izvozi iz Bitdefender SecurePassa ne sadrže same datoteke."
+
+#: src/components/vault-import/import-wizard.tsx
+msgid "Bitdefender SecurePass JSON or CSV export, with or without a password"
+msgstr "Bitdefender SecurePass JSON ili CSV izvoz, sa zaštitom lozinkom ili bez nje"
 
 #: src/components/vault-import/import-wizard.tsx
 msgid "Bitwarden JSON export (.json)"
@@ -4122,6 +4134,10 @@ msgstr "Izvezene datoteke sadrže čitljive tajne. Uvezi na pouzdanom uređaju, 
 msgid "Export JSON"
 msgstr "Izvezi JSON"
 
+#: src/components/vault-import/import-wizard.tsx
+msgid "Export password"
+msgstr "Lozinka izvoza"
+
 #: app/(app)/settings/import-export/index.tsx
 msgid "Export readable data"
 msgstr "Izvezi čitljive podatke"
@@ -4875,6 +4891,7 @@ msgstr "Zanemarena je neispravna poruka s ključem za povezivanje."
 
 #. Section heading
 #: app/(app)/settings/import-export/index.tsx
+#: src/components/vault-import/import-wizard.tsx
 msgid "Import"
 msgstr "Uvoz"
 
@@ -9272,6 +9289,10 @@ msgstr "Uklanjanje uređaja nije moguće dovršiti. Osvježi podatke računa pri
 msgid "The endpoint didn't answer like an S3 service."
 msgstr "Krajnja točka nije odgovorila kao S3 usluga."
 
+#: src/components/vault-import/import-messages.ts
+msgid "The export password is incorrect."
+msgstr "Lozinka izvoza nije točna."
+
 #: app/(app)/settings/import-export/index.tsx
 msgid "The export uses this vault’s current password and protection settings."
 msgstr "Izvoz koristi trenutačnu lozinku i postavke zaštite ovog trezora."
@@ -9691,6 +9712,11 @@ msgid "This elliptic curve keys aren't supported. Supported types are Ed25519, E
 msgstr "Ova vrsta ključeva eliptične krivulje nije podržana. Podržane vrste su Ed25519, ECDSA i RSA."
 
 #: src/components/vault-import/import-messages.ts
+#: src/components/vault-import/import-wizard.tsx
+msgid "This export is protected with a password. Enter the password you set when exporting it."
+msgstr "Ovaj je izvoz zaštićen lozinkom. Unesi lozinku postavljenu pri izvozu."
+
+#: src/components/vault-import/import-messages.ts
 msgid "This file can't be imported because 1Password account {account} is missing its attributes. Nothing was imported."
 msgstr "Ovu datoteku nije moguće uvesti jer računu {account} iz 1Passworda nedostaju atributi. Ništa nije uvezeno."
 
@@ -9778,6 +9804,10 @@ msgstr "Ova datoteka sadrži više od jednog ključa. Razdvoji je tako da svaki 
 #: src/utils/mobile-import-picker.ts
 msgid "This file is larger than the 1 GB import limit."
 msgstr "Ova datoteka premašuje ograničenje uvoza od 1 GB."
+
+#: src/components/vault-import/import-messages.ts
+msgid "This file is not a Bitdefender SecurePass export."
+msgstr "Ova datoteka nije izvoz iz Bitdefender SecurePassa."
 
 #: src/components/vault-import/import-messages.ts
 msgid "This file is not a Bitwarden vault JSON export: the items array is missing."

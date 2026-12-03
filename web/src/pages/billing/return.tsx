@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import Head from "next/head";
 import { useRouter } from "next/router";
 import { ArrowUpRight } from "lucide-react";
@@ -6,11 +6,19 @@ import { ArrowUpRight } from "lucide-react";
 import { Label, Site, s } from "@/components/marketing/site";
 import { billingReturnDestination } from "@/lib/billing-return";
 
+const subscribeToNothing = () => () => {};
+
 export default function BillingReturnPage() {
     const router = useRouter();
-    const destination = router.isReady
-        ? billingReturnDestination(router.query)
-        : null;
+    // Next marks the router ready during hydration when the URL has no query,
+    // so the first client render must match the prerendered status message.
+    const hydrated = useSyncExternalStore(
+        subscribeToNothing,
+        () => true,
+        () => false,
+    );
+    const ready = hydrated && router.isReady;
+    const destination = ready ? billingReturnDestination(router.query) : null;
 
     useEffect(() => {
         if (destination) {
@@ -32,7 +40,7 @@ export default function BillingReturnPage() {
             <section className={s.pageHero}>
                 <Label>ONLINE SERVICES</Label>
                 <h1>Return to Cryptex Vault</h1>
-                {!router.isReady ? (
+                {!ready ? (
                     <p role="status">Preparing your return…</p>
                 ) : destination ? (
                     <>

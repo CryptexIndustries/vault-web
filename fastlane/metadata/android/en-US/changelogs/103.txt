@@ -1,0 +1,1 @@
+Search also matches a login's website addresses, and the new url: filter searches only those. You can now import from Bitdefender SecurePass, including password-protected exports. While the app creates a vault, you can no longer change its staged import.

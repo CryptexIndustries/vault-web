@@ -2,7 +2,7 @@
 
 Each `web-vX.Y.Z` release and the Web app tab of the changelog page show that version's section.
 
-## Unreleased
+## 1.14.0 - 2026-12-03
 
 ### Added
 

@@ -1,11 +1,12 @@
 import { vars } from "nativewind";
-import { useCallback, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { useSetAtom } from "jotai";
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
+import { PortalHost } from "@rn-primitives/portal";
 
 import { listVaults } from "@/app_lib/vault-utils/storage";
 import { VaultEntryHeader } from "@/components/vault-entry-ui";
@@ -53,6 +54,9 @@ export function VaultManager({
 }: VaultManagerProps) {
     const { t } = useLingui();
     const { width, height } = useBreakpoint();
+    // Portals show in every host with the same name, and the locked tabs stay
+    // mounted, so each manager gets its own host.
+    const footerHost = useId();
     const [ready, setReady] = useState(false);
     const setSnackbar = useSetAtom(lockedSnackbarAtom);
 
@@ -88,6 +92,9 @@ export function VaultManager({
     };
 
     const copy = tabCopy[tab];
+    const entryColors = vars({
+        "--primary-foreground": "224.21 28.36% 13.14%",
+    });
     const horizontal = width > height;
 
     return (
@@ -97,7 +104,14 @@ export function VaultManager({
             keyboardAvoiding
             edges={["top", "left", "right"]}
             contentContainerClassName="px-5 pb-8 pt-0"
-            style={vars({ "--primary-foreground": "224.21 28.36% 13.14%" })}
+            style={entryColors}
+            footer={
+                tab === "create" ? (
+                    <View style={entryColors}>
+                        <PortalHost name={footerHost} />
+                    </View>
+                ) : undefined
+            }
         >
             <View
                 className={cn(
@@ -145,7 +159,9 @@ export function VaultManager({
                                     }}
                                 />
                             ) : null}
-                            {tab === "create" ? <CreateTab /> : null}
+                            {tab === "create" ? (
+                                <CreateTab footerHost={footerHost} />
+                            ) : null}
                             {tab === "restore" ? (
                                 <RestoreTab
                                     onRestored={() => {

@@ -29,6 +29,8 @@ type ScreenProps = ViewProps & {
     >;
     taskTitle?: string;
     onTaskBack?: () => void;
+    /** Pinned below the scrolling content. */
+    footer?: React.ReactNode;
 };
 
 function resolveMaxWidth(
@@ -55,10 +57,13 @@ export function Screen({
     scrollProps,
     taskTitle,
     onTaskBack,
+    footer,
     style,
     ...props
 }: ScreenProps) {
     const scrollRef = React.useRef<ScrollView>(null);
+    const contentRef = React.useRef<View>(null!);
+    const [viewportHeight, setViewportHeight] = React.useState<number>();
     const resolvedEdges =
         edges ??
         (scroll
@@ -69,6 +74,13 @@ export function Screen({
     const body = scroll ? (
         <ScrollView
             ref={scrollRef}
+            innerViewRef={contentRef}
+            onLayout={
+                footer
+                    ? (event) =>
+                          setViewportHeight(event.nativeEvent.layout.height)
+                    : undefined
+            }
             className="flex-1"
             contentContainerClassName={cn(
                 "px-4 pb-6 pt-3",
@@ -80,7 +92,12 @@ export function Screen({
             showsVerticalScrollIndicator={false}
             {...scrollProps}
         >
-            <KeyboardScrollProvider scrollRef={scrollRef}>
+            <KeyboardScrollProvider
+                scrollRef={scrollRef}
+                contentRef={contentRef}
+                // A footer sits between the scroll area and the keyboard.
+                viewportHeight={footer ? viewportHeight : undefined}
+            >
                 <View
                     className={cn("w-full", className)}
                     style={[
@@ -117,9 +134,13 @@ export function Screen({
             keyboardVerticalOffset={Platform.OS === "ios" ? 8 : 0}
         >
             {body}
+            {footer}
         </KeyboardAvoidingView>
     ) : (
-        body
+        <>
+            {body}
+            {footer}
+        </>
     );
 
     return (

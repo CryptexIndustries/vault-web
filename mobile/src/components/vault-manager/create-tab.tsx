@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Keyboard, Pressable, View, type TextInput } from "react-native";
 import { router } from "expo-router";
+import { Portal } from "@rn-primitives/portal";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSetAtom } from "jotai";
 import { Check, ChevronDown } from "lucide-react-native";
 import type { MessageDescriptor } from "@lingui/core";
@@ -48,6 +50,7 @@ import {
     type ImportReview,
 } from "@/components/vault-import/import-wizard";
 import { useScrollToNode } from "@/components/keyboard-scroll";
+import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { lockedSnackbarAtom } from "@/utils/locked-snackbar";
 
 /** Mobile-friendly Argon2 defaults (lower mem than desktop 256). */
@@ -63,11 +66,15 @@ const CREATE_PROTECTION_OPTIONS: {
     { id: "protectionPhrase256", label: msg`Generated phrase (256-bit)` },
 ];
 
-export function CreateTab() {
+export function CreateTab({ footerHost }: { footerHost: string }) {
     const { t } = useLingui();
     const setUnlockedVault = useSetAtom(unlockedVaultAtom);
     const setUnlockedVaultMetadata = useSetAtom(unlockedVaultMetadataAtom);
     const setSnackbar = useSetAtom(lockedSnackbarAtom);
+    const footerHeight = useRef(0);
+    const { isTablet, width, height } = useBreakpoint();
+    const horizontal = width > height;
+    const insets = useSafeAreaInsets();
 
     const [name, setName] = useState("");
     const [description, setDescription] = useState("");
@@ -252,6 +259,44 @@ export function CreateTab() {
         t({ message: "Save recovery", comment: "Create vault step" }),
     ];
 
+    // On a phone in landscape the footer and the keyboard would leave no room
+    // for the form, so the buttons stay inline there.
+    const pinActions = formStage === 2 && (isTablet || !horizontal);
+    // The password prompt for an encrypted file has its own buttons.
+    const askingPassword = !!importReview && !importReview.result;
+    const actions = (
+        <>
+            <VaultEntryAction
+                testID="create-vault"
+                className={pinActions ? undefined : "mt-5"}
+                loading={loading || importBusy}
+                disabled={importReview?.ready === false}
+                onPress={() =>
+                    formStage === 0
+                        ? continueToPersonalize()
+                        : formStage === 1
+                          ? setFormStage(2)
+                          : void handleCreate()
+                }
+            >
+                {formStage === 2 ? t`Create vault` : t`Continue`}
+            </VaultEntryAction>
+            {formStage > 0 ? (
+                <Button
+                    variant="ghost"
+                    disabled={loading || importBusy}
+                    onPress={() => {
+                        setError("");
+                        setImportReview(null);
+                        setFormStage(formStage === 2 ? 1 : 0);
+                    }}
+                >
+                    {formStage === 2 ? t`Back` : t`Back to password`}
+                </Button>
+            ) : null}
+        </>
+    );
+
     return (
         <View>
             <VaultEntrySteps labels={stepLabels} current={formStage} />
@@ -337,7 +382,15 @@ export function CreateTab() {
             ) : formStage === 2 ? (
                 <ImportWizard
                     onReviewChange={setImportReview}
-                    onError={(message) => setSnackbar({ message })}
+                    onError={(message) =>
+                        setSnackbar({
+                            message,
+                            bottomOffset:
+                                pinActions && !askingPassword
+                                    ? footerHeight.current
+                                    : 0,
+                        })
+                    }
                     onBusyChange={setImportBusy}
                     disabled={loading}
                 />
@@ -397,34 +450,42 @@ export function CreateTab() {
                 </View>
             ) : null}
 
-            <VaultEntryAction
-                testID="create-vault"
-                className="mt-5"
-                loading={loading || importBusy}
-                disabled={importReview?.ready === false}
-                onPress={() =>
-                    formStage === 0
-                        ? continueToPersonalize()
-                        : formStage === 1
-                          ? setFormStage(2)
-                          : void handleCreate()
-                }
-            >
-                {formStage === 2 ? t`Create vault` : t`Continue`}
-            </VaultEntryAction>
-            {formStage > 0 ? (
-                <Button
-                    variant="ghost"
-                    disabled={loading || importBusy}
-                    onPress={() => {
-                        setError("");
-                        setImportReview(null);
-                        setFormStage(formStage === 2 ? 1 : 0);
-                    }}
-                >
-                    {formStage === 2 ? t`Back` : t`Back to password`}
-                </Button>
-            ) : null}
+            {askingPassword ? null : pinActions ? (
+                <Portal name="create-vault-actions" hostName={footerHost}>
+                    <View
+                        className="border-t border-border bg-background px-5 pt-3"
+                        // Tablets have a side rail, so no tab bar clears the home indicator.
+                        style={{ paddingBottom: isTablet ? insets.bottom : 0 }}
+                        onLayout={(event) => {
+                            footerHeight.current =
+                                event.nativeEvent.layout.height;
+                        }}
+                    >
+                        {/* Same columns as the vault manager, so the buttons sit under the form. */}
+                        <View
+                            className={cn(
+                                "w-full self-center",
+                                horizontal && "flex-row justify-center",
+                            )}
+                            style={{ maxWidth: horizontal ? 760 : 460 }}
+                        >
+                            {horizontal ? (
+                                <View className="mr-8 w-[280px]" />
+                            ) : null}
+                            <View
+                                className={cn(
+                                    "w-full",
+                                    horizontal && "max-w-[430px] flex-1",
+                                )}
+                            >
+                                {actions}
+                            </View>
+                        </View>
+                    </View>
+                </Portal>
+            ) : (
+                actions
+            )}
             <VaultEntryAssurance
                 className={formStage > 0 ? "mb-2 mt-10" : "mt-10"}
             >

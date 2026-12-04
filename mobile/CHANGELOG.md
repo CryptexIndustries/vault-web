@@ -2,7 +2,7 @@
 
 Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the Android & iOS tab of the changelog page show that version's section.
 
-## 0.8.0 - 2026-12-03
+## 0.8.0 - 2026-12-04
 
 ### Added
 

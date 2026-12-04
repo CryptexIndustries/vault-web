@@ -1,11 +1,23 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
+import * as DocumentPicker from "expo-document-picker";
 import type { MessageDescriptor } from "@lingui/core";
 import { msg, plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
+import {
+    Check,
+    ChevronRight,
+    FileArchive,
+    FileCode,
+    FileJson,
+    FileKey,
+    FileSpreadsheet,
+    type LucideIcon,
+} from "lucide-react-native";
 
 import {
     applyImportToVault,
+    ImportFileError,
     ImportSourceLabels,
     ImportSources,
     type ImportResult,
@@ -18,41 +30,79 @@ import {
     importNoticeHeading,
 } from "@/components/vault-import/import-messages";
 import { parseMobileImportFile } from "@/utils/mobile-import-file";
+import { readPickedImportFile } from "@/utils/mobile-import-picker";
+import { ensureSecretTempFilesReady } from "@/utils/secret-temp-files";
+import { StatusPanel } from "@/components/account/status-panel";
+import { StepHeader } from "@/components/account/step-header";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { Text } from "@/components/ui/text";
 import {
     UnlockedButton,
-    UnlockedCheckbox,
+    UnlockedInput,
     UnlockedText,
 } from "@/components/unlocked/unlocked-ui";
-import { Checkbox } from "@/components/ui/checkbox";
-import { InlineNotice } from "@/components/inline-notice";
 import { cn } from "@/lib/utils";
 import { colors } from "@/theme";
 
-const sourceGuidance: Record<ImportSource, MessageDescriptor> = {
-    "cryptex-json": msg`Cryptex cleartext JSON export (.json)`,
-    "bitwarden-json": msg`Bitwarden JSON export (.json)`,
-    "onepassword-csv": msg`1Password CSV export (.csv)`,
-    "onepassword-1pux": msg`1Password 1PUX / unencrypted archive (.1pux)`,
-    "keepass-xml": msg`KeePass XML export (.xml)`,
-    "keepass-csv": msg`KeePass CSV export (.csv)`,
-    "lastpass-csv": msg`LastPass CSV export (.csv)`,
-    "chrome-csv": msg`Chrome passwords CSV (.csv)`,
-    "firefox-csv": msg`Firefox passwords CSV (.csv)`,
+const sources: Record<
+    ImportSource,
+    { icon: LucideIcon; format: MessageDescriptor }
+> = {
+    "cryptex-json": {
+        icon: FileJson,
+        format: msg`Unencrypted export from Cryptex Vault (.json)`,
+    },
+    "bitwarden-json": {
+        icon: FileJson,
+        format: msg`Unencrypted JSON export (.json)`,
+    },
+    "onepassword-csv": {
+        icon: FileSpreadsheet,
+        format: msg`CSV export (.csv)`,
+    },
+    "onepassword-1pux": {
+        icon: FileArchive,
+        format: msg`Unencrypted 1PUX export (.1pux)`,
+    },
+    "keepass-xml": {
+        icon: FileCode,
+        format: msg`KeePass 2.x XML export (.xml)`,
+    },
+    "keepass-csv": {
+        icon: FileSpreadsheet,
+        format: msg`KeePass 1.x or KeePassXC CSV export (.csv)`,
+    },
+    "lastpass-csv": { icon: FileSpreadsheet, format: msg`CSV export (.csv)` },
+    "chrome-csv": {
+        icon: FileSpreadsheet,
+        format: msg`Passwords exported from Chrome (.csv)`,
+    },
+    "firefox-csv": {
+        icon: FileSpreadsheet,
+        format: msg`Logins exported from Firefox (.csv)`,
+    },
+    "bitdefender-securepass": {
+        icon: FileKey,
+        format: msg`JSON or CSV export, with or without a password`,
+    },
+};
+
+/** A file being reviewed; not ready while it waits for its password or a confirmation. */
+export type ImportReview = { result: ImportResult | null; ready: boolean };
+export type ImportSummary = {
+    credentials: number;
+    directories: number;
+    skipped: number;
 };
 
 type Props = {
-    pickAndReadFile: () => Promise<{
-        name: string;
-        bytes: Uint8Array;
-        mimeType?: string;
-    } | null>;
-    onComplete?: (message: string) => void;
-    onApply?: (result: ImportResult) => Promise<string | void>;
-    step?: 1 | 2 | 3;
-    onStepChange?: (step: 1 | 2 | 3) => void;
-    unlocked?: boolean;
+    onError: (message: string) => void;
+    onReviewChange?: (review: ImportReview | null) => void;
+    onImported?: (summary: ImportSummary) => void;
+    onBusyChange: (busy: boolean) => void;
+    disabled?: boolean;
 };
 
 /** React Native FileReader accepts its native Blob, but not Expo's File object. */
@@ -71,388 +121,343 @@ function bytesToBinaryFile(bytes: Uint8Array): File {
     } as unknown as File;
 }
 
+/**
+ * Unlocked, it saves into the open vault. With `onReviewChange` it only
+ * reports the reviewed file, for a vault being created.
+ */
 export function ImportWizard({
-    pickAndReadFile,
-    onComplete,
-    onApply,
-    step: controlledStep,
-    onStepChange,
-    unlocked = false,
+    onError,
+    onReviewChange,
+    onImported,
+    onBusyChange,
+    disabled = false,
 }: Props) {
     const { t } = useLingui();
-    const [internalStep, setInternalStep] = useState<1 | 2 | 3>(1);
-    const step = controlledStep ?? internalStep;
-    const setStep = (next: 1 | 2 | 3) => {
-        setInternalStep(next);
-        onStepChange?.(next);
-    };
-    const [source, setSource] = useState<ImportSource>("cryptex-json");
+    const staging = !!onReviewChange;
+    const Copy = staging ? Text : UnlockedText;
+    const WizardButton = staging ? Button : UnlockedButton;
+    const WizardInput = staging ? Input : UnlockedInput;
+
+    const [source, setSource] = useState<ImportSource | null>(null);
     const [fileName, setFileName] = useState("");
+    const [lockedFile, setLockedFile] = useState<File | null>(null);
+    const [password, setPassword] = useState("");
+    const [passwordError, setPasswordError] = useState("");
     const [result, setResult] = useState<ImportResult | null>(null);
-    const [error, setError] = useState("");
+    const [acknowledged, setAcknowledged] = useState(false);
     const [busy, setBusy] = useState(false);
-    const [acceptedUnsupportedData, setAcceptedUnsupportedData] =
-        useState(false);
-    const WizardButton = unlocked ? UnlockedButton : Button;
-    const ConfirmationCheckbox = unlocked ? UnlockedCheckbox : Checkbox;
-    const Copy = unlocked ? UnlockedText : Text;
-    const sourceLabel = ImportSourceLabels[source];
-    const loginCount = result?.credentials.length ?? 0;
-    const guidance = t(sourceGuidance[source]);
-    const confirmationNotices =
-        result?.notices.filter((notice) => notice.requiresConfirmation) ?? [];
 
-    const reset = async () => {
-        setStep(1);
+    const needsConfirmation = !!result?.notices.some(
+        (notice) => notice.requiresConfirmation,
+    );
+    const ready = !needsConfirmation || acknowledged;
+    const importable =
+        !!result &&
+        (result.credentials.length > 0 || result.directories.length > 0);
+
+    useEffect(() => {
+        onReviewChange?.(
+            result || lockedFile ? { result, ready: !!result && ready } : null,
+        );
+    }, [result, lockedFile, ready, onReviewChange]);
+
+    useEffect(() => {
+        onBusyChange(busy);
+        return () => onBusyChange(false);
+    }, [busy, onBusyChange]);
+
+    // Leaving drops a file that is still being read.
+    const parseRequest = useRef(0);
+    useEffect(
+        () => () => {
+            parseRequest.current += 1;
+        },
+        [],
+    );
+
+    const reset = () => {
+        parseRequest.current += 1;
+        setSource(null);
         setFileName("");
+        setLockedFile(null);
+        setPassword("");
+        setPasswordError("");
         setResult(null);
-        setError("");
-        setBusy(false);
-        setAcceptedUnsupportedData(false);
+        setAcknowledged(false);
     };
 
-    const handlePick = async () => {
-        setBusy(true);
-        setError("");
-        setResult(null);
-        setAcceptedUnsupportedData(false);
+    const read = async (
+        from: ImportSource,
+        file: File,
+        exportPassword?: string,
+    ) => {
+        const request = parseRequest.current;
         try {
-            const picked = await pickAndReadFile();
-            if (!picked) {
-                setBusy(false);
-                return;
-            }
-            setFileName(picked.name);
-
-            const file =
-                source === "onepassword-1pux"
-                    ? bytesToBinaryFile(picked.bytes)
-                    : bytesToTextFile(
-                          picked.bytes,
-                          picked.mimeType ?? "text/plain",
-                      );
             // Do not log file contents or secrets.
-            const parsed = await parseMobileImportFile(source, file);
+            const parsed = await parseMobileImportFile(
+                from,
+                file,
+                exportPassword,
+            );
+            if (request !== parseRequest.current) return;
+            setLockedFile(null);
+            setPassword("");
             setResult(parsed);
-            setStep(3);
-        } catch (parseError) {
-            setError(importErrorText(parseError));
+            return parsed;
+        } catch (error) {
+            if (request !== parseRequest.current) return;
+            const code = error instanceof ImportFileError && error.code;
+            if (code === "IMPORT_PASSWORD_REQUIRED") setLockedFile(file);
+            else if (code === "IMPORT_PASSWORD_INCORRECT")
+                setPasswordError(importErrorText(error));
+            else onError(importErrorText(error));
+        }
+    };
+
+    const pick = async (from: ImportSource) => {
+        const request = parseRequest.current;
+        setBusy(true);
+        try {
+            await ensureSecretTempFilesReady();
+            const picked = await DocumentPicker.getDocumentAsync({
+                copyToCacheDirectory: true,
+                type: "*/*",
+            });
+            if (picked.canceled || !picked.assets[0]) return;
+            const file = await readPickedImportFile(picked.assets[0]);
+            if (request !== parseRequest.current) return;
+            setSource(from);
+            setFileName(file.name);
+            await read(
+                from,
+                from === "onepassword-1pux"
+                    ? bytesToBinaryFile(file.bytes)
+                    : bytesToTextFile(
+                          file.bytes,
+                          file.mimeType ?? "text/plain",
+                      ),
+            );
+        } catch (error) {
+            onError(importErrorText(error));
         } finally {
             setBusy(false);
         }
     };
 
-    const handleConfirm = async () => {
-        if (!result) return;
+    const apply = async (target: ImportResult) => {
         setBusy(true);
-        setError("");
         try {
-            if (onApply) {
-                const message = await onApply(result);
-                await reset();
-                onComplete?.(
-                    message ??
-                        plural(loginCount, {
-                            one: "Ready to import # credential when the vault is created.",
-                            other: "Ready to import # credentials when the vault is created.",
-                        }),
-                );
-                return;
-            }
-            const mutationResult = await persistVaultMutation(
+            const saved = await persistVaultMutation(
                 "credentials.import",
                 async (current) => {
-                    const applied = await applyImportToVault(current, result);
+                    const applied = await applyImportToVault(current, target);
                     return { vault: applied.vault, result: applied };
                 },
             );
-            if (mutationResult.isErr()) {
-                const code = mutationResult.error;
-                setError(t`Import failed: ${code}`);
+            if (saved.isErr()) {
+                const code = saved.error;
+                onError(t`Import failed: ${code}`);
                 return;
             }
-            const applied = mutationResult.value;
-            const credentialCount = applied.importedCredentials;
-            const directoryCount = applied.importedDirectories;
-            const noticeCount = result.notices.length;
-            const message = directoryCount
-                ? noticeCount
-                    ? t`Imported ${plural(credentialCount, { one: "# credential", other: "# credentials" })} and ${plural(directoryCount, { one: "# directory", other: "# directories" })} (${plural(noticeCount, { one: "# import notice", other: "# import notices" })})`
-                    : t`Imported ${plural(credentialCount, { one: "# credential", other: "# credentials" })} and ${plural(directoryCount, { one: "# directory", other: "# directories" })}`
-                : noticeCount
-                  ? t`Imported ${plural(credentialCount, { one: "# credential", other: "# credentials" })} (${plural(noticeCount, { one: "# import notice", other: "# import notices" })})`
-                  : plural(credentialCount, {
-                        one: "Imported # credential",
-                        other: "Imported # credentials",
-                    });
-            await reset();
-            onComplete?.(message);
+            onImported?.({
+                credentials: saved.value.importedCredentials,
+                directories: saved.value.importedDirectories,
+                skipped: target.skippedItems,
+            });
         } catch {
-            setError(t`Import failed while applying changes.`);
+            onError(t`Import failed while applying changes.`);
         } finally {
             setBusy(false);
         }
     };
 
-    return (
-        <View className="gap-3">
-            {!unlocked ? (
-                <InlineNotice
-                    tone="warning"
-                    message={t`Export files contain readable secrets. Import on a trusted device, then delete the export file.`}
-                />
-            ) : null}
+    // One press decrypts and imports. The review stays on screen when a notice
+    // needs confirmation or nothing is importable. The keyboard's submit and
+    // the button can both fire before `busy` renders.
+    const unlocking = useRef(false);
+    const unlockFile = async () => {
+        if (
+            disabled ||
+            unlocking.current ||
+            !lockedFile ||
+            !source ||
+            !password
+        )
+            return;
+        unlocking.current = true;
+        setBusy(true);
+        setPasswordError("");
+        const parsed = await read(source, lockedFile, password);
+        setBusy(false);
+        if (
+            parsed &&
+            !staging &&
+            (parsed.credentials.length > 0 || parsed.directories.length > 0) &&
+            !parsed.notices.some((notice) => notice.requiresConfirmation)
+        )
+            await apply(parsed);
+        unlocking.current = false;
+    };
 
-            {unlocked ? (
-                <View className="mb-4">
-                    <View className="mb-3 flex-row justify-between">
-                        <Copy className="text-[10px] uppercase tracking-[1.3px] text-muted-foreground">
-                            {step === 1
+    const reviewing = !!result || !!lockedFile;
+    return (
+        <View>
+            {staging ? null : (
+                <View className="mb-6">
+                    <StepHeader
+                        label={
+                            reviewing
                                 ? t({
-                                      message: "Source",
+                                      message: "Review",
+                                      comment: "Import step",
+                                  })
+                                : t({
+                                      message: "Choose source",
                                       comment:
                                           "Import step: where the data comes from",
                                   })
-                                : step === 2
-                                  ? t({
-                                        message: "File",
-                                        comment: "Import step",
-                                    })
-                                  : t({
-                                        message: "Review",
-                                        comment: "Import step",
-                                    })}
-                        </Copy>
-                        <Copy className="text-[10px] tracking-[1.3px] text-muted-foreground">
-                            {String(step).padStart(2, "0")} / 03
-                        </Copy>
-                    </View>
-                    <View className="flex-row gap-1.5">
-                        {[1, 2, 3].map((part) => (
-                            <View
-                                key={part}
-                                className={`h-0.5 flex-1 ${part <= step ? "bg-primary" : "bg-border"}`}
-                            />
-                        ))}
-                    </View>
+                        }
+                        step={reviewing ? 2 : 1}
+                        total={2}
+                    />
                 </View>
-            ) : (
-                <Copy className="text-xs text-muted-foreground">
-                    {step === 1
-                        ? t`Step ${step} of 3. Choose source`
-                        : step === 2
-                          ? t`Step ${step} of 3. Select file`
-                          : t`Step ${step} of 3. Confirm import`}
-                </Copy>
             )}
 
-            {step === 1 ? (
-                <View className="gap-3">
-                    {!unlocked ? (
-                        <Copy className="font-medium text-sm text-muted-foreground">
-                            {t`Import source`}
-                        </Copy>
-                    ) : null}
-                    <View
-                        className={unlocked ? "" : "flex-row flex-wrap gap-2"}
-                    >
-                        {ImportSources.map((s) =>
-                            unlocked ? (
-                                <Pressable
-                                    key={s}
-                                    accessibilityRole="radio"
-                                    accessibilityState={{
-                                        selected: source === s,
-                                    }}
-                                    onPress={() => setSource(s)}
-                                    className="min-h-[58px] flex-row items-center gap-3 border-b border-border"
-                                >
-                                    <View
-                                        style={{
-                                            width: 18,
-                                            height: 18,
-                                            borderRadius: 9,
-                                            borderWidth: 1,
-                                            borderColor:
-                                                source === s
-                                                    ? colors.primary
-                                                    : colors.muted,
-                                            backgroundColor:
-                                                source === s
-                                                    ? colors.primary
-                                                    : "transparent",
-                                            padding: 4,
-                                        }}
-                                    >
-                                        {source === s ? (
-                                            <View className="h-full w-full rounded-full bg-foreground" />
-                                        ) : null}
-                                    </View>
-                                    <Copy className="text-sm text-foreground">
-                                        {ImportSourceLabels[s]}
+            {!reviewing ? (
+                <View>
+                    <Copy className="mb-2 text-sm leading-[21px] text-muted-foreground">
+                        {t`Pick the app you're moving from, then choose its export file.`}
+                    </Copy>
+                    {ImportSources.map((from) => {
+                        const { icon: SourceIcon, format } = sources[from];
+                        const label = ImportSourceLabels[from];
+                        return (
+                            <Pressable
+                                key={from}
+                                testID={`import-source-${from}`}
+                                accessibilityRole="button"
+                                accessibilityLabel={`${label}, ${t(format)}`}
+                                accessibilityState={{
+                                    disabled: disabled || busy,
+                                }}
+                                disabled={disabled || busy}
+                                onPress={() => void pick(from)}
+                                className={cn(
+                                    "min-h-[70px] flex-row items-center gap-[13px] border-b border-border",
+                                    (disabled || busy) && "opacity-50",
+                                )}
+                            >
+                                <SourceIcon
+                                    size={22}
+                                    color={colors.muted}
+                                    strokeWidth={1.7}
+                                />
+                                <View className="min-w-0 flex-1 py-3">
+                                    <Copy className="text-sm">{label}</Copy>
+                                    <Copy className="mt-[5px] text-xs leading-[18px] text-muted-foreground">
+                                        {t(format)}
                                     </Copy>
-                                </Pressable>
-                            ) : (
-                                <WizardButton
-                                    key={s}
-                                    size="sm"
-                                    variant={
-                                        source === s ? "default" : "outline"
-                                    }
-                                    className={cn(
-                                        source === s && "opacity-100",
-                                    )}
-                                    onPress={() => setSource(s)}
-                                    accessibilityState={{
-                                        selected: source === s,
-                                    }}
-                                >
-                                    {ImportSourceLabels[s]}
-                                </WizardButton>
-                            ),
-                        )}
-                    </View>
-                    {!unlocked ? (
-                        <Copy className="text-xs text-muted-foreground">
-                            {guidance}
-                        </Copy>
-                    ) : null}
-                    <WizardButton
-                        className={unlocked ? "min-h-[54px]" : "min-h-[44px]"}
-                        onPress={() => setStep(2)}
-                    >
-                        {t`Continue`}
-                    </WizardButton>
+                                </View>
+                                <ChevronRight size={17} color={colors.muted} />
+                            </Pressable>
+                        );
+                    })}
+                    <Copy className="mt-5 text-xs leading-[18px] text-muted-foreground">
+                        {t`Export files contain readable passwords. Import on a trusted device, then delete the file.`}
+                    </Copy>
                 </View>
-            ) : null}
-
-            {step === 2 ? (
-                <View className="gap-3">
-                    <View
-                        className={
-                            unlocked
-                                ? "mb-[6px] border-b border-border pb-[22px]"
-                                : ""
-                        }
-                    >
-                        <Copy
-                            className={
-                                unlocked
-                                    ? "mt-[10px] font-medium text-[22px] text-foreground"
-                                    : "text-sm text-foreground"
-                            }
-                        >
-                            {unlocked
-                                ? t`Import from ${sourceLabel}`
-                                : t`Selected source: ${sourceLabel}`}
+            ) : lockedFile ? (
+                <View className="gap-4">
+                    <View>
+                        <Copy className="font-medium text-[22px] tracking-[-0.5px]">
+                            {t`Enter the export password`}
                         </Copy>
-                        <Copy
-                            className={
-                                unlocked
-                                    ? "mt-[6px] text-[13px] leading-5 text-muted-foreground"
-                                    : "text-xs leading-5 text-muted-foreground"
-                            }
-                        >
-                            {t`Choose an exported file from your password manager. ${guidance}`}
+                        <Copy className="mt-1.5 text-[13px] leading-5 text-muted-foreground">
+                            {t`${fileName} is protected. Enter the password you set when exporting it.`}
                         </Copy>
                     </View>
-                    <WizardButton
-                        className={unlocked ? "min-h-[54px]" : "min-h-[44px]"}
-                        loading={busy}
-                        onPress={() => void handlePick()}
-                    >
-                        {t`Choose import file`}
-                    </WizardButton>
-                    {fileName ? (
-                        <Copy className="text-xs text-muted-foreground">
-                            {t`Selected: ${fileName}`}
-                        </Copy>
-                    ) : null}
+                    <View>
+                        <WizardInput
+                            testID="import-password"
+                            value={password}
+                            onChangeText={(value) => {
+                                setPassword(value);
+                                setPasswordError("");
+                            }}
+                            placeholder={t`Export password`}
+                            accessibilityLabel={t`Export password`}
+                            invalid={!!passwordError}
+                            secureTextEntry
+                            autoCapitalize="none"
+                            autoCorrect={false}
+                            autoFocus
+                            editable={!busy && !disabled}
+                            onSubmitEditing={() => void unlockFile()}
+                        />
+                        {passwordError ? (
+                            <Copy
+                                accessibilityRole="alert"
+                                className="mt-1.5 text-xs leading-4 text-primary"
+                            >
+                                {passwordError}
+                            </Copy>
+                        ) : null}
+                    </View>
+                    <View className="gap-[9px]">
+                        <WizardButton
+                            loading={busy}
+                            disabled={disabled || !password}
+                            onPress={() => void unlockFile()}
+                        >
+                            {staging ? t`Continue` : t`Import`}
+                        </WizardButton>
+                        <WizardButton
+                            variant="outline"
+                            disabled={disabled || busy}
+                            onPress={reset}
+                        >
+                            {t`Choose another file`}
+                        </WizardButton>
+                    </View>
                 </View>
-            ) : null}
-
-            {step === 3 && result ? (
-                <View className={unlocked ? "" : "gap-3"}>
-                    {unlocked ? (
-                        <>
-                            <View className="mb-[6px] border-b border-border pb-[22px]">
-                                <Copy className="mt-[10px] font-medium text-[22px] text-foreground">
-                                    {t`Ready to import`}
-                                </Copy>
-                                <Copy className="mt-[6px] text-[13px] leading-5 text-muted-foreground">
-                                    {t`Review what will be added before changing your vault.`}
-                                </Copy>
-                            </View>
-                            {[
-                                [
-                                    t({
-                                        message: "File",
-                                        comment: "Import review row",
-                                    }),
-                                    fileName || t`Selected import file`,
-                                ],
-                                [
-                                    t`New logins`,
-                                    String(result.credentials.length),
-                                ],
-                                [
-                                    t`New directories`,
-                                    String(result.directories.length),
-                                ],
-                                [
-                                    t`Items not added`,
-                                    String(result.skippedItems),
-                                ],
-                            ].map(([label, value]) => (
+            ) : result ? (
+                <View className="gap-6">
+                    <View>
+                        <Copy className="font-medium text-[22px] tracking-[-0.5px]">
+                            {t`Ready to import`}
+                        </Copy>
+                        <Copy className="mt-1.5 text-[13px] leading-5 text-muted-foreground">
+                            {fileName}
+                        </Copy>
+                    </View>
+                    <View className="rounded-[10px] border border-border bg-[#111520] px-4">
+                        {[
+                            [t`New logins`, result.credentials.length],
+                            [t`New directories`, result.directories.length],
+                            [t`Items not added`, result.skippedItems],
+                        ]
+                            .filter(([, count], index) => index === 0 || count)
+                            .map(([label, count], index) => (
                                 <View
                                     key={label}
-                                    className="flex-row items-center justify-between gap-5 border-b border-border py-4"
+                                    className={cn(
+                                        "min-h-[52px] flex-row items-center gap-3",
+                                        index > 0 && "border-t border-border",
+                                    )}
                                 >
-                                    <Copy className="text-sm text-muted-foreground">
+                                    <Copy className="flex-1 text-[13px] text-muted-foreground">
                                         {label}
                                     </Copy>
-                                    <Copy className="max-w-[65%] text-right text-[13px] text-foreground">
-                                        {value}
+                                    <Copy className="text-[13px]">
+                                        {String(count)}
                                     </Copy>
                                 </View>
                             ))}
-                        </>
-                    ) : (
-                        <View className="flex-row gap-3 rounded-md border border-border bg-secondary/40 p-3">
-                            <View className="flex-1">
-                                <Text className="text-xs text-muted-foreground">
-                                    {t`Items`}
-                                </Text>
-                                <Text className="font-semibold text-base text-foreground">
-                                    {result.credentials.length}
-                                </Text>
-                            </View>
-                            <View className="flex-1">
-                                <Text className="text-xs text-muted-foreground">
-                                    {t`Directories`}
-                                </Text>
-                                <Text className="font-semibold text-base text-foreground">
-                                    {result.directories.length}
-                                </Text>
-                            </View>
-                            <View className="flex-1">
-                                <Text className="text-xs text-muted-foreground">
-                                    {t({
-                                        message: "Skipped",
-                                        comment:
-                                            "Count of import items not added",
-                                    })}
-                                </Text>
-                                <Text className="font-semibold text-base text-foreground">
-                                    {result.skippedItems}
-                                </Text>
-                            </View>
-                        </View>
-                    )}
+                    </View>
 
                     {result.notices.length > 0 ? (
-                        <View className="gap-2">
-                            <Copy className="font-medium text-sm text-foreground">
+                        <View>
+                            <Copy className="mb-2 text-[11px] uppercase tracking-[1px] text-muted-foreground">
                                 {t`Before you import`}
                             </Copy>
                             {result.notices.map((notice) => {
@@ -464,18 +469,18 @@ export function ImportWizard({
                                 return (
                                     <View
                                         key={notice.code}
-                                        className="gap-1 rounded-md border border-border bg-secondary/40 p-3"
+                                        className="gap-1 border-b border-border py-3"
                                     >
-                                        <Copy className="font-medium text-sm text-foreground">
+                                        <Copy className="text-sm">
                                             {importNoticeHeading(notice)}
                                         </Copy>
                                         {detail ? (
-                                            <Copy className="text-xs leading-5 text-muted-foreground">
+                                            <Copy className="text-xs leading-[18px] text-muted-foreground">
                                                 {detail}
                                             </Copy>
                                         ) : null}
                                         {notice.itemNames.length > 0 ? (
-                                            <Copy className="text-xs leading-5 text-muted-foreground">
+                                            <Copy className="text-xs leading-[18px] text-muted-foreground">
                                                 {more > 0
                                                     ? t`Affected: ${names} and ${more} more`
                                                     : t`Affected: ${names}`}
@@ -484,67 +489,86 @@ export function ImportWizard({
                                     </View>
                                 );
                             })}
+                            {needsConfirmation ? (
+                                <View className="min-h-[56px] flex-row items-center gap-3 pt-3">
+                                    <Copy className="flex-1 text-sm">
+                                        {t`I understand that the items and information listed above will be skipped or saved differently.`}
+                                    </Copy>
+                                    <Switch
+                                        testID="import-acknowledge"
+                                        value={acknowledged}
+                                        onValueChange={setAcknowledged}
+                                        disabled={disabled || busy}
+                                        accessibilityLabel={t`I understand that the items and information listed above will be skipped or saved differently.`}
+                                    />
+                                </View>
+                            ) : null}
                         </View>
                     ) : null}
 
-                    {confirmationNotices.length > 0 ? (
-                        <ConfirmationCheckbox
-                            checked={acceptedUnsupportedData}
-                            onCheckedChange={setAcceptedUnsupportedData}
-                            label={t`I understand that the items and information listed above will be skipped or saved differently.`}
-                        />
-                    ) : null}
-
-                    {unlocked ? (
-                        <View className="my-5 border-l-2 border-muted pl-[13px]">
-                            <Copy className="text-xs leading-[18px] text-muted-foreground">
-                                {t`Existing items remain. This import cannot be undone automatically.`}
-                            </Copy>
-                        </View>
-                    ) : (
-                        <InlineNotice
-                            tone="info"
-                            message={
-                                onApply
-                                    ? t`Confirm to stage these items. Nothing is added until you create the vault.`
-                                    : t`Confirm to merge these items into your vault. This cannot be undone automatically.`
-                            }
-                        />
-                    )}
-
-                    <WizardButton
-                        className={
-                            unlocked ? "mt-6 min-h-[54px]" : "min-h-[44px]"
-                        }
-                        loading={busy}
-                        disabled={
-                            (result.credentials.length === 0 &&
-                                result.directories.length === 0) ||
-                            (confirmationNotices.length > 0 &&
-                                !acceptedUnsupportedData)
-                        }
-                        onPress={() => void handleConfirm()}
-                    >
-                        {onApply
-                            ? t`Stage import`
-                            : plural(loginCount, {
-                                  one: "Import # login",
-                                  other: "Import # logins",
-                              })}
-                    </WizardButton>
-                    {!unlocked ? (
+                    <View className="gap-[9px]">
+                        {staging ? null : (
+                            <WizardButton
+                                disabled={
+                                    disabled || busy || !importable || !ready
+                                }
+                                onPress={() => void apply(result)}
+                            >
+                                {plural(result.credentials.length, {
+                                    one: "Import # login",
+                                    other: "Import # logins",
+                                })}
+                            </WizardButton>
+                        )}
                         <WizardButton
-                            variant="ghost"
-                            disabled={busy}
-                            onPress={() => void reset()}
+                            variant="outline"
+                            disabled={disabled || busy}
+                            onPress={reset}
                         >
-                            {t`Cancel`}
+                            {t`Choose another file`}
                         </WizardButton>
-                    ) : null}
+                        <Copy className="text-center text-[11px] leading-[17px] text-muted-foreground">
+                            {staging
+                                ? t`These items are added when the vault is created.`
+                                : t`Existing items stay. An import can't be undone automatically.`}
+                        </Copy>
+                    </View>
                 </View>
             ) : null}
-
-            {error ? <InlineNotice tone="error" message={error} /> : null}
         </View>
+    );
+}
+
+/** A saved import, in the same panel the payment flow uses for its outcome. */
+export function ImportResultPanel({
+    imported,
+    onDone,
+}: {
+    imported: ImportSummary;
+    onDone: () => void;
+}) {
+    const { t } = useLingui();
+    const lines = [
+        { label: t`Logins added`, count: imported.credentials },
+        { label: t`Directories added`, count: imported.directories },
+        { label: t`Items not added`, count: imported.skipped },
+    ]
+        .filter(({ count }, index) => index === 0 || count)
+        .map(({ label, count }) => ({ label, value: String(count) }));
+    return (
+        <StatusPanel
+            content={{
+                tone: "success",
+                icon: Check,
+                title: plural(imported.credentials, {
+                    one: "Imported # login",
+                    other: "Imported # logins",
+                }),
+                body: t`Delete the export file now. Anyone who has it can read these passwords.`,
+                lines,
+                primary: t`Done`,
+            }}
+            onPrimary={onDone}
+        />
     );
 }

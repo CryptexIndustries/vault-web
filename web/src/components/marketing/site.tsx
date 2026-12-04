@@ -201,7 +201,7 @@ export function Site({
 }) {
     const { pathname } = useRouter();
     return (
-        <div className={`dark ${s.site}`}>
+        <div className={`dark ${s.site} flex min-h-svh flex-col`}>
             <HTMLHeader
                 title={
                     title === "Cryptex Vault"
@@ -215,7 +215,9 @@ export function Site({
                 Skip to content
             </a>
             <SiteHeader />
-            <main id="main">{children}</main>
+            <main id="main" className="grow">
+                {children}
+            </main>
             <footer className={s.footer}>
                 <div className={`${s.footerTop} grid gap-[40px]`}>
                     <div className="flex flex-col items-start gap-[9px]">

@@ -1,4 +1,8 @@
+import { xsalsa20poly1305 } from "@noble/ciphers/salsa.js";
+import { sha256, sha512 } from "@noble/hashes/sha2.js";
+import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import JSZip from "jszip";
+import sodium from "libsodium-wrappers-sumo";
 import Papa from "papaparse";
 import type { ZodIssue } from "zod";
 
@@ -63,6 +67,7 @@ export const ImportSources = [
     "lastpass-csv",
     "chrome-csv",
     "firefox-csv",
+    "bitdefender-securepass",
 ] as const;
 export type ImportSource = (typeof ImportSources)[number];
 
@@ -87,6 +92,8 @@ export type ImportNoticeCode =
     | "ONEPASSWORD_ATTACHMENTS_UNSUPPORTED"
     | "ONEPASSWORD_DELETED_ITEMS_SKIPPED"
     | "ONEPASSWORD_DOCUMENTS_SKIPPED"
+    | "SECUREPASS_DELETED_ITEMS_SKIPPED"
+    | "SECUREPASS_FILES_SKIPPED"
     | "SSH_KEY_UNSUPPORTED"
     | "TOTP_CONFIGURATION_UNSUPPORTED"
     | "URL_SAVED_AS_TEXT";
@@ -139,6 +146,7 @@ export const ImportSourceLabels: Record<ImportSource, string> = {
     "lastpass-csv": "LastPass CSV",
     "chrome-csv": "Chrome CSV",
     "firefox-csv": "Firefox CSV",
+    "bitdefender-securepass": "Bitdefender SecurePass",
 };
 
 export const MAX_IMPORT_FILE_BYTES = 1024 * 1024 * 1024;
@@ -159,6 +167,8 @@ export type ImportFileErrorCode =
     | "IMPORT_DIRECTORY_INVALID"
     | "IMPORT_FILE_TOO_LARGE"
     | "IMPORT_ITEM_INVALID"
+    | "IMPORT_PASSWORD_INCORRECT"
+    | "IMPORT_PASSWORD_REQUIRED"
     | "INVALID_1PUX"
     | "INVALID_1PUX_ATTRIBUTES"
     | "INVALID_1PUX_DATA"
@@ -177,12 +187,13 @@ export type ImportFileErrorCode =
     | "ONEPASSWORD_ITEMS_INVALID"
     | "ONEPASSWORD_VAULT_INVALID"
     | "ONEPASSWORD_VAULTS_INVALID"
+    | "SECUREPASS_SCHEMA_MISMATCH"
     | "UNSUPPORTED_IMPORT_SOURCE";
 
 /** The values an error message names. Positions count from 1. */
 export type ImportFileErrorDetails = {
     source?: ImportSource;
-    /** "Bitwarden" or "Cryptex Vault", for INVALID_JSON. */
+    /** "Bitwarden", "Bitdefender SecurePass" or "Cryptex Vault", for INVALID_JSON. */
     sourceName?: string;
     row?: number;
     missingColumns?: string[];
@@ -1822,6 +1833,328 @@ const parseFirefoxCsv = async (file: File): Promise<ImportResult> => {
     };
 };
 
+/**
+ * SecurePass protects exports with its encryptSecret(data, password, ""):
+ * scrypt over the password and the hex SHA-512 of an empty salt, SHA-256 of
+ * that hex, then a NaCl secretbox.
+ */
+const decryptSecurePassExport = async (
+    nonce: string,
+    text: string,
+    password: string,
+): Promise<string> => {
+    // libsodium is native on mobile; a JS scrypt blocks the UI for seconds.
+    // TODO: The native scrypt is synchronous and still blocks the mobile JS
+    // thread for about 650 ms. Move it to an async native call.
+    await sodium.ready;
+    const stretched = sodium.crypto_pwhash_scryptsalsa208sha256_ll(
+        utf8ToBytes(password),
+        utf8ToBytes(bytesToHex(sha512(new Uint8Array()))),
+        2 ** 14,
+        8,
+        1,
+        64,
+    );
+    const key = sha256(utf8ToBytes(bytesToHex(stretched)));
+    try {
+        return new TextDecoder().decode(
+            xsalsa20poly1305(key, hexToBytes(nonce)).decrypt(hexToBytes(text)),
+        );
+    } catch (error) {
+        throw new ImportFileError(
+            "IMPORT_PASSWORD_INCORRECT",
+            "The export password is incorrect.",
+            {},
+            { cause: error },
+        );
+    }
+};
+
+const parseSecurePassJson = (text: string): unknown => {
+    const trimmed = text.replace(/^\uFEFF/u, "").trim();
+    if (!trimmed.startsWith("{")) return undefined;
+    try {
+        return JSON.parse(trimmed);
+    } catch {
+        // No cause: JSON syntax errors quote the text, which holds secrets.
+        throw new ImportFileError(
+            "INVALID_JSON",
+            "Bitdefender SecurePass export is not valid JSON.",
+            { sourceName: "Bitdefender SecurePass" },
+        );
+    }
+};
+
+const securePassFieldLabels: Record<string, [string, CustomFieldType?]> = {
+    credit_card_number: ["Card number", CustomFieldType.MaskedText],
+    credit_card_name: ["Cardholder name"],
+    credit_card_cvc: ["Security code", CustomFieldType.MaskedText],
+    credit_card_pin: ["PIN", CustomFieldType.MaskedText],
+    expiration_month: ["Expiration month"],
+    expiration_year: ["Expiration year"],
+    identity_first_name: ["First name"],
+    identity_last_name: ["Last name"],
+    identity_email: ["Email"],
+    identity_company: ["Company"],
+    identity_address: ["Address"],
+    identity_country: ["Country"],
+    identity_state_county: ["State or county"],
+    identity_phone_number: ["Phone number"],
+};
+
+/** Item properties SecurePass keeps for itself or that are read by name. */
+const securePassItemKeys = [
+    "id",
+    "secret_id",
+    "name",
+    "type",
+    "path",
+    "urlfilter",
+    "deleted",
+    "create_date",
+    "write_date",
+    "export_version",
+    "description",
+    "autosubmit",
+    "color",
+    "website_password_auto_submit",
+    ...Object.keys(securePassFieldLabels),
+];
+
+/** Fields named after the item type, such as website_password_title. */
+const securePassTypedFields = [
+    "title",
+    "username",
+    "password",
+    "notes",
+    "url",
+    "url_filter",
+    "totp_code",
+    "totp_period",
+    "totp_algorithm",
+    "totp_length",
+    "totp_label",
+];
+
+const urlHost = (value: string): string => {
+    try {
+        return new URL(
+            value.includes("://") ? value : `https://${value}`,
+        ).hostname.toLowerCase();
+    } catch {
+        return value.toLowerCase();
+    }
+};
+
+const securePassCredential = (
+    item: Record<string, unknown>,
+    directoryId: string,
+    notices: ImportNotice[],
+): Credential => {
+    const type = asString(item.type) || "website_password";
+    const field = (name: string) => asString(item[`${type}_${name}`]);
+    const credential = makeCredential({
+        type:
+            type === "note"
+                ? ItemType.Note
+                : type === "identity"
+                  ? ItemType.Identity
+                  : ItemType.Credentials,
+        directoryId,
+        name: asString(item.name) || field("title"),
+        username: field("username"),
+        password: field("password"),
+        notes: field("notes"),
+        createdAt: parseTimestamp(item.create_date),
+        modifiedAt: parseTimestamp(item.write_date),
+    });
+
+    // SecurePass stores the URL of items it imported from other managers as a list.
+    const values = (value: unknown) =>
+        (Array.isArray(value) ? value : [value]).map(asString);
+    // URL filters usually repeat the website's host, so only other hosts are kept.
+    const filters = [item.urlfilter, item[`${type}_url_filter`]]
+        .flatMap(values)
+        .flatMap((value) => value.split(/[\s,]+/u));
+    const hosts = new Set<string>();
+    assignNativeUrls(
+        credential,
+        [...values(item[`${type}_url`]), ...filters]
+            .map((url) => ({
+                URL: url,
+                MatchMode: CredentialURLMatchMode.ExactHost,
+            }))
+            .filter((rule) => {
+                const host = urlHost(rule.URL);
+                if (!rule.URL || hosts.has(host)) return false;
+                if (isCredentialUrlRuleValid(rule)) hosts.add(host);
+                return true;
+            }),
+        "Bitdefender SecurePass",
+        notices,
+    );
+
+    const totpSecret = field("totp_code").replace(/\s/gu, "");
+    if (totpSecret) {
+        const parameters = new URLSearchParams({
+            secret: totpSecret,
+            period: field("totp_period") || "30",
+            digits: field("totp_length") || "6",
+            algorithm: field("totp_algorithm") || "SHA1",
+        });
+        assignTotp(
+            credential,
+            totpSecret.toLowerCase().startsWith("otpauth://")
+                ? totpSecret
+                : `otpauth://totp/${encodeURIComponent(field("totp_label") || credential.Name)}?${parameters}`,
+            notices,
+            "Bitdefender SecurePass",
+        );
+    }
+
+    for (const [key, [label, fieldType]] of Object.entries(
+        securePassFieldLabels,
+    )) {
+        addCustomField(credential, label, item[key], fieldType);
+    }
+    addUnknownScalarFields(credential, item, "Bitdefender SecurePass", [
+        ...securePassItemKeys,
+        ...securePassTypedFields.map((name) => `${type}_${name}`),
+    ]);
+    return finishCredential(credential);
+};
+
+/** SecurePass puts "'" in front of CSV values that look like spreadsheet formulas. */
+const unescapeSecurePassCsv = (value: string): string =>
+    value.startsWith("'") && /^'*[=+\-@\t\r\n]/u.test(value.slice(1))
+        ? value.slice(1)
+        : value;
+
+const parseSecurePass = async (
+    file: File,
+    password?: string,
+): Promise<ImportResult> => {
+    const source = "bitdefender-securepass" as const;
+    let text = await readFileAsText(file);
+    let json = parseSecurePassJson(text);
+    if (
+        isRecord(json) &&
+        typeof json.nonce === "string" &&
+        typeof json.text === "string"
+    ) {
+        if (!password) {
+            throw new ImportFileError(
+                "IMPORT_PASSWORD_REQUIRED",
+                "This export is protected with a password. Enter the password you set when exporting it.",
+                { source },
+            );
+        }
+        text = await decryptSecurePassExport(json.nonce, json.text, password);
+        json = parseSecurePassJson(text);
+    }
+
+    const notices: ImportNotice[] = [];
+    const directories = new Map<string, Directory>();
+    const credentials: Credential[] = [];
+    let deletedItems = 0;
+    let fileItems = 0;
+    const addItem = (
+        item: Record<string, unknown>,
+        folderPath: string,
+        deleted: boolean,
+    ) => {
+        if (deleted || item.deleted === true) {
+            deletedItems += 1;
+        } else if (item.type === "file") {
+            fileItems += 1;
+            addImportNotice(notices, {
+                code: "SECUREPASS_FILES_SKIPPED",
+                kind: "items-skipped",
+                title: "Files will not be added",
+                detail: "Bitdefender SecurePass exports don't include the files themselves.",
+                itemName: asString(item.name) || asString(item.file_title),
+            });
+        } else {
+            credentials.push(
+                securePassCredential(
+                    item,
+                    createDirectoryForCsv(directories, folderPath, notices),
+                    notices,
+                ),
+            );
+        }
+    };
+
+    if (json === undefined) {
+        const document = parseCsvText(text, source);
+        assertCsvHeaders(document, source, ["path", "type"]);
+        for (const row of document.rows) {
+            const item = Object.fromEntries(
+                Object.entries(row).map(([key, value]) => [
+                    key,
+                    unescapeSecurePassCsv(value),
+                ]),
+            );
+            addItem(
+                item,
+                asString(item.path).split("\\").filter(Boolean).join("/"),
+                false,
+            );
+        }
+    } else {
+        const schemaMismatch = () =>
+            new ImportFileError(
+                "SECUREPASS_SCHEMA_MISMATCH",
+                "This file is not a Bitdefender SecurePass export.",
+            );
+        const walk = (
+            folder: unknown,
+            parentPath: string | undefined,
+            parentDeleted: boolean,
+        ) => {
+            if (
+                !isRecord(folder) ||
+                (folder.items != null && !Array.isArray(folder.items)) ||
+                (folder.folders != null && !Array.isArray(folder.folders))
+            ) {
+                throw schemaMismatch();
+            }
+            const path =
+                parentPath === undefined
+                    ? ""
+                    : [parentPath, asString(folder.name)]
+                          .filter(Boolean)
+                          .join("/");
+            const deleted = parentDeleted || folder.deleted === true;
+            if (!deleted) createDirectoryForCsv(directories, path, notices);
+            for (const item of (folder.items ?? []) as unknown[]) {
+                if (!isRecord(item) || typeof item.type !== "string") {
+                    throw schemaMismatch();
+                }
+                addItem(item, path, deleted);
+            }
+            for (const child of (folder.folders ?? []) as unknown[]) {
+                walk(child, path, deleted);
+            }
+        };
+        walk(json, undefined, false);
+    }
+
+    addImportNotice(notices, {
+        code: "SECUREPASS_DELETED_ITEMS_SKIPPED",
+        kind: "items-skipped",
+        title: "Items in the source trash will not be added",
+        count: deletedItems,
+    });
+    return {
+        source,
+        credentials,
+        directories: [...directories.values()],
+        notices,
+        skippedItems: deletedItems + fileItems,
+    };
+};
+
 const directChildren = (element: Element, tag?: string): Element[] =>
     Array.from(element.children).filter(
         (child) => !tag || child.localName.toLowerCase() === tag.toLowerCase(),
@@ -3166,9 +3499,11 @@ const validateImportResult = (result: ImportResult): ImportResult => {
     return result;
 };
 
+/** `password` opens password-protected Bitdefender SecurePass exports. */
 export const parseImportFile = async (
     source: ImportSource,
     file: File,
+    password?: string,
 ): Promise<ImportResult> => {
     if (file.size > MAX_IMPORT_FILE_BYTES) {
         throw new ImportFileError(
@@ -3204,6 +3539,9 @@ export const parseImportFile = async (
             break;
         case "firefox-csv":
             result = await parseFirefoxCsv(file);
+            break;
+        case "bitdefender-securepass":
+            result = await parseSecurePass(file, password);
             break;
         default:
             throw new ImportFileError(

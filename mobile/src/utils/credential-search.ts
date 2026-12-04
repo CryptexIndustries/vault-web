@@ -6,6 +6,7 @@ type ParsedSearchQuery = {
     nameTerms: string[];
     tagTerms: string[];
     noteTerms: string[];
+    urlTerms: string[];
     freeText: string;
 };
 
@@ -38,7 +39,7 @@ function parseIdentifierValues(rawValue: string): string[] {
     return values;
 }
 
-const SEARCH_FIELDS = ["name", "tag", "note"] as const;
+const SEARCH_FIELDS = ["name", "tag", "note", "url"] as const;
 
 /** Complete only the trailing token, just like the web search input. */
 export function searchFieldSuggestions(query: string) {
@@ -52,17 +53,18 @@ export function completeSearchField(query: string, field: string): string {
     return query.replace(/[a-z]*$/i, `${field}:`);
 }
 
-/** Match web dashboard search: free text plus name/tag/note filters. */
+/** Match web dashboard search: free text plus name/tag/note/url filters. */
 export function parseSearchQuery(query: string): ParsedSearchQuery {
     const parsed: ParsedSearchQuery = {
         nameTerms: [],
         tagTerms: [],
         noteTerms: [],
+        urlTerms: [],
         freeText: query.trim(),
     };
 
     const identifierRegex =
-        /(^|\s)(name|tag|note):((?:"[^"]*"|[^,\s]+)(?:\s*,\s*(?:"[^"]*"|[^,\s]+))*)/g;
+        /(^|\s)(name|tag|note|url):((?:"[^"]*"|[^,\s]+)(?:\s*,\s*(?:"[^"]*"|[^,\s]+))*)/g;
     let remaining = query;
 
     remaining = remaining.replace(
@@ -75,13 +77,15 @@ export function parseSearchQuery(query: string): ParsedSearchQuery {
                 parsed.tagTerms.push(...values);
             } else if (identifier === "note") {
                 parsed.noteTerms.push(...values);
+            } else if (identifier === "url") {
+                parsed.urlTerms.push(...values);
             }
             return String(leadingWhitespace ?? "");
         },
     );
 
     parsed.freeText = remaining
-        .replace(/(^|\s)(name|tag|note):\s*$/i, "$1")
+        .replace(/(^|\s)(name|tag|note|url):\s*$/i, "$1")
         .trim()
         .replace(/\s+/g, " ");
     return parsed;
@@ -90,30 +94,27 @@ export function parseSearchQuery(query: string): ParsedSearchQuery {
 export function filterCredentials(
     credentials: VaultCredential[],
     query: string,
-    { includeURLs = false }: { includeURLs?: boolean } = {},
 ): VaultCredential[] {
     const parsed = parseSearchQuery(query);
     const hasIdentifierFilters =
         parsed.nameTerms.length > 0 ||
         parsed.tagTerms.length > 0 ||
-        parsed.noteTerms.length > 0;
+        parsed.noteTerms.length > 0 ||
+        parsed.urlTerms.length > 0;
     const freeLower = parsed.freeText.toLowerCase();
     if (!hasIdentifierFilters && freeLower.length === 0) return credentials;
 
     return credentials.filter((credential) => {
         const tags = parseTags(credential.Tags);
+        const urls = [
+            credential.URL,
+            ...(credential.AdditionalURLs ?? []).map((rule) => rule.URL),
+        ];
         const searchableFields = [
             credential.Name,
             credential.Username,
             credential.Notes,
-            ...(includeURLs
-                ? [
-                      credential.URL,
-                      ...(credential.AdditionalURLs ?? []).map(
-                          (rule) => rule.URL,
-                      ),
-                  ]
-                : []),
+            ...urls,
             credential.Passkey?.RPID ?? "",
             credential.Passkey?.UserName ?? "",
             credential.Passkey?.UserDisplayName ?? "",
@@ -158,7 +159,22 @@ export function filterCredentials(
                       ),
                   );
 
-        return matchesNames && matchesTags && matchesNotes && matchesFreeText;
+        const matchesURLs =
+            parsed.urlTerms.length === 0
+                ? true
+                : parsed.urlTerms.some((urlTerm) =>
+                      urls.some((url) =>
+                          url.toLowerCase().includes(urlTerm.toLowerCase()),
+                      ),
+                  );
+
+        return (
+            matchesNames &&
+            matchesTags &&
+            matchesNotes &&
+            matchesURLs &&
+            matchesFreeText
+        );
     });
 }
 

@@ -2,6 +2,16 @@
 
 Each `extension-vX.Y.Z` release and the Extension tab of the changelog page show that version's section. The extension's version follows the web app's, so a version can have no extension changes.
 
+## 1.14.0 - 2026-12-04
+
+### Added
+
+- Search also looks at a login's website addresses, so `github` finds a login for github.com under any name. The new `url:` filter searches website addresses only.
+
+### Fixed
+
+- Vaults take less browser storage. The extension no longer keeps a second copy of each encrypted vault.
+
 ## 1.13.0 - 2026-11-26
 
 ### Fixed

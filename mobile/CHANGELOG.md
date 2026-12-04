@@ -2,6 +2,21 @@
 
 Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the Android & iOS tab of the changelog page show that version's section.
 
+## 0.8.0 - 2026-12-04
+
+### Added
+
+- Search also looks at a login's website addresses, so `github` finds a login for github.com under any name. The new `url:` filter searches website addresses only.
+- Import from Bitdefender SecurePass, including password-protected exports.
+
+### Changed
+
+- Importing passwords starts with the app you're moving from. Tap it to choose its export file, check what will be added, then see what was imported. Creating a vault has its own Import step.
+
+### Fixed
+
+- While the app creates a vault, you can't remove or change the file chosen for import, so the new vault gets the logins shown on screen.
+
 ## 0.7.0 - 2026-11-26
 
 ### Added

@@ -116,6 +116,7 @@ describe("vault import and export", () => {
             "lastpass-csv",
             "chrome-csv",
             "firefox-csv",
+            "bitdefender-securepass",
         ]);
     });
 
@@ -1431,6 +1432,255 @@ describe("vault import and export", () => {
                     ID: "empty-vault",
                     Name: "Empty vault",
                 }),
+            ]);
+        });
+    });
+
+    describe("Bitdefender SecurePass", () => {
+        it("parses the JSON export's folder tree and item types", async () => {
+            const result = await parseImportFile(
+                "bitdefender-securepass",
+                jsonFile({
+                    folders: [
+                        {
+                            name: "Work",
+                            folders: [
+                                {
+                                    name: "Servers",
+                                    items: [
+                                        {
+                                            name: "Router",
+                                            type: "application_password",
+                                            application_password_username:
+                                                "admin",
+                                            application_password_password:
+                                                "hunter2",
+                                        },
+                                    ],
+                                },
+                            ],
+                            items: [
+                                {
+                                    id: "1",
+                                    name: "GitHub",
+                                    type: "website_password",
+                                    urlfilter: "github.com",
+                                    create_date: "2025-01-02T03:04:05.000Z",
+                                    website_password_title: "GitHub",
+                                    website_password_url: [
+                                        "https://github.com/login",
+                                    ],
+                                    website_password_url_filter:
+                                        "github.com gist.github.com",
+                                    website_password_username: "octo",
+                                    website_password_password: "pw",
+                                    website_password_notes: "note",
+                                    website_password_auto_submit: true,
+                                    website_password_totp_code:
+                                        "JBSW Y3DP EHPK 3PXP",
+                                    website_password_totp_period: 60,
+                                    website_password_totp_algorithm: "SHA256",
+                                    website_password_totp_length: 8,
+                                },
+                            ],
+                        },
+                        {
+                            name: "Old",
+                            deleted: true,
+                            items: [{ name: "Gone", type: "note" }],
+                        },
+                        { name: "Empty" },
+                    ],
+                    items: [
+                        {
+                            name: "Wifi",
+                            type: "note",
+                            note_notes: "code 1234",
+                            color: 2,
+                        },
+                        {
+                            name: "Visa",
+                            type: "credit_card",
+                            credit_card_number: "4111111111111111",
+                            credit_card_cvc: "123",
+                            expiration_month: "04",
+                        },
+                        {
+                            name: "Me",
+                            type: "identity",
+                            identity_first_name: "Ana",
+                            identity_email: "ana@example.com",
+                        },
+                        { name: "Scan.pdf", type: "file", file_id: "f" },
+                        { name: "Trashed", type: "note", deleted: true },
+                    ],
+                }),
+            );
+
+            expect(
+                result.directories.map((directory) => directory.Name),
+            ).toEqual(["Work", "Work/Servers", "Empty"]);
+            const [note, card, identity, github, router] = result.credentials;
+            expect(router).toMatchObject({
+                Name: "Router",
+                Username: "admin",
+                Password: "hunter2",
+            });
+            expect(github).toMatchObject({
+                Name: "GitHub",
+                Username: "octo",
+                Password: "pw",
+                Notes: "note",
+                URL: "https://github.com/login",
+                AdditionalURLs: [
+                    {
+                        URL: "gist.github.com",
+                        MatchMode: CredentialURLMatchMode.ExactHost,
+                    },
+                ],
+                TOTP: {
+                    Secret: "JBSWY3DPEHPK3PXP",
+                    Period: 60,
+                    Digits: 8,
+                    Algorithm: TOTPAlgorithm.SHA256,
+                },
+                DateCreatedTimestamp: Date.parse("2025-01-02T03:04:05.000Z"),
+                CustomFields: [],
+            });
+            expect(github!.DirectoryID).not.toBe(router!.DirectoryID);
+            expect(note).toMatchObject({
+                Type: ItemType.Note,
+                Notes: "code 1234",
+                CustomFields: [],
+            });
+            expect(customField(card!, "Card number")).toMatchObject({
+                Value: "4111111111111111",
+                Type: CustomFieldType.MaskedText,
+            });
+            expect(customField(card!, "Expiration month")?.Value).toBe("04");
+            expect(identity!.Type).toBe(ItemType.Identity);
+            expect(customField(identity!, "Email")?.Value).toBe(
+                "ana@example.com",
+            );
+            expect(result.skippedItems).toBe(3);
+            expect(result.notices).toEqual(
+                expect.arrayContaining([
+                    expect.objectContaining({
+                        code: "SECUREPASS_FILES_SKIPPED",
+                        itemNames: ["Scan.pdf"],
+                    }),
+                    expect.objectContaining({
+                        code: "SECUREPASS_DELETED_ITEMS_SKIPPED",
+                        count: 2,
+                    }),
+                ]),
+            );
+
+            await expect(
+                parseImportFile(
+                    "bitdefender-securepass",
+                    jsonFile({ items: [{ type: 1, name: "Bitwarden login" }] }),
+                ),
+            ).rejects.toMatchObject({ code: "SECUREPASS_SCHEMA_MISMATCH" });
+        });
+
+        it("parses the CSV export and removes formula escaping", async () => {
+            // The column order SecurePass 2.2.1 writes.
+            const header =
+                "id,path,type,callback_user,callback_url,callback_pass,urlfilter,website_password_title,website_password_url,website_password_username,website_password_password,website_password_notes,website_password_auto_submit,website_password_url_filter,website_password_totp_code,website_password_totp_period,website_password_totp_algorithm,website_password_totp_length,website_password_totp_label,application_password_title,application_password_username,application_password_password,application_password_notes,note_title,note_notes,color,credit_card_title,credit_card_number,credit_card_name,credit_card_cvc,credit_card_pin,expiration_month,expiration_year,credit_card_notes,identity_title,identity_first_name,identity_email,identity_last_name,identity_company,identity_address,identity_country,identity_state_county,identity_phone_number,identity_notes,export_version".split(
+                    ",",
+                );
+            const row = (values: Record<string, string>) =>
+                header
+                    .map(
+                        (column) =>
+                            `"${(values[column] ?? "").replaceAll('"', '""')}"`,
+                    )
+                    .join(",");
+            const csv = [
+                header.join(","),
+                row({
+                    id: "1",
+                    path: "\\Work\\Servers\\",
+                    type: "website_password",
+                    urlfilter: "example.com",
+                    website_password_title: "Example",
+                    website_password_url: "https://example.com",
+                    website_password_username: "ana",
+                    website_password_password: "'=1+1",
+                    website_password_notes: "'plain",
+                    website_password_auto_submit: "false",
+                    export_version: "1",
+                }),
+                row({
+                    id: "2",
+                    path: "\\",
+                    type: "note",
+                    note_title: "Wifi",
+                    note_notes: "code 1234",
+                    color: "4",
+                    export_version: "1",
+                }),
+            ].join("\r\n");
+
+            const result = await parseImportFile(
+                "bitdefender-securepass",
+                textFile("export.csv", csv, "text/csv"),
+            );
+
+            expect(
+                result.directories.map((directory) => directory.Name),
+            ).toEqual(["Work/Servers"]);
+            expect(result.credentials).toMatchObject([
+                {
+                    Name: "Example",
+                    Username: "ana",
+                    Password: "=1+1",
+                    Notes: "'plain",
+                    URL: "https://example.com",
+                    AdditionalURLs: [],
+                    CustomFields: [],
+                },
+                {
+                    Type: ItemType.Note,
+                    Name: "Wifi",
+                    DirectoryID: "",
+                    CustomFields: [],
+                },
+            ]);
+        });
+
+        it("opens password-protected exports", async () => {
+            // Made by SecurePass 2.2.1's own scrypt and secretbox code.
+            const encrypted = textFile(
+                "export.json.encrypted",
+                JSON.stringify({
+                    nonce: "01080f161d242b323940474e555c636a71787f868d949ba2",
+                    text: "e2036d00d3db1d214e1e9783da5264cf0759f782eb7494175cbfcc90f0df0877fb559538a15d54eb9f23117b8d37423c1d70ba67487bcb060c00fa2d5f29476f38f281f46a275626ec6d178d1524f53b817b3668f30c0b51dfa8e1f5cae817335016b08a3ad7e14ddf1172068479abdea090c6174bc873315751936cb0350d19a66b686ae877c2eeb8819c8d7992b6b2e7b0a5497f1a62155c4ca327911e1b4369395f6e0fdfabd2c7a41a51b785ccc002dcc9d9dd8cc9cba79887f92f453469eb0587eb52bc706f5a1d8e6d9464c1e63e34a8b41fc9d080fc66",
+                }),
+            );
+
+            await expect(
+                parseImportFile("bitdefender-securepass", encrypted),
+            ).rejects.toMatchObject({ code: "IMPORT_PASSWORD_REQUIRED" });
+            await expect(
+                parseImportFile("bitdefender-securepass", encrypted, "wrong"),
+            ).rejects.toMatchObject({ code: "IMPORT_PASSWORD_INCORRECT" });
+            const result = await parseImportFile(
+                "bitdefender-securepass",
+                encrypted,
+                "correct horse ✓",
+            );
+            expect(
+                result.directories.map((directory) => directory.Name),
+            ).toEqual(["Personal"]);
+            expect(result.credentials).toMatchObject([
+                {
+                    Name: "Mail",
+                    Username: "ana",
+                    Password: "s3cret",
+                    URL: "https://mail.example",
+                },
             ]);
         });
     });

@@ -2,6 +2,18 @@
 
 Each `web-vX.Y.Z` release and the Web app tab of the changelog page show that version's section.
 
+## 1.14.0 - 2026-12-04
+
+### Added
+
+- Search also looks at a login's website addresses, so `github` finds a login for github.com under any name. The new `url:` filter searches website addresses only.
+- Import from Bitdefender SecurePass, including password-protected exports.
+
+### Fixed
+
+- Vaults take less browser storage. The app no longer keeps a second copy of each encrypted vault.
+- Short pages, such as Download, no longer leave a white strip at the bottom on large screens.
+
 ## 1.13.0 - 2026-11-26
 
 ### Added

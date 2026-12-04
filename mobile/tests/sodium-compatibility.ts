@@ -83,6 +83,20 @@ export async function testSodiumCompatibility() {
             "Salt was mutated",
         );
     }
+    check(
+        hex(
+            sodium.crypto_pwhash_scryptsalsa208sha256_ll(
+                utf8("päss🔐\0word"),
+                utf8("SecurePass salt"),
+                2 ** 14,
+                8,
+                1,
+                64,
+            ),
+        ) ===
+            "d082ef799cd80559db89c5fa12014f4b2f65bd93411e2b9c12a42bd56ffa964850d1f40bc1151039612b4c2830f43c5c1fc9e13fba97328f16b65fea97676e01",
+        "scrypt compatibility failed",
+    );
     for (const [length, saltLength, passes, memory, algorithm] of [
         [32, 16, 1, 8192, 1],
         [32, 15, 1, 8192, 2],

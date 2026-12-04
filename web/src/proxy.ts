@@ -7,6 +7,7 @@ import {
     turnstileMobileContentSecurityPolicy,
 } from "@/env/content-security-policy";
 import { createRuntimeConfigScript } from "@/env/runtime-config-script";
+import { turbopackScriptHashes } from "@/env/turbopack-script-hashes";
 
 const RUNTIME_CONFIG_PATH = "/runtime-config.js";
 
@@ -62,6 +63,7 @@ export function proxy(request: NextRequest) {
             "Content-Security-Policy",
             shareRecipientContentSecurityPolicy(
                 process.env.NODE_ENV === "development",
+                turbopackScriptHashes(),
             ),
         );
         response.headers.set("Referrer-Policy", "no-referrer");
@@ -77,7 +79,7 @@ export function proxy(request: NextRequest) {
         "Content-Security-Policy",
         isTurnstileMobile
             ? turnstileMobileContentSecurityPolicy
-            : createContentSecurityPolicy(env),
+            : createContentSecurityPolicy(env, turbopackScriptHashes()),
     );
     return response;
 }

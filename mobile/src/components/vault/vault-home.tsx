@@ -557,7 +557,12 @@ export function VaultHomeScreen({
                 <Button
                     variant="ghost"
                     className="mt-2 w-full"
-                    onPress={() => router.push("/(app)/settings/import-export")}
+                    onPress={() =>
+                        router.push({
+                            pathname: "/(app)/settings/import-export",
+                            params: { pane: "import" },
+                        })
+                    }
                 >
                     {t`Import passwords`}
                 </Button>

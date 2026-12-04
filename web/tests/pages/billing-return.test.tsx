@@ -7,7 +7,8 @@ import {
     jest,
 } from "@jest/globals";
 import { act, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot, hydrateRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server.node";
 
 let mockRouter = {
     isReady: true,
@@ -119,6 +120,25 @@ describe("billing return page", () => {
         expect(mockRouter.replace).not.toHaveBeenCalled();
         expect(container.querySelector("a")).toBeNull();
         expect(container.querySelector('[role="status"]')).not.toBeNull();
+    });
+
+    it("hydrates without a mismatch when the URL has no query", async () => {
+        // The prerender runs before the router is ready; on a URL without a
+        // query, Next hydrates with isReady already true.
+        act(() => root.unmount());
+        mockRouter = { ...mockRouter, isReady: false, query: {} };
+        container.innerHTML = renderToString(<BillingReturnPage />);
+        mockRouter.isReady = true;
+        const onRecoverableError = jest.fn();
+        await act(async () => {
+            root = hydrateRoot(container, <BillingReturnPage />, {
+                onRecoverableError,
+            });
+        });
+        expect(onRecoverableError).not.toHaveBeenCalled();
+        expect(
+            container.querySelector('[role="alert"]')?.textContent,
+        ).toContain("This return link is invalid");
     });
 
     it("shows an error without navigation or a return button for invalid parameters", async () => {

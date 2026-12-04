@@ -18,7 +18,12 @@ const credential: LiteCredential = {
     notes: "Rotated by the platform team",
     url: "https://admin.example.com",
     urlMatchMode: CredentialURLMatchMode.ExactHost,
-    additionalUrls: [],
+    additionalUrls: [
+        {
+            URL: "https://status.example.net",
+            MatchMode: CredentialURLMatchMode.ExactHost,
+        },
+    ],
     directoryId: "",
     type: ItemType.Credentials,
 };
@@ -33,16 +38,22 @@ describe("popup credential search", () => {
         'tag:"critical service"',
         "note:platform",
         "name:admin tag:critical",
+        "admin.example.com",
+        "status.example",
+        "url:admin.example",
+        "url:missing,status",
     ])("matches %s", (query) => {
         expect(credentialMatchesSearch(credential, query)).toBe(true);
     });
 
-    it.each(["name:customer", "tag:personal", "note:finance"])(
-        "rejects %s",
-        (query) => {
-            expect(credentialMatchesSearch(credential, query)).toBe(false);
-        },
-    );
+    it.each([
+        "name:customer",
+        "tag:personal",
+        "note:finance",
+        "url:production",
+    ])("rejects %s", (query) => {
+        expect(credentialMatchesSearch(credential, query)).toBe(false);
+    });
 });
 
 describe("popup SSH key search", () => {

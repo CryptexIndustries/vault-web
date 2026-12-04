@@ -16,16 +16,6 @@ msgstr "Naziv „Bez mape“ rezerviran je za stavke koje nisu ni u jednoj mapi.
 msgid "{0, plural, one {# AutoFill login could not be added to your vault.} other {# AutoFill logins could not be added to your vault.}}"
 msgstr "{0, plural, one {# pristupni podatak iz automatskog popunjavanja nije moguće dodati u trezor.} few {# pristupna podatka iz automatskog popunjavanja nije moguće dodati u trezor.} other {# pristupnih podataka iz automatskog popunjavanja nije moguće dodati u trezor.}}"
 
-#. placeholder {0}: initialImport.credentials.length
-#: src/components/vault-manager/create-tab.tsx
-msgid "{0, plural, one {# credential is staged. It will be added when this vault is created.} other {# credentials are staged. They will be added when this vault is created.}}"
-msgstr "{0, plural, one {# stavka je pripremljena. Bit će dodana kad se trezor izradi.} few {# stavke su pripremljene. Bit će dodane kad se trezor izradi.} other {# stavki je pripremljeno. Bit će dodane kad se trezor izradi.}}"
-
-#. placeholder {0}: initialImport.credentials.length
-#: src/components/vault-manager/create-tab.tsx
-msgid "{0, plural, one {# credential ready} other {# credentials ready}}"
-msgstr "{0, plural, one {# stavka je spremna} few {# stavke su spremne} other {# stavki je spremno}}"
-
 #. placeholder {0}: filteredRows.length
 #: app/(app)/settings/security-report/index.tsx
 msgid "{0, plural, one {# credential} other {# credentials}}"
@@ -70,6 +60,16 @@ msgstr "{0, plural, one {Pristupnim podacima dodano je # web-mjesto iz automatsk
 #: app/(app)/settings/security-report/index.tsx
 msgid "{0, plural, one {credential to review} other {credentials to review}}"
 msgstr "{0, plural, one {stavka za pregled} few {stavke za pregled} other {stavki za pregled}}"
+
+#. placeholder {0}: result.credentials.length
+#: src/components/vault-import/import-wizard.tsx
+msgid "{0, plural, one {Import # login} other {Import # logins}}"
+msgstr "{0, plural, one {Uvezi # stavku} few {Uvezi # stavke} other {Uvezi # stavki}}"
+
+#. placeholder {0}: imported.credentials
+#: src/components/vault-import/import-wizard.tsx
+msgid "{0, plural, one {Imported # login} other {Imported # logins}}"
+msgstr "{0, plural, one {Uvezena je # stavka} few {Uvezene su # stavke} other {Uvezeno je # stavki}}"
 
 #. placeholder {0}: row.reuseCount
 #: app/(app)/settings/security-report/index.tsx
@@ -136,6 +136,10 @@ msgid "{count, plural, one {# Documents whose files are not supported will not b
 msgstr "{count, plural, one {# dokument s nepodržanom datotekom neće biti dodan} few {# dokumenta s nepodržanim datotekama neće biti dodana} other {# dokumenata s nepodržanim datotekama neće biti dodano}}"
 
 #: src/components/vault-import/import-messages.ts
+msgid "{count, plural, one {# Files will not be added} other {# Files will not be added}}"
+msgstr "{count, plural, one {# datoteka neće biti dodana} few {# datoteke neće biti dodane} other {# datoteka neće biti dodano}}"
+
+#: src/components/vault-import/import-messages.ts
 msgid "{count, plural, one {# Folder notes can't be carried over} other {# Folder notes can't be carried over}}"
 msgstr "{count, plural, one {# bilješka mape ne može se prenijeti} few {# bilješke mapa ne mogu se prenijeti} other {# bilješki mapa ne može se prenijeti}}"
 
@@ -191,10 +195,6 @@ msgstr "{count, plural, one {# adresa web-mjesta bit će spremljena kao tekst} f
 msgid "{count, plural, one {# Website matching settings will be saved as text} other {# Website matching settings will be saved as text}}"
 msgstr "{count, plural, one {# postavka podudaranja web-mjesta bit će spremljena kao tekst} few {# postavke podudaranja web-mjesta bit će spremljene kao tekst} other {# postavki podudaranja web-mjesta bit će spremljeno kao tekst}}"
 
-#: src/components/vault-import/import-wizard.tsx
-msgid "{credentialCount, plural, one {Imported # credential} other {Imported # credentials}}"
-msgstr "{credentialCount, plural, one {Uvezena # stavka} few {Uvezene # stavke} other {Uvezeno # stavki}}"
-
 #: app/(app)/share/index.tsx
 msgid "{days, plural, one {# day} other {# days}}"
 msgstr "{days, plural, one {# dan} few {# dana} other {# dana}}"
@@ -243,6 +243,10 @@ msgstr "Vrijednost da/ne polja {fieldName}"
 #: src/components/vault/credential-form.tsx
 msgid "{fieldName} value"
 msgstr "Vrijednost polja {fieldName}"
+
+#: src/components/vault-import/import-wizard.tsx
+msgid "{fileName} is protected. Enter the password you set when exporting it."
+msgstr "Datoteka {fileName} zaštićena je lozinkom. Unesi lozinku postavljenu pri izvozu."
 
 #: app/(app)/devices/connectivity/agent-relay.tsx
 msgid "{hostedRelayHost}, included with your plan"
@@ -334,14 +338,6 @@ msgstr "{localSuccessMessage} Ažuriranje upravljane sigurnosne kopije…"
 #: src/components/autofill/request-ui.tsx
 msgid "{loginCount, plural, one {# login} other {# logins}} ({visibleMatchCount, plural, one {# match} other {# matches}})"
 msgstr "{loginCount, plural, one {# stavka} few {# stavke} other {# stavki}} ({visibleMatchCount, plural, one {# podudaranje} few {# podudaranja} other {# podudaranja}})"
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "{loginCount, plural, one {Import # login} other {Import # logins}}"
-msgstr "{loginCount, plural, one {Uvezi # stavku} few {Uvezi # stavke} other {Uvezi # stavki}}"
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "{loginCount, plural, one {Ready to import # credential when the vault is created.} other {Ready to import # credentials when the vault is created.}}"
-msgstr "{loginCount, plural, one {# stavka spremna je za uvoz nakon što izradiš trezor.} few {# stavke spremne su za uvoz nakon što izradiš trezor.} other {# stavki spremno je za uvoz nakon što izradiš trezor.}}"
 
 #: src/components/account/membership-benefits.tsx
 msgid "{maxSshAgents, plural, one {Approve SSH logins on up to # Linux machine without running your own relay.} other {Approve SSH logins on up to # Linux machines without running your own relay.}}"
@@ -558,14 +554,6 @@ msgstr "<strong>Važno:</strong> Čuvaj ovaj dokument izvan mreže na sigurnom m
 #: src/components/account/membership-benefits.tsx
 msgid "150 MB of encrypted backup storage, with version history and Recovery Kit access."
 msgstr "150 MB prostora za šifrirane sigurnosne kopije, s poviješću verzija i pristupom kompletu za oporavak."
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "1Password 1PUX / unencrypted archive (.1pux)"
-msgstr "1Password 1PUX / nešifrirana arhiva (.1pux)"
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "1Password CSV export (.csv)"
-msgstr "1Password CSV izvoz (.csv)"
 
 #: app/(app)/settings/security-report/index.tsx
 msgid "A clear overview, then the passwords worth your attention."
@@ -1343,6 +1331,7 @@ msgstr "Čeka plaćanje"
 #: src/components/autofill/request-ui.tsx
 #: src/components/devices/device-details-sheet.tsx
 #: src/components/unlocked/unlocked-ui.tsx
+#: src/components/vault-manager/create-tab.tsx
 #: src/components/vault/credential-form.tsx
 msgid "Back"
 msgstr "Natrag"
@@ -1564,9 +1553,9 @@ msgstr "Biometrija je dostupna. Uključi je u postavkama nakon otključavanja."
 msgid "Biometrics unavailable"
 msgstr "Biometrija nije dostupna"
 
-#: src/components/vault-import/import-wizard.tsx
-msgid "Bitwarden JSON export (.json)"
-msgstr "Bitwarden JSON izvoz (.json)"
+#: src/components/vault-import/import-messages.ts
+msgid "Bitdefender SecurePass exports don't include the files themselves."
+msgstr "Izvozi iz Bitdefender SecurePassa ne sadrže same datoteke."
 
 #. Custom field type: on/off switch
 #: src/components/vault/credential-form.tsx
@@ -1647,7 +1636,6 @@ msgstr "Nije moguće pristupiti poslužitelju za dijeljenje. Provjeri vezu i pok
 #: src/components/backup-destinations/backup-destinations-section.tsx
 #: src/components/devices/device-details-sheet.tsx
 #: src/components/unlocked/unlocked-ui.tsx
-#: src/components/vault-import/import-wizard.tsx
 #: src/components/vault-manager/unlock-tab.tsx
 #: src/components/vault-security/vault-security-dialog.tsx
 #: src/components/vault/credential-form.tsx
@@ -1882,13 +1870,13 @@ msgstr "Odaberi radnju za ovog agenta."
 msgid "Choose an action for this item."
 msgstr "Odaberi radnju za ovu stavku."
 
-#: src/components/vault-import/import-wizard.tsx
-msgid "Choose an exported file from your password manager. {guidance}"
-msgstr "Odaberi datoteku izvezenu iz svog upravitelja lozinki. {guidance}"
-
 #: src/components/vault/credential-detail-panel.tsx
 msgid "Choose an item from the list to view its details."
 msgstr "Odaberi stavku s popisa da vidiš njezine pojedinosti."
+
+#: src/components/vault-import/import-wizard.tsx
+msgid "Choose another file"
+msgstr "Odaberi drugu datoteku"
 
 #: src/components/vault-manager/restore-tab.tsx
 msgid "Choose backup file"
@@ -1911,11 +1899,6 @@ msgstr "Odaberi kako se ovaj trezor otvara na ovom uređaju."
 msgid "Choose how your devices find and connect to each other."
 msgstr "Odaberi kako se tvoji uređaji pronalaze i povezuju."
 
-#: app/(app)/settings/import-export/index.tsx
-#: src/components/vault-import/import-wizard.tsx
-msgid "Choose import file"
-msgstr "Odaberi datoteku za uvoz"
-
 #: src/components/vault/ssh-key-form.tsx
 msgid "Choose key file"
 msgstr "Odaberi datoteku ključa"
@@ -1932,6 +1915,11 @@ msgstr "Odaberi pristupne podatke za ažuriranje"
 #: src/components/account/subscription-signup.tsx
 msgid "Choose plan"
 msgstr "Odaberi plan"
+
+#. Import step: where the data comes from
+#: src/components/vault-import/import-wizard.tsx
+msgid "Choose source"
+msgstr "Odaberi izvor"
 
 #: src/components/vault/credential-form.tsx
 msgid "Choose specific hostnames or paths using * and **."
@@ -1952,10 +1940,6 @@ msgstr "Odaberi gdje se prikazuju prijedlozi"
 #: src/components/devices/device-removal-content.tsx
 msgid "Choose which connection to unlink."
 msgstr "Odaberi vezu koju želiš ukloniti."
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "Chrome passwords CSV (.csv)"
-msgstr "Chrome lozinke CSV (.csv)"
 
 #. Label for the encryption algorithm row
 #: src/components/vault-security/vault-security-dialog.tsx
@@ -2135,14 +2119,6 @@ msgstr "Potvrdi lozinku"
 #: app/(app)/settings/import-export/index.tsx
 msgid "Confirm that you want to create an unencrypted migration file."
 msgstr "Potvrdi da želiš izraditi nešifriranu datoteku za migraciju."
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "Confirm to merge these items into your vault. This cannot be undone automatically."
-msgstr "Potvrdi za spajanje ovih stavki u trezor. To se ne može automatski poništiti."
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "Confirm to stage these items. Nothing is added until you create the vault."
-msgstr "Potvrdi za pripremu ovih stavki. Ništa se ne dodaje dok ne izradiš trezor."
 
 #: app/(app)/settings/security/index.tsx
 msgid "Confirm vault password for biometric unlock"
@@ -3064,10 +3040,6 @@ msgstr "Kritične"
 msgid "Critically weak"
 msgstr "Kritično slaba"
 
-#: src/components/vault-import/import-wizard.tsx
-msgid "Cryptex cleartext JSON export (.json)"
-msgstr "Cryptex nešifrirani JSON izvoz (.json)"
-
 #: src/components/account/recovery-kit-text.ts
 msgid "Cryptex Vault - Online Services Recovery Kit"
 msgstr "Cryptex Vault - komplet za oporavak računa za Online Services"
@@ -3123,6 +3095,10 @@ msgstr "Cryptex Vault je odabran"
 #: src/components/account/recovery-kit-text.ts
 msgid "Cryptex Vault Recovery Kit"
 msgstr "Komplet za oporavak za Cryptex Vault"
+
+#: src/components/vault-import/import-wizard.tsx
+msgid "CSV export (.csv)"
+msgstr "CSV izvoz (.csv)"
 
 #: src/components/devices/device-overviews.tsx
 msgid "Current device"
@@ -3290,6 +3266,10 @@ msgstr "Izbriši poslužitelj"
 msgid "Delete server?"
 msgstr "Izbrisati poslužitelj?"
 
+#: src/components/vault-import/import-wizard.tsx
+msgid "Delete the export file now. Anyone who has it can read these passwords."
+msgstr "Sada izbriši izvezenu datoteku. Svatko tko je ima može pročitati ove lozinke."
+
 #: src/components/vault/vault-home.tsx
 msgid "Delete this item?"
 msgstr "Izbrisati ovu stavku?"
@@ -3334,10 +3314,6 @@ msgstr "Opis"
 #: src/components/vault-manager/restore-tab.tsx
 msgid "Description (optional)"
 msgstr "Opis (nije obavezno)"
-
-#: src/components/vault-manager/create-tab.tsx
-msgid "Description & password import"
-msgstr "Opis i uvoz lozinki"
 
 #: src/components/backup-destinations/backup-destinations-section.tsx
 msgid "Destination added"
@@ -3453,10 +3429,13 @@ msgstr "Znamenke"
 msgid "Digits must be at least 1"
 msgstr "Broj znamenki mora biti najmanje 1"
 
-#: src/components/vault-import/import-wizard.tsx
 #: src/components/vault/directory-manager.tsx
 msgid "Directories"
 msgstr "Mape"
+
+#: src/components/vault-import/import-wizard.tsx
+msgid "Directories added"
+msgstr "Dodane mape"
 
 #: src/components/vault/credential-form.tsx
 #: src/components/vault/directory-manager.tsx
@@ -3556,6 +3535,7 @@ msgstr "Ne spremaj ga u oblak, e-poštu ni upravitelje lozinki povezane s ovim r
 #: app/(app)/share/links.tsx
 #: src/components/account/payment-status.tsx
 #: src/components/account/recovery-status.tsx
+#: src/components/vault-import/import-wizard.tsx
 msgid "Done"
 msgstr "Gotovo"
 
@@ -3598,6 +3578,11 @@ msgstr "npr. Google osobno"
 #: app/(app)/devices/link-send.tsx
 msgid "e.g. Laptop"
 msgstr "npr. Laptop"
+
+#: src/components/vault-manager/create-tab.tsx
+#: src/components/vault-manager/restore-tab.tsx
+msgid "e.g. Logins for home and family"
+msgstr "npr. Pristupni podaci za dom i obitelj"
 
 #: src/components/vault-manager/create-tab.tsx
 msgid "e.g. Personal"
@@ -3919,6 +3904,10 @@ msgstr "Unesi spremnik u koji tvoji uređaji spremaju sigurnosne kopije. Kopije 
 msgid "Enter the endpoint as an https:// address with no path."
 msgstr "Unesi krajnju točku kao https:// adresu bez putanje."
 
+#: src/components/vault-import/import-wizard.tsx
+msgid "Enter the export password"
+msgstr "Unesi lozinku izvoza"
+
 #: src/components/vault-manager/unlock-tab.tsx
 msgid "Enter the generated protection phrase saved with this vault."
 msgstr "Unesi generiranu zaštitnu frazu spremljenu uz ovaj trezor."
@@ -4030,13 +4019,13 @@ msgstr "Primjer: {example}"
 msgid "Exchanging authenticated post-quantum sync keys…"
 msgstr "Razmjena autentificiranih postkvantnih ključeva za sinkronizaciju…"
 
-#: src/components/vault-import/import-wizard.tsx
-msgid "Existing items remain. This import cannot be undone automatically."
-msgstr "Postojeće stavke ostaju. Ovaj se uvoz ne može automatski poništiti."
-
 #: app/link-receive.tsx
 msgid "Existing items stay in this vault. New items from the other vault will be added."
 msgstr "Postojeće stavke ostaju u ovom trezoru. Dodat će se nove stavke iz drugog trezora."
+
+#: src/components/vault-import/import-wizard.tsx
+msgid "Existing items stay. An import can't be undone automatically."
+msgstr "Postojeće stavke ostaju. Uvoz se ne može automatski poništiti."
 
 #. Agent request outcome
 #: src/agent/agent-wording.ts
@@ -4115,12 +4104,16 @@ msgid "Export file"
 msgstr "Izvezi datoteku"
 
 #: src/components/vault-import/import-wizard.tsx
-msgid "Export files contain readable secrets. Import on a trusted device, then delete the export file."
-msgstr "Izvezene datoteke sadrže čitljive tajne. Uvezi na pouzdanom uređaju, a zatim izbriši izvezenu datoteku."
+msgid "Export files contain readable passwords. Import on a trusted device, then delete the file."
+msgstr "Izvezene datoteke sadrže čitljive lozinke. Uvezi na pouzdanom uređaju, a zatim izbriši datoteku."
 
 #: app/(app)/settings/import-export/index.tsx
 msgid "Export JSON"
 msgstr "Izvezi JSON"
+
+#: src/components/vault-import/import-wizard.tsx
+msgid "Export password"
+msgstr "Lozinka izvoza"
 
 #: app/(app)/settings/import-export/index.tsx
 msgid "Export readable data"
@@ -4308,12 +4301,6 @@ msgstr "Naziv polja"
 msgid "Field type"
 msgstr "Vrsta polja"
 
-#. Import review row
-#. Import step
-#: src/components/vault-import/import-wizard.tsx
-msgid "File"
-msgstr "Datoteka"
-
 #: src/components/vault/ssh-key-details.tsx
 msgid "File passphrase"
 msgstr "Lozinka datoteke"
@@ -4453,10 +4440,6 @@ msgstr "Završeno: obrađeno {syncQueueDone}, neuspješno {failedCount}"
 #: src/utils/linking-messages.ts
 msgid "Finishing establishing private connection..."
 msgstr "Završavanje uspostave privatne veze..."
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "Firefox passwords CSV (.csv)"
-msgstr "Firefox lozinke CSV (.csv)"
 
 #: src/components/devices/device-network.tsx
 msgid "Fit all visible devices"
@@ -4873,8 +4856,11 @@ msgstr "Ako je plaćanje u pregledniku dovršeno, može proći trenutak dok stig
 msgid "Ignored malformed link key message."
 msgstr "Zanemarena je neispravna poruka s ključem za povezivanje."
 
+#. Create vault step
 #. Section heading
 #: app/(app)/settings/import-export/index.tsx
+#: src/components/vault-import/import-wizard.tsx
+#: src/components/vault-manager/create-tab.tsx
 msgid "Import"
 msgstr "Uvoz"
 
@@ -4891,30 +4877,14 @@ msgstr "Uvoz nije uspio tijekom primjene promjena."
 msgid "Import failed: {code}"
 msgstr "Uvoz nije uspio: {code}"
 
-#: src/components/vault-import/import-wizard.tsx
-msgid "Import from {sourceLabel}"
-msgstr "Uvoz iz izvora {sourceLabel}"
-
 #: app/(app)/settings/import-export/index.tsx
 #: src/components/vault/vault-home.tsx
 msgid "Import passwords"
 msgstr "Uvezi lozinke"
 
-#: src/components/vault-import/import-wizard.tsx
-msgid "Import source"
-msgstr "Izvor uvoza"
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "Imported {credentialCount, plural, one {# credential} other {# credentials}} ({noticeCount, plural, one {# import notice} other {# import notices}})"
-msgstr "Uvezeno: {credentialCount, plural, one {# stavka} few {# stavke} other {# stavki}} ({noticeCount, plural, one {# obavijest o uvozu} few {# obavijesti o uvozu} other {# obavijesti o uvozu}})"
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "Imported {credentialCount, plural, one {# credential} other {# credentials}} and {directoryCount, plural, one {# directory} other {# directories}}"
-msgstr "Uvezeno: {credentialCount, plural, one {# stavka} few {# stavke} other {# stavki}} i {directoryCount, plural, one {# mapa} few {# mape} other {# mapa}}"
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "Imported {credentialCount, plural, one {# credential} other {# credentials}} and {directoryCount, plural, one {# directory} other {# directories}} ({noticeCount, plural, one {# import notice} other {# import notices}})"
-msgstr "Uvezeno: {credentialCount, plural, one {# stavka} few {# stavke} other {# stavki}} i {directoryCount, plural, one {# mapa} few {# mape} other {# mapa}} ({noticeCount, plural, one {# obavijest o uvozu} few {# obavijesti o uvozu} other {# obavijesti o uvozu}})"
+#: app/(app)/settings/import-export/index.tsx
+msgid "Importing…"
+msgstr "Uvoz…"
 
 #: src/components/account/membership-benefits.tsx
 msgid "Imports & exports"
@@ -5049,10 +5019,6 @@ msgstr "Pojedinosti stavke"
 msgid "Item not found"
 msgstr "Stavka nije pronađena"
 
-#: src/components/vault-import/import-wizard.tsx
-msgid "Items"
-msgstr "Stavke"
-
 #: app/link-receive.tsx
 msgid "Items from the other device were added to this vault. Nothing here was overwritten."
 msgstr "Stavke s drugog uređaja dodane su u ovaj trezor. Ništa nije prebrisano."
@@ -5064,6 +5030,10 @@ msgstr "Stavke koje nisu dodane"
 #: src/components/vault-security/vault-security-dialog.tsx
 msgid "Iterations"
 msgstr "Iteracije"
+
+#: src/components/vault-import/import-wizard.tsx
+msgid "JSON or CSV export, with or without a password"
+msgstr "JSON ili CSV izvoz, sa zaštitom lozinkom ili bez nje"
 
 #: src/agent/agent-wording.ts
 #: src/components/devices/device-dates.ts
@@ -5157,21 +5127,21 @@ msgstr "Sačuvaj pristup trezoru"
 msgid "Keep your way back in."
 msgstr "Sačuvaj pristup trezoru."
 
+#: src/components/vault-import/import-wizard.tsx
+msgid "KeePass 1.x or KeePassXC CSV export (.csv)"
+msgstr "KeePass 1.x ili KeePassXC CSV izvoz (.csv)"
+
+#: src/components/vault-import/import-wizard.tsx
+msgid "KeePass 2.x XML export (.xml)"
+msgstr "KeePass 2.x XML izvoz (.xml)"
+
 #: src/components/vault-import/import-messages.ts
 msgid "KeePass 2.x XML is missing Root > Group."
 msgstr "U KeePass 2.x XML datoteci nedostaje Root > Group."
 
-#: src/components/vault-import/import-wizard.tsx
-msgid "KeePass CSV export (.csv)"
-msgstr "KeePass CSV izvoz (.csv)"
-
 #: src/components/vault-import/import-messages.ts
 msgid "KeePass CSV must be either KeePass 1.x CSV (Account, Login Name, Password, Web Site, Comments) or KeePassXC CSV (Group, Title, Username, Password, URL, Notes)."
 msgstr "KeePass CSV mora biti KeePass 1.x CSV (Account, Login Name, Password, Web Site, Comments) ili KeePassXC CSV (Group, Title, Username, Password, URL, Notes)."
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "KeePass XML export (.xml)"
-msgstr "KeePass XML izvoz (.xml)"
 
 #. Signaling server app key
 #. The SSH key the request wants to sign with
@@ -5277,10 +5247,6 @@ msgstr "Zadnja sinkronizacija"
 #: src/components/devices/device-browser.tsx
 msgid "Last sync {lastSync}"
 msgstr "Zadnja sinkronizacija: {lastSync}"
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "LastPass CSV export (.csv)"
-msgstr "LastPass CSV izvoz (.csv)"
 
 #. Button: skip creating a Recovery Kit for now
 #: src/components/account/recovery-status.tsx
@@ -5522,6 +5488,14 @@ msgstr "Zaključavanje trezora…"
 #: src/components/vault/credential-detail-panel.tsx
 msgid "Login"
 msgstr "Pristupni podaci"
+
+#: src/components/vault-import/import-wizard.tsx
+msgid "Logins added"
+msgstr "Dodani pristupni podaci"
+
+#: src/components/vault-import/import-wizard.tsx
+msgid "Logins exported from Firefox (.csv)"
+msgstr "Pristupni podaci izvezeni iz Firefoxa (.csv)"
 
 #: src/components/vault-security/vault-security-dialog.tsx
 msgid "Logins saved by AutoFill could not be added to this vault, so its key was not changed. Try again."
@@ -6665,14 +6639,8 @@ msgstr "Ograničenje operacija mora biti između {minOperations} i {maxOperation
 
 #. Section heading for optional autofill features
 #: app/(app)/settings/autofill.tsx
-#: src/components/vault-manager/create-tab.tsx
-#: src/components/vault-manager/restore-tab.tsx
 msgid "Optional"
 msgstr "Izborno"
-
-#: src/components/vault-manager/create-tab.tsx
-msgid "Optional vault details"
-msgstr "Neobavezne pojedinosti trezora"
 
 #: app/(app)/settings/autofill.tsx
 msgid "Other browsers may use Android’s selected service directly, without a separate setting."
@@ -6814,6 +6782,10 @@ msgstr "Jačina lozinke: {strength}"
 #: src/components/vault/credential-detail-panel.tsx
 msgid "Passwordless sign-in"
 msgstr "Prijava bez lozinke"
+
+#: src/components/vault-import/import-wizard.tsx
+msgid "Passwords exported from Chrome (.csv)"
+msgstr "Lozinke izvezene iz Chromea (.csv)"
 
 #: app/(app)/(tabs)/settings.tsx
 msgid "Passwords, passkeys, and verification codes"
@@ -6971,6 +6943,10 @@ msgstr "Trajno ukloni račun s poslužitelja"
 #: src/components/vault-manager/create-tab.tsx
 msgid "Personalize"
 msgstr "Prilagodba"
+
+#: src/components/vault-import/import-wizard.tsx
+msgid "Pick the app you're moving from, then choose its export file."
+msgstr "Odaberi aplikaciju iz koje prelaziš, a zatim njezinu izvezenu datoteku."
 
 #. Row label: the chosen billing interval
 #: src/components/account/payment-status.tsx
@@ -7587,10 +7563,6 @@ msgstr "Ukloni root pristup"
 msgid "Remove root access for {deviceName}?"
 msgstr "Ukloniti root pristup uređaju {deviceName}?"
 
-#: src/components/vault-manager/create-tab.tsx
-msgid "Remove staged import"
-msgstr "Ukloni pripremljeni uvoz"
-
 #: app/(app)/settings/diagnostics.tsx
 msgid "Remove the in-memory log history from this session."
 msgstr "Ukloni povijest zapisnika iz memorije za ovu sesiju."
@@ -7861,10 +7833,6 @@ msgstr "Pregledaj izvoz"
 msgid "Review file contents"
 msgstr "Pregledaj sadržaj datoteke"
 
-#: app/(app)/settings/import-export/index.tsx
-msgid "Review import"
-msgstr "Pregledaj uvoz"
-
 #: app/link-receive.tsx
 msgid "Review invitation"
 msgstr "Pregledaj pozivnicu"
@@ -7876,10 +7844,6 @@ msgstr "Pregledaj oporavak i zamijeni kôd"
 #: src/components/devices/device-details-sheet.tsx
 msgid "Review saved connections"
 msgstr "Pregledaj spremljene veze"
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "Review what will be added before changing your vault."
-msgstr "Pregledaj što će se dodati prije promjene trezora."
 
 #: app/(app)/settings/security-report/index.tsx
 msgid "Review your findings"
@@ -8253,6 +8217,10 @@ msgstr "Pretraži po bilješci"
 msgid "Search by tag"
 msgstr "Pretraži po oznaci"
 
+#: app/(app)/(tabs)/vault/search.tsx
+msgid "Search by website"
+msgstr "Pretraži po web-mjestu"
+
 #: app/(app)/(tabs)/devices.tsx
 msgid "Search devices"
 msgstr "Pretraži uređaje"
@@ -8290,10 +8258,10 @@ msgstr "Pretraži dijeljene poveznice"
 msgid "Search your vault"
 msgstr "Pretraži trezor"
 
-#. name:, tag: and note: are search syntax; keep them as typed
+#. name:, tag:, note: and url: are search syntax; keep them as typed
 #: app/(app)/(tabs)/vault/search.tsx
-msgid "Search… try name: tag: or note:"
-msgstr "Pretraži… probaj name: tag: ili note:"
+msgid "Search… try name: tag: note: or url:"
+msgstr "Pretraži… probaj name: tag: note: ili url:"
 
 #. Shared link for text that has no label
 #. Signaling server app secret
@@ -8433,21 +8401,9 @@ msgstr "Odaberi kamo pripada ova stavka."
 msgid "Selected"
 msgstr "Odabrano"
 
-#: src/components/vault-import/import-wizard.tsx
-msgid "Selected import file"
-msgstr "Odabrana datoteka za uvoz"
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "Selected source: {sourceLabel}"
-msgstr "Odabrani izvor: {sourceLabel}"
-
 #: src/components/vault-manager/unlock-tab.tsx
 msgid "Selected vault {selectedName}. Choose another vault"
 msgstr "Odabrani trezor: {selectedName}. Odaberi drugi trezor"
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "Selected: {fileName}"
-msgstr "Odabrano: {fileName}"
 
 #: src/components/account/membership-benefits.tsx
 msgid "Self-hosted sync infrastructure"
@@ -8809,11 +8765,6 @@ msgstr "Potpisivanje…"
 msgid "Size"
 msgstr "Veličina"
 
-#. Count of import items not added
-#: src/components/vault-import/import-wizard.tsx
-msgid "Skipped"
-msgstr "Preskočeno"
-
 #: src/components/vault-security/vault-security-dialog.tsx
 msgid "Some logins saved by AutoFill could not be read and were not added to this vault."
 msgstr "Neki pristupni podaci spremljeni automatskim popunjavanjem nisu se mogli pročitati i nisu dodani u ovaj trezor."
@@ -8847,9 +8798,7 @@ msgid "Sort: {sortLabel}"
 msgstr "Poredak: {sortLabel}"
 
 #. Backup detail row: device that made the backup
-#. Import step: where the data comes from
 #: app/(app)/settings/backup-center/managed.tsx
-#: src/components/vault-import/import-wizard.tsx
 msgid "Source"
 msgstr "Izvor"
 
@@ -8905,10 +8854,6 @@ msgstr "SSH prijava, odredište nepoznato"
 msgid "SSH request"
 msgstr "SSH zahtjev"
 
-#: src/components/vault-import/import-wizard.tsx
-msgid "Stage import"
-msgstr "Pripremi uvoz"
-
 #: src/components/account/membership-upgrade.tsx
 msgid "Start 14-day free trial"
 msgstr "Započni besplatno probno razdoblje od 14 dana"
@@ -8925,18 +8870,6 @@ msgstr "Pokretanje čišćenja privatne veze..."
 #: src/components/devices/device-network.tsx
 msgid "Status unknown"
 msgstr "Status nepoznat"
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "Step {step} of 3. Choose source"
-msgstr "Korak {step} od 3. Odaberi izvor"
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "Step {step} of 3. Confirm import"
-msgstr "Korak {step} od 3. Potvrdi uvoz"
-
-#: src/components/vault-import/import-wizard.tsx
-msgid "Step {step} of 3. Select file"
-msgstr "Korak {step} od 3. Odaberi datoteku"
 
 #: src/components/account/payment-status.tsx
 msgid "Still confirming"
@@ -9268,6 +9201,10 @@ msgstr "Uklanjanje uređaja nije moguće dovršiti. Osvježi podatke računa pri
 msgid "The endpoint didn't answer like an S3 service."
 msgstr "Krajnja točka nije odgovorila kao S3 usluga."
 
+#: src/components/vault-import/import-messages.ts
+msgid "The export password is incorrect."
+msgstr "Lozinka izvoza nije točna."
+
 #: app/(app)/settings/import-export/index.tsx
 msgid "The export uses this vault’s current password and protection settings."
 msgstr "Izvoz koristi trenutačnu lozinku i postavke zaštite ovog trezora."
@@ -9559,6 +9496,10 @@ msgstr "Podaci tih ključeva su oštećeni pa se ne mogu koristiti kao SSH klju�
 msgid "These are configured servers. This view does not confirm whether the active connection uses a TURN relay."
 msgstr "Ovo su konfigurirani poslužitelji. Ovaj prikaz ne potvrđuje koristi li aktivna veza TURN relej."
 
+#: src/components/vault-import/import-wizard.tsx
+msgid "These items are added when the vault is created."
+msgstr "Ove se stavke dodaju kad se trezor izradi."
+
 #: src/components/devices/use-device-topology.ts
 msgid "This account cannot change root permissions."
 msgstr "Ovaj račun ne može mijenjati root dopuštenja."
@@ -9687,6 +9628,10 @@ msgid "This elliptic curve keys aren't supported. Supported types are Ed25519, E
 msgstr "Ova vrsta ključeva eliptične krivulje nije podržana. Podržane vrste su Ed25519, ECDSA i RSA."
 
 #: src/components/vault-import/import-messages.ts
+msgid "This export is protected with a password. Enter the password you set when exporting it."
+msgstr "Ovaj je izvoz zaštićen lozinkom. Unesi lozinku postavljenu pri izvozu."
+
+#: src/components/vault-import/import-messages.ts
 msgid "This file can't be imported because 1Password account {account} is missing its attributes. Nothing was imported."
 msgstr "Ovu datoteku nije moguće uvesti jer računu {account} iz 1Passworda nedostaju atributi. Ništa nije uvezeno."
 
@@ -9774,6 +9719,10 @@ msgstr "Ova datoteka sadrži više od jednog ključa. Razdvoji je tako da svaki 
 #: src/utils/mobile-import-picker.ts
 msgid "This file is larger than the 1 GB import limit."
 msgstr "Ova datoteka premašuje ograničenje uvoza od 1 GB."
+
+#: src/components/vault-import/import-messages.ts
+msgid "This file is not a Bitdefender SecurePass export."
+msgstr "Ova datoteka nije izvoz iz Bitdefender SecurePassa."
 
 #: src/components/vault-import/import-messages.ts
 msgid "This file is not a Bitwarden vault JSON export: the items array is missing."
@@ -10220,9 +10169,21 @@ msgstr "Nedostupno u ovom trezoru"
 msgid "Unavailable on this device"
 msgstr "Nije dostupno na ovom uređaju"
 
+#: src/components/vault-import/import-wizard.tsx
+msgid "Unencrypted 1PUX export (.1pux)"
+msgstr "Nešifrirani 1PUX izvoz (.1pux)"
+
 #: app/(app)/settings/import-export/index.tsx
 msgid "Unencrypted export"
 msgstr "Nešifrirani izvoz"
+
+#: src/components/vault-import/import-wizard.tsx
+msgid "Unencrypted export from Cryptex Vault (.json)"
+msgstr "Nešifrirani izvoz iz Cryptex Vaulta (.json)"
+
+#: src/components/vault-import/import-wizard.tsx
+msgid "Unencrypted JSON export (.json)"
+msgstr "Nešifrirani JSON izvoz (.json)"
 
 #. Agent request outcome
 #. App version is not known
@@ -10928,6 +10889,7 @@ msgstr "Web-aplikacija, aplikacije za Android i iOS, proširenje za preglednik"
 msgid "WebAuthn PRF is not available on mobile yet."
 msgstr "WebAuthn PRF još nije dostupan na mobitelu."
 
+#: app/(app)/(tabs)/vault/search.tsx
 #: app/(app)/share/index.tsx
 #: src/components/about-sheet.tsx
 msgid "Website"

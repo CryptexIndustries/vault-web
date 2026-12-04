@@ -2,7 +2,7 @@ import { CredentialConstants } from "@cryptex-industries/vault-core/consts";
 
 import type { LiteCredential } from "../types/sw-messaging";
 
-const SEARCH_FIELDS = ["name", "tag", "note"] as const;
+const SEARCH_FIELDS = ["name", "tag", "note", "url"] as const;
 type SearchField = (typeof SEARCH_FIELDS)[number];
 
 function parseTags(tags?: string): string[] {
@@ -18,10 +18,11 @@ function parseSearchQuery(query: string) {
         name: [],
         tag: [],
         note: [],
+        url: [],
     };
 
     const remaining = query.replace(
-        /(^|\s)(name|tag|note):((?:"[^"]*"|[^,\s]+)(?:\s*,\s*(?:"[^"]*"|[^,\s]+))*)/g,
+        /(^|\s)(name|tag|note|url):((?:"[^"]*"|[^,\s]+)(?:\s*,\s*(?:"[^"]*"|[^,\s]+))*)/g,
         (_match, whitespace: string, field: SearchField, raw: string) => {
             for (const part of raw.matchAll(/"([^"]*)"|([^,]+)/g)) {
                 const value = (part[1] ?? part[2] ?? "").trim();
@@ -32,7 +33,7 @@ function parseSearchQuery(query: string) {
     );
 
     const freeText = remaining
-        .replace(/(^|\s)(name|tag|note):\s*$/i, "$1")
+        .replace(/(^|\s)(name|tag|note|url):\s*$/i, "$1")
         .trim()
         .replace(/\s+/g, " ");
 
@@ -52,13 +53,17 @@ function matchesAny(terms: string[], values: string[]) {
     );
 }
 
-/** Matches the web app's free-text and name:/tag:/note: query semantics. */
+/** Matches the web app's free-text and name:/tag:/note:/url: query semantics. */
 export function credentialMatchesSearch(
     credential: LiteCredential,
     query: string,
 ): boolean {
     const { terms, freeText } = parseSearchQuery(query);
     const tags = parseTags(credential.tags);
+    const urls = [
+        credential.url,
+        ...credential.additionalUrls.map((rule) => rule.URL),
+    ];
 
     const freeTextMatches =
         !freeText ||
@@ -66,6 +71,7 @@ export function credentialMatchesSearch(
             credential.name,
             credential.username,
             credential.notes ?? "",
+            ...urls,
             credential.passkey?.RPID ?? "",
             credential.passkey?.UserName ?? "",
             credential.passkey?.UserDisplayName ?? "",
@@ -78,6 +84,7 @@ export function credentialMatchesSearch(
         freeTextMatches &&
         matchesAny(terms.name, [credential.name]) &&
         matchesAny(terms.tag, tags) &&
-        matchesAny(terms.note, [credential.notes ?? ""])
+        matchesAny(terms.note, [credential.notes ?? ""]) &&
+        matchesAny(terms.url, urls)
     );
 }

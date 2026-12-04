@@ -141,6 +141,16 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - name: Retry Gradle downloads
+        # Gradle home properties reach every Gradle JVM, and the release build
+        # scripts drop GRADLE_OPTS. Waits start at 2 s and double, about 4 minutes in all.
+        run: |
+          mkdir -p ~/.gradle
+          printf '%s\n' \
+            systemProp.org.gradle.internal.repository.max.tentatives=8 \
+            systemProp.org.gradle.internal.repository.initial.backoff=2000 \
+            >> ~/.gradle/gradle.properties
+
       - name: Install pinned Android build tools
         run: |
           test -n "$ANDROID_HOME"
@@ -319,10 +329,10 @@ jobs:
     name: draft GitHub release
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    needs: [fdroid_sign, google_play_sign]
+    needs: [fdroid_sign, google_play_sign, app_store]
     # mobile-v1.2.3 tags open a draft release with the 1.2.3 section of
-    # mobile/CHANGELOG.md and the signed F-Droid APKs once Play is signed too.
-    # Publishing it is a manual step.
+    # mobile/CHANGELOG.md and the signed F-Droid APKs once Play is signed and
+    # the iOS app is uploaded. Publishing it is a manual step.
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/mobile-v')
     permissions:
       contents: write
@@ -374,9 +384,11 @@ jobs:
           export RELEASE_INTRO="Download the APK for your device to install Cryptex Vault ${version} on Android.
 
           ${downloads}
+          On iPhone and iPad, get Cryptex Vault from the [App Store](https://apps.apple.com/app/cryptex-vault/id6836340912).
+
           New in ${version}:"
           export RELEASE_OUTRO="The APKs are signed with the Cryptex Vault production key. Each APK's JSON file records its source commit and signing certificate. Checksums are in \`SHA256SUMS\`."
-          "$GITHUB_WORKSPACE/scripts/draft-release.sh" "Android ${version}" "$GITHUB_WORKSPACE/mobile/CHANGELOG.md" "${assets[@]}" SHA256SUMS
+          "$GITHUB_WORKSPACE/scripts/draft-release.sh" "Mobile ${version}" "$GITHUB_WORKSPACE/mobile/CHANGELOG.md" "${assets[@]}" SHA256SUMS
 
   google_play:
     name: build Google Play APK and AAB

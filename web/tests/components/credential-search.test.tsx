@@ -4,7 +4,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "@jest/globals";
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { CredentialSearch } from "@/components/vault-dashboard/credential-search";
+import { CredentialURLMatchMode } from "@cryptex-industries/vault-core/proto";
+import { VaultCredential } from "@cryptex-industries/vault-core/vault-utils/vault";
+import {
+    CredentialSearch,
+    credentialMatchesSearch,
+} from "@/components/vault-dashboard/credential-search";
 
 (
     globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -69,5 +74,29 @@ describe("CredentialSearch", () => {
 
         await act(async () => setNativeInputValue(input, "x"));
         expect(listbox.hidden).toBe(true);
+    });
+});
+
+describe("credentialMatchesSearch", () => {
+    const credential = Object.assign(new VaultCredential(), {
+        Name: "Work login",
+        URL: "https://github.com/login",
+        AdditionalURLs: [
+            {
+                URL: "https://gitlab.example.org",
+                MatchMode: CredentialURLMatchMode.ExactHost,
+            },
+        ],
+    });
+
+    it.each(["GITHUB", "gitlab.example", "url:github", "url:bank,gitlab"])(
+        "matches %s",
+        (query) => {
+            expect(credentialMatchesSearch(credential, query)).toBe(true);
+        },
+    );
+
+    it("url: ignores the name", () => {
+        expect(credentialMatchesSearch(credential, "url:work")).toBe(false);
     });
 });

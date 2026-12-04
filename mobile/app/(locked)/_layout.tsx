@@ -158,7 +158,9 @@ export default function LockedLayout() {
                     pointerEvents="none"
                     className="absolute left-[18px] right-[18px] rounded-[14px] bg-foreground px-[18px] py-3.5 shadow-lg"
                     style={{
-                        bottom: isRail ? Math.max(insets.bottom, 12) : 100,
+                        bottom:
+                            (isRail ? Math.max(insets.bottom, 12) : 100) +
+                            (snackbar.bottomOffset ?? 0),
                         elevation: 8,
                     }}
                 >

@@ -1054,34 +1054,31 @@ export function VaultDashboard({
         void copySecretToClipboard(data.code, { toastId: "copy-otp" });
     }, []);
 
-    const handleOpenCredentialUrl = useCallback(
-        (credential: VaultCredential) => {
-            const urlString = normalizeCredentialUrl(credential.URL);
-            if (!urlString) {
-                toast.error("Credential URL is invalid.");
-                return;
-            }
+    const handleOpenCredentialUrl = useCallback((url: string) => {
+        const urlString = normalizeCredentialUrl(url);
+        if (!urlString) {
+            toast.error("Credential URL is invalid.");
+            return;
+        }
 
-            showWarningDialogFnRef.current?.(
-                `You are about to visit "${urlString}"`,
-                () => {
-                    window.open(urlString, "_blank", "noopener,noreferrer");
-                },
-                () => {
-                    // No-op
-                },
-                "Open URL",
-            );
-        },
-        [],
-    );
+        showWarningDialogFnRef.current?.(
+            `You are about to visit "${urlString}"`,
+            () => {
+                window.open(urlString, "_blank", "noopener,noreferrer");
+            },
+            () => {
+                // No-op
+            },
+            "Open URL",
+        );
+    }, []);
 
     const handleOpenSecurityFindingUrl = useCallback(
         (credentialId: string) => {
             const credential = vaultCredentials.find(
                 (item) => item.ID === credentialId && !item.Deleted,
             );
-            if (credential) handleOpenCredentialUrl(credential);
+            if (credential) handleOpenCredentialUrl(credential.URL);
         },
         [handleOpenCredentialUrl, vaultCredentials],
     );

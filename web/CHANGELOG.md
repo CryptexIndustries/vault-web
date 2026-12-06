@@ -2,6 +2,12 @@
 
 Each `web-vX.Y.Z` release and the Web app tab of the changelog page show that version's section.
 
+## 1.14.1 - 2026-12-06
+
+### Fixed
+
+- Additional website addresses on a login have their own open button, like the primary one.
+
 ## 1.14.0 - 2026-12-04
 
 ### Added

@@ -367,6 +367,11 @@ export function CredentialDetailPanel({
                                 : t`Additional website ${number}`
                         }
                         value={rule.URL}
+                        onOpenUrl={
+                            normalizeAndroidAppUri(rule.URL)
+                                ? undefined
+                                : () => openCredentialUrl(rule.URL)
+                        }
                     />
                 );
             })}

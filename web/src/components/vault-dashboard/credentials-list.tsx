@@ -68,7 +68,7 @@ interface CredentialsListProps {
     onCopyPublicKey: (credential: VaultCredential) => void;
     onCopyPassword: (credential: VaultCredential) => void;
     onCopyTOTP: (credential: VaultCredential) => void;
-    onOpenUrl: (credential: VaultCredential) => void;
+    onOpenUrl: (url: string) => void;
     onDeleteCredential: (credential: VaultCredential) => void;
     onFilteredCredentialsChange?: (credentials: VaultCredential[]) => void;
     searchFocusRequestToken?: number;
@@ -899,7 +899,7 @@ export function CredentialsList({
                                                         onClick={(e) => {
                                                             e.stopPropagation();
                                                             onOpenUrl(
-                                                                credential,
+                                                                credential.URL,
                                                             );
                                                         }}
                                                     >

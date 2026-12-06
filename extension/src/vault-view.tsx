@@ -2256,11 +2256,9 @@ const VaultView: React.FC<VaultViewProps> = ({
         }
     };
 
-    const handleOpenUrl = (cred: VaultCredential) => {
-        if (!cred.URL) return;
-        const fullUrl = cred.URL.startsWith("http")
-            ? cred.URL
-            : `https://${cred.URL}`;
+    const handleOpenUrl = (url: string) => {
+        if (!url) return;
+        const fullUrl = url.startsWith("http") ? url : `https://${url}`;
         window.open(fullUrl, "_blank", "noopener,noreferrer");
     };
 

@@ -52,6 +52,7 @@ import {
 } from "@cryptex-industries/vault-core/vault-utils/ssh-key-info";
 import { cn } from "@/lib/utils";
 import { CredentialConstants } from "@/utils/consts";
+import { normalizeCredentialUrl } from "@/utils/credential-url";
 import { copySecretToClipboard, copyToClipboard } from "@/utils/clipboard";
 import { PasswordStrengthMeter } from "@/components/vault-security/password-strength-meter";
 import { SSHKeyDownloadDialog } from "@/components/vault-dashboard/ssh-key-download-dialog";
@@ -66,7 +67,7 @@ interface CredentialDetailProps {
     credential: VaultCredential | null;
     onEdit: (credential: VaultCredential) => void;
     isMobile?: boolean;
-    onOpenUrl: (credential: VaultCredential) => void;
+    onOpenUrl: (url: string) => void;
     onDeleteCredential: (credential: VaultCredential) => void;
     /** Opens the one-time share dialog. Hidden when not provided. */
     onShare?: (credential: VaultCredential) => void;
@@ -883,7 +884,7 @@ export function CredentialDetail({
                             }
                             copiedField={copiedField}
                             onCopy={handleCopy}
-                            onOpenUrl={() => onOpenUrl(credential)}
+                            onOpenUrl={() => onOpenUrl(credential.URL)}
                         />
                     ) : (
                         <>
@@ -922,7 +923,7 @@ export function CredentialDetail({
                                     onCopy={() =>
                                         handleCopy("url", credential.URL)
                                     }
-                                    onOpenUrl={() => onOpenUrl(credential)}
+                                    onOpenUrl={() => onOpenUrl(credential.URL)}
                                 />
                             )}
 
@@ -935,6 +936,11 @@ export function CredentialDetail({
                                     isCopied={copiedField === `url-${index}`}
                                     onCopy={() =>
                                         handleCopy(`url-${index}`, rule.URL)
+                                    }
+                                    onOpenUrl={
+                                        normalizeCredentialUrl(rule.URL)
+                                            ? () => onOpenUrl(rule.URL)
+                                            : null
                                     }
                                 />
                             ))}
@@ -956,7 +962,7 @@ export function CredentialDetail({
                             }
                             copiedField={copiedField}
                             onCopy={handleCopy}
-                            onOpenUrl={() => onOpenUrl(credential)}
+                            onOpenUrl={() => onOpenUrl(credential.URL)}
                         />
                     )}
 

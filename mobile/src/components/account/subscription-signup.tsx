@@ -10,7 +10,7 @@ import { useLingui } from "@lingui/react/macro";
 
 import { UnlockedDialogTitle as DialogTitle } from "@/components/unlocked/unlocked-ui";
 import { Dialog, DialogHeader } from "@/components/ui/dialog";
-import { Snackbar, useSnackbar } from "@/components/snackbar";
+import { useSnackbar } from "@/components/snackbar";
 import { getVaultSessionGeneration } from "@/utils/vault-session";
 import {
     type CheckoutTier,
@@ -63,11 +63,10 @@ function SubscriptionSignupSheet({
             mounted.current = false;
         };
     }, []);
-    const {
-        feedback: billingFeedback,
-        show: showFeedback,
-        dismiss: dismissFeedback,
-    } = useSnackbar(getVaultSessionGeneration(), open);
+    const { show: showFeedback, dismiss: dismissFeedback } = useSnackbar(
+        getVaultSessionGeneration(),
+        open,
+    );
     const checkoutTierRef = useRef<CheckoutTier>("premiumMonthly");
     const checkoutTrialRef = useRef(false);
     // Until the subscription loads, only an account created here counts as new.
@@ -138,15 +137,6 @@ function SubscriptionSignupSheet({
             onOpenChange={onOpenChange}
             dismissible={!loading && !savingKit && !storeOpening}
             placement="bottom"
-            footer={
-                open ? (
-                    <Snackbar
-                        feedback={billingFeedback}
-                        onDismiss={dismissFeedback}
-                        floating={false}
-                    />
-                ) : null
-            }
             scroll
             scrollResetKey={
                 paymentPanel

@@ -13,7 +13,6 @@ import {
     View,
     type TextInput,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useNavigation } from "expo-router";
 import { useIsFocused, usePreventRemove } from "expo-router/react-navigation";
 import { useAtomValue, useSetAtom } from "jotai";
@@ -97,7 +96,7 @@ import { Text } from "@/components/ui/text";
 import { InlineNotice } from "@/components/inline-notice";
 import { InvitationHeader } from "@/components/invitation-header";
 import { LinkResult } from "@/components/link-result";
-import { Snackbar, useSnackbar } from "@/components/snackbar";
+import { useSnackbar } from "@/components/snackbar";
 import {
     VaultEntryAction,
     VaultEntryAssurance,
@@ -316,12 +315,7 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
     const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(
         null,
     );
-    const {
-        feedback: snackbar,
-        show: notify,
-        dismiss: dismissSnackbar,
-    } = useSnackbar("link-receive", unlocked);
-    const insets = useSafeAreaInsets();
+    const { show: notify } = useSnackbar("link-receive", unlocked);
     // Inside the unlocked app, problems are reported in a snackbar instead of
     // an inline notice; the locked flow keeps its inline messages.
     useEffect(() => {
@@ -1674,11 +1668,6 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
                     ) : null}
                 </Screen>
                 {confirmDialog}
-                <Snackbar
-                    feedback={snackbar}
-                    onDismiss={dismissSnackbar}
-                    bottomOffset={insets.bottom + 12}
-                />
             </View>
         );
     }
@@ -2397,11 +2386,6 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
                 </Dialog>
             </Screen>
             {confirmDialog}
-            <Snackbar
-                feedback={snackbar}
-                onDismiss={dismissSnackbar}
-                bottomOffset={insets.bottom + 12}
-            />
         </View>
     );
 }

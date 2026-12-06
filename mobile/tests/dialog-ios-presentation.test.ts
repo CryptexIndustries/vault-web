@@ -62,6 +62,11 @@ jest.mock("react-native-actions-sheet", () => {
 jest.mock("react-native-gesture-handler", () => ({
     GestureHandlerRootView: "GestureHandlerRootView",
 }));
+// Each dialog draws a host while it is registered as on screen.
+jest.mock("@/components/snackbar", () => ({
+    SnackbarHost: "SnackbarHost",
+    useSnackbarLayer: (onScreen: boolean) => onScreen,
+}));
 jest.mock("react-native-safe-area-context", () => ({
     useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
 }));
@@ -174,6 +179,20 @@ it("keeps a sheet waiting while another one stays open", async () => {
     await sheetClosed("filter");
     await sheetDismissed("filter");
     expect(sheet("error").shown).toBe(1);
+});
+
+it("keeps a waiting sheet from taking the snackbar until it is shown", async () => {
+    const hosts = (name: string) =>
+        around(name, "ActionSheet").findAllByType("SnackbarHost" as never)
+            .length;
+    await render({ name: "filter", open: true }, { name: "error" });
+    await render({ name: "filter", open: true }, { name: "error", open: true });
+    expect(hosts("filter")).toBe(1);
+    expect(hosts("error")).toBe(0);
+    await render({ name: "filter" }, { name: "error", open: true });
+    await sheetClosed("filter");
+    await sheetDismissed("filter");
+    expect(hosts("error")).toBe(1);
 });
 
 it("shows device sheets one at a time, after the native window is gone", async () => {

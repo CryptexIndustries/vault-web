@@ -40,6 +40,9 @@ jest.mock("expo-router", () => ({
     router: { back: jest.fn(), push: jest.fn() },
     useLocalSearchParams: () => ({}),
 }));
+jest.mock("react-native-safe-area-context", () => ({
+    useSafeAreaInsets: () => ({ bottom: 0 }),
+}));
 jest.mock("lucide-react-native", () => ({
     Archive: "Archive",
     Download: "Download",

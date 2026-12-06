@@ -10,7 +10,6 @@ import {
 import { useIsFocused } from "expo-router/react-navigation";
 import { Dialog, DialogHeader } from "@/components/ui/dialog";
 import { UnlockedDialogTitle } from "@/components/unlocked/unlocked-ui";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useAtomValue } from "jotai";
 import type { MessageDescriptor } from "@lingui/core";
@@ -115,7 +114,7 @@ import {
     type LinkFailure,
     type LinkProgressItem,
 } from "@/components/linking-progress";
-import { Snackbar, useSnackbar } from "@/components/snackbar";
+import { useSnackbar } from "@/components/snackbar";
 import { LinkResult } from "@/components/link-result";
 import { Switch } from "@/components/ui/switch";
 import { DialogDescription } from "@/components/ui/dialog";
@@ -389,12 +388,7 @@ export default function LinkSendScreen() {
     const activityIdRef = useRef(0);
     const [stopDialogOpen, setStopDialogOpen] = useState(false);
     const [qrFullscreen, setQrFullscreen] = useState(false);
-    const {
-        feedback: snackbar,
-        show: notify,
-        dismiss: dismissSnackbar,
-    } = useSnackbar("link-send");
-    const insets = useSafeAreaInsets();
+    const { show: notify } = useSnackbar("link-send");
     const [signalingServerID, setSignalingServerID] =
         useState(defaultSignalingId);
     const [stunServerIDs, setStunServerIDs] =
@@ -1951,11 +1945,6 @@ export default function LinkSendScreen() {
                     </UnlockedButton>
                 </Dialog>
             </Screen>
-            <Snackbar
-                feedback={snackbar}
-                onDismiss={dismissSnackbar}
-                bottomOffset={insets.bottom + 12}
-            />
             {qrFullscreen && qrValue ? (
                 <Pressable
                     accessibilityRole="button"

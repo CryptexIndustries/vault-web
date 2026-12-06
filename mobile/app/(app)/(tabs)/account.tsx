@@ -22,7 +22,7 @@ import {
 import { MembershipUpgrade } from "@/components/account/membership-upgrade";
 import { SubscriptionSignup } from "@/components/account/subscription-signup";
 import { InlineNotice } from "@/components/inline-notice";
-import { Snackbar, useSnackbar } from "@/components/snackbar";
+import { useSnackbar } from "@/components/snackbar";
 import {
     PaymentStatus,
     type PaymentStatusProps,
@@ -139,11 +139,7 @@ export default function AccountScreen() {
         authFeedbackLifetime.current.revision++;
     authFeedbackLifetime.current.connected = hasSession;
     const authFeedbackRevision = authFeedbackLifetime.current.revision;
-    const {
-        feedback: billingFeedback,
-        show: showFeedback,
-        dismiss: dismissFeedback,
-    } = useSnackbar(
+    const { show: showFeedback, dismiss: dismissFeedback } = useSnackbar(
         `${billingScope}:${authFeedbackRevision}:${accountSummaryMode}:${accountDetailsOpen}`,
         focused && !subscriptionSignupOpen,
     );
@@ -793,15 +789,6 @@ export default function AccountScreen() {
                     open={accountDetailsOpen}
                     onOpenChange={onDetailsOpenChange}
                     placement="bottom"
-                    footer={
-                        accountDetailsOpen ? (
-                            <Snackbar
-                                feedback={billingFeedback}
-                                onDismiss={dismissFeedback}
-                                floating={false}
-                            />
-                        ) : null
-                    }
                     scroll
                     dismissible={
                         !playBillingBusy &&
@@ -1048,12 +1035,6 @@ export default function AccountScreen() {
                     </View>
                 )}
             </UnlockedScreen>
-            {!accountDetailsOpen && !subscriptionSignupOpen ? (
-                <Snackbar
-                    feedback={billingFeedback}
-                    onDismiss={dismissFeedback}
-                />
-            ) : null}
         </View>
     );
 }

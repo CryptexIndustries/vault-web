@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { View } from "react-native";
 import { Redirect, Stack } from "expo-router";
 import { useIsFocused } from "expo-router/react-navigation";
@@ -11,7 +11,7 @@ import { useVaultScreenPrivacy } from "@/hooks/use-vault-screen-privacy";
 import { SyncControllerProvider } from "@/components/sync-controller-provider";
 import { VaultLockScreen } from "@/components/unlocked/unlocked-ui";
 import { UnlockedConfirmationProvider } from "@/components/unlocked/confirmation-sheet";
-import { UnlockedSnackbar } from "@/components/unlocked/unlocked-snackbar";
+import { dismissSnackbar } from "@/components/snackbar";
 import { vaultLockStateAtom } from "@/utils/vault-lock";
 import { colors } from "@/theme";
 
@@ -28,6 +28,10 @@ function UnlockedShell({ children }: { children: ReactNode }) {
     const isFocused = useIsFocused();
     useVaultScreenPrivacy(true);
     const { onInteraction, resumeAfterFailedLock } = useAutoLock(isFocused);
+    // A message about the vault must not show over the lock screen.
+    useEffect(() => {
+        if (lockState !== "idle") dismissSnackbar();
+    }, [lockState]);
     return (
         <View
             style={{ flex: 1 }}
@@ -39,7 +43,6 @@ function UnlockedShell({ children }: { children: ReactNode }) {
             {lockState === "idle" ? (
                 <UnlockedConfirmationProvider>
                     {children}
-                    <UnlockedSnackbar />
                 </UnlockedConfirmationProvider>
             ) : (
                 <VaultLockScreen onContinueEditing={resumeAfterFailedLock} />

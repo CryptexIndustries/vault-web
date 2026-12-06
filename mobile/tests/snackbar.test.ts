@@ -2,18 +2,26 @@ import { afterEach, beforeEach, expect, it, jest } from "@jest/globals";
 import { createElement, StrictMode, useEffect } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { AccessibilityInfo, Platform } from "react-native";
-import { Snackbar, useSnackbar } from "@/components/snackbar";
+import {
+    SnackbarHost,
+    useSnackbar,
+    useSnackbarLayer,
+} from "@/components/snackbar";
 
 jest.mock("react-native", () => ({
     View: "View",
     Pressable: "Pressable",
     Platform: { OS: "android" },
+    Keyboard: { addListener: () => ({ remove: () => undefined }) },
     AccessibilityInfo: {
         announceForAccessibility: jest.fn(),
         getRecommendedTimeoutMillis: jest.fn(async () => 16000),
     },
 }));
 jest.mock("lucide-react-native", () => ({ X: "X" }));
+jest.mock("react-native-safe-area-context", () => ({
+    useSafeAreaInsets: () => ({ bottom: 0 }),
+}));
 jest.mock("@/components/unlocked/unlocked-ui", () => ({
     UnlockedText: "Text",
 }));
@@ -22,15 +30,27 @@ let current!: ReturnType<typeof useSnackbar>;
 let scope = "vault-a";
 let active = true;
 let mounts = 0;
+let sheetOpen = false;
+function Sheet() {
+    return useSnackbarLayer(sheetOpen)
+        ? createElement(SnackbarHost, { inDialog: true })
+        : null;
+}
 function Harness() {
     useEffect(() => {
         mounts++;
     }, []);
     current = useSnackbar(scope, active);
-    return createElement(Snackbar, {
-        feedback: current.feedback,
-        onDismiss: current.dismiss,
-    });
+    return [
+        createElement(SnackbarHost, { key: "screen" }),
+        createElement(Sheet, { key: "sheet" }),
+    ];
+}
+function shown() {
+    const text = renderer!.root
+        .findAllByType("Text" as never)
+        .find((node) => node.props.accessibilityLiveRegion);
+    return text ? (text.props.children as string) : null;
 }
 async function render(strict = false) {
     await act(async () => {
@@ -61,6 +81,7 @@ beforeEach(() => {
     scope = "vault-a";
     active = true;
     mounts = 0;
+    sheetOpen = false;
     (
         globalThis as { IS_REACT_NATIVE_TEST_ENVIRONMENT?: boolean }
     ).IS_REACT_NATIVE_TEST_ENVIRONMENT = true;
@@ -94,15 +115,15 @@ it("shows one message and keeps an actionable recovery until it is used or dismi
     ).not.toHaveBeenCalled();
     await act(async () => action("Retry").props.onPress());
     expect(retry).toHaveBeenCalledTimes(1);
-    expect(current.feedback).toBeNull();
+    expect(shown()).toBeNull();
 });
 it("uses the accessibility timeout for non-action feedback", async () => {
     await render();
     await act(async () => current.show("Billing could not be opened."));
     await advance(8000);
-    expect(current.feedback).not.toBeNull();
+    expect(shown()).not.toBeNull();
     await advance(8000);
-    expect(current.feedback).toBeNull();
+    expect(shown()).toBeNull();
 });
 it("clears the prior timer when replacing feedback", async () => {
     await render();
@@ -115,7 +136,7 @@ it("clears the prior timer when replacing feedback", async () => {
         }),
     );
     await advance(60000);
-    expect(current.feedback?.message).toBe("Second");
+    expect(shown()).toBe("Second");
     expect(renderer!.root.findAllByProps({ testID: "snackbar" })).toHaveLength(
         1,
     );
@@ -136,7 +157,7 @@ it("has accessible dismissal and live feedback without grouping away recovery co
     ).toBe("polite");
     expect(action("Retry").props.accessibilityRole).toBe("button");
     await act(async () => action("Dismiss message").props.onPress());
-    expect(current.feedback).toBeNull();
+    expect(shown()).toBeNull();
 });
 it("announces on iOS and leaves Android announcements to the live region", async () => {
     Platform.OS = "ios";
@@ -158,9 +179,9 @@ it("drops old reporters after an account or view scope changes", async () => {
             onPress: jest.fn<() => void>(),
         }),
     );
-    expect(current.feedback).toBeNull();
+    expect(shown()).toBeNull();
     await act(async () => current.show("Current account"));
-    expect(current.feedback?.message).toBe("Current account");
+    expect(shown()).toBe("Current account");
 });
 it("drops a prior reporter after closing and reopening the same sheet", async () => {
     await render();
@@ -170,13 +191,13 @@ it("drops a prior reporter after closing and reopening the same sheet", async ()
     active = true;
     await render();
     await act(async () => oldReporter("Old checkout"));
-    expect(current.feedback).toBeNull();
+    expect(shown()).toBeNull();
 });
 it("keeps the current reporter usable after StrictMode replays effects", async () => {
     await render(true);
     expect(mounts).toBe(2);
     await act(async () => current.show("Current checkout"));
-    expect(current.feedback?.message).toBe("Current checkout");
+    expect(shown()).toBe("Current checkout");
 });
 it("cleans up expiry timers and rejects emissions after unmount", async () => {
     await render();
@@ -190,4 +211,20 @@ it("cleans up expiry timers and rejects emissions after unmount", async () => {
     expect(expiry).toHaveBeenCalled();
     expiry.mockRestore();
     await act(async () => oldReporter("Late checkout"));
+    await render();
+    expect(shown()).toBeNull();
+});
+it("shows the message in the open sheet instead of under it", async () => {
+    await render();
+    await act(async () => current.show("Could not save."));
+    sheetOpen = true;
+    await render();
+    const [snackbar] = renderer!.root.findAllByProps({ testID: "snackbar" });
+    expect(snackbar.props.style.position).toBeUndefined();
+    expect(shown()).toBe("Could not save.");
+    sheetOpen = false;
+    await render();
+    expect(
+        renderer!.root.findByProps({ testID: "snackbar" }).props.style.position,
+    ).toBe("absolute");
 });

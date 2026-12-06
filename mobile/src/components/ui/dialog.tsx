@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 import { vaultLog } from "@/utils/logging";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { KeyboardScrollProvider } from "@/components/keyboard-scroll";
+import { SnackbarHost, useSnackbarLayer } from "@/components/snackbar";
 import { colors, isTabletViewport, layout } from "@/theme";
 
 import { Text, type TextProps } from "./text";
@@ -191,6 +192,19 @@ function Dialog({
     const insideModal = React.useContext(InsideModalContext);
     const nativeModal = placement === "center" || modal;
     const waitsForModals = Platform.OS === "ios" && nativeModal && !insideModal;
+    // A queued modal isn't on screen yet, so it must not take the snackbar.
+    const [queuedShown, setQueuedShown] = React.useState(false);
+    const showQueued = (show: () => void) =>
+        showModal(presentations, () => {
+            setQueuedShown(true);
+            show();
+        });
+    React.useEffect(() => {
+        if (!open) setQueuedShown(false);
+    }, [open]);
+    const showsSnackbar = useSnackbarLayer(
+        open && (!waitsForModals || queuedShown),
+    );
     const [centerShown, setCenterShown] = React.useState(false);
     const centerVisible = open && (centerShown || !waitsForModals);
     const centerOnScreen = React.useRef(false);
@@ -278,9 +292,7 @@ function Dialog({
                 closingDeviceModal.current = false;
                 if (!deviceModalVisible) {
                     const show = () => setDeviceModalVisible(true);
-                    return waitsForModals
-                        ? showModal(presentations, show)
-                        : show();
+                    return waitsForModals ? showQueued(show) : show();
                 }
                 if (deviceModalReady.current && sheet && !sheet.isOpen()) {
                     prepareDeviceSheet(() => sheet.show());
@@ -300,7 +312,7 @@ function Dialog({
         if (!sheet) return;
         if (open && !sheet.isOpen()) {
             const show = () => sheet.show();
-            return waitsForModals ? showModal(presentations, show) : show();
+            return waitsForModals ? showQueued(show) : show();
         } else if (!open && sheet.isOpen()) {
             closingSheet.current = true;
             sheet.hide();
@@ -317,7 +329,7 @@ function Dialog({
 
     React.useEffect(() => {
         if (placement !== "center" || !waitsForModals) return;
-        if (open) return showModal(presentations, () => setCenterShown(true));
+        if (open) return showQueued(() => setCenterShown(true));
         setCenterShown(false);
         // Only a modal that reached the screen reports its dismissal.
         if (centerOnScreen.current) awaitDismissal(presentations);
@@ -389,6 +401,12 @@ function Dialog({
             importantForAccessibility={loading ? "no-hide-descendants" : "auto"}
         >
             {footer}
+        </View>
+    ) : null;
+    // Above the loading overlay, so a message shows while the dialog is busy.
+    const snackbar = showsSnackbar ? (
+        <View style={{ zIndex: 2 }}>
+            <SnackbarHost inDialog />
         </View>
     ) : null;
 
@@ -604,6 +622,7 @@ function Dialog({
                                 </Text>
                             </View>
                         ) : null}
+                        {snackbar}
                     </View>
                 </ActionSheet>
             ) : (
@@ -648,6 +667,7 @@ function Dialog({
                                     centerBody
                                 )}
                                 {fixedFooter}
+                                {snackbar}
                             </View>
                         </View>
                     </KeyboardAvoidingView>

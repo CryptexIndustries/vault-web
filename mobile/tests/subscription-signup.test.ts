@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, jest } from "@jest/globals";
 import { createElement } from "react";
+import { SnackbarHost } from "@/components/snackbar";
 import { randomUUID } from "node:crypto";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { Provider } from "jotai";
@@ -35,6 +36,9 @@ jest.mock("react-native", () => ({
     Pressable: "Pressable",
     Platform: { OS: "android" },
     AccessibilityInfo: {},
+}));
+jest.mock("react-native-safe-area-context", () => ({
+    useSafeAreaInsets: () => ({ bottom: 0 }),
 }));
 jest.mock("lucide-react-native", () => ({ Check: "Check", X: "X" }));
 jest.mock("expo-router", () => ({
@@ -344,6 +348,7 @@ async function renderSignup(
                         : null,
                 onPay: mockCheckout,
             }),
+            createElement(SnackbarHost),
         );
         if (renderer) renderer.update(tree);
         else renderer = create(tree);

@@ -18,6 +18,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Provider as JotaiProvider, useAtomValue } from "jotai";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { PortalHost } from "@rn-primitives/portal";
+import { SnackbarHost } from "@/components/snackbar";
 import {
     Oxanium_400Regular,
     Oxanium_500Medium,
@@ -301,6 +302,7 @@ function RootStack() {
                                 <Stack.Screen name="create" />
                                 <Stack.Screen name="restore" />
                             </Stack>
+                            <SnackbarHost />
                             <PortalHost />
                         </QueryClientProvider>
                     </trpcReact.Provider>

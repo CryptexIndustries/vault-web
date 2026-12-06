@@ -43,7 +43,7 @@ import {
     ImportWizard,
     type ImportSummary,
 } from "@/components/vault-import/import-wizard";
-import { Snackbar, useSnackbar } from "@/components/snackbar";
+import { useSnackbar } from "@/components/snackbar";
 import { isProtectionPhraseKind } from "@/components/vault-security/additional-key-protection-options";
 import { uint8ToBase64 } from "@cryptex-industries/vault-core/encoding";
 import { writeSecretTempFile } from "@/utils/secret-temp-files";
@@ -261,13 +261,6 @@ export function ImportExportScreen({
                     dismissible={!importBusy}
                     loading={importBusy}
                     loadingLabel={t`Importing…`}
-                    footer={
-                        <Snackbar
-                            feedback={importFeedback.feedback}
-                            onDismiss={importFeedback.dismiss}
-                            floating={false}
-                        />
-                    }
                 >
                     <DialogHeader>
                         <DialogTitle>{t`Import passwords`}</DialogTitle>

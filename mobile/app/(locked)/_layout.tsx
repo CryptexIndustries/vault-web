@@ -1,20 +1,21 @@
 import { Tabs, Redirect } from "expo-router";
-import { useAtom, useAtomValue } from "jotai";
+import { useAtomValue } from "jotai";
 import { useLingui } from "@lingui/react/macro";
-import { useEffect } from "react";
 import { View } from "react-native";
 import type { LucideIcon } from "lucide-react-native";
 import { Link2, LockKeyhole, Plus, RotateCcw } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useAdaptiveTabScreenOptions } from "@/components/adaptive-tab-bar";
+import {
+    TABLET_RAIL_WIDTH,
+    useAdaptiveTabScreenOptions,
+} from "@/components/adaptive-tab-bar";
+import { useSnackbarFloor } from "@/components/snackbar";
 import { isVaultUnlockedAtom } from "@/utils/atoms";
 import { useVaultScreenPrivacy } from "@/hooks/use-vault-screen-privacy";
 import { colors } from "@/theme";
-import { Text } from "@/components/ui/text";
-import { lockedSnackbarAtom } from "@/utils/locked-snackbar";
 
-const SNACKBAR_DURATION_MS = 3200;
+const TAB_BAR_HEIGHT = 88;
 
 function LockedNavIcon({
     icon: NavIcon,
@@ -40,8 +41,12 @@ export default function LockedLayout() {
     const unlocked = useAtomValue(isVaultUnlockedAtom);
     const adaptiveScreenOptions = useAdaptiveTabScreenOptions();
     const insets = useSafeAreaInsets();
-    const [snackbar, setSnackbar] = useAtom(lockedSnackbarAtom);
     const isRail = adaptiveScreenOptions.tabBarPosition === "left";
+    // The bottom tab bar's height includes the safe area.
+    useSnackbarFloor(isRail ? 0 : TAB_BAR_HEIGHT - insets.bottom, {
+        underKeyboard: true,
+        left: isRail ? TABLET_RAIL_WIDTH : 0,
+    });
     const screenOptions = {
         ...adaptiveScreenOptions,
         tabBarActiveTintColor: colors.foreground,
@@ -50,7 +55,9 @@ export default function LockedLayout() {
         tabBarStyle: [
             adaptiveScreenOptions.tabBarStyle,
             {
-                ...(isRail ? {} : { height: 88, minHeight: 88 }),
+                ...(isRail
+                    ? {}
+                    : { height: TAB_BAR_HEIGHT, minHeight: TAB_BAR_HEIGHT }),
                 backgroundColor: colors.navigation,
                 borderTopColor: colors.border,
                 ...(isRail ? {} : { paddingTop: 8, paddingBottom: 3 }),
@@ -73,15 +80,6 @@ export default function LockedLayout() {
         tabBarIconStyle: { width: 48, height: 30, margin: 0 },
         tabBarHideOnKeyboard: true,
     };
-
-    useEffect(() => {
-        if (!snackbar) return;
-        const timeout = setTimeout(
-            () => setSnackbar(null),
-            SNACKBAR_DURATION_MS,
-        );
-        return () => clearTimeout(timeout);
-    }, [setSnackbar, snackbar]);
 
     useVaultScreenPrivacy(true, "cryptex-vault-first-use");
 
@@ -151,27 +149,6 @@ export default function LockedLayout() {
                 <Tabs.Screen name="manager" options={{ href: null }} />
                 <Tabs.Screen name="devices" options={{ href: null }} />
             </Tabs>
-            {snackbar ? (
-                <View
-                    accessible
-                    accessibilityLiveRegion="polite"
-                    pointerEvents="none"
-                    className="absolute left-[18px] right-[18px] rounded-[14px] bg-foreground px-[18px] py-3.5 shadow-lg"
-                    style={{
-                        bottom:
-                            (isRail ? Math.max(insets.bottom, 12) : 100) +
-                            (snackbar.bottomOffset ?? 0),
-                        elevation: 8,
-                    }}
-                >
-                    <Text
-                        className="text-[13px] leading-5"
-                        style={{ color: colors.navigation }}
-                    >
-                        {snackbar.message}
-                    </Text>
-                </View>
-            ) : null}
         </View>
     );
 }

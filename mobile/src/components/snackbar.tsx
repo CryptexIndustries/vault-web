@@ -8,16 +8,19 @@ import {
 import {
     AccessibilityInfo,
     Keyboard,
+    type LayoutChangeEvent,
     Platform,
     Pressable,
+    useWindowDimensions,
     View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useIsFocused } from "expo-router/react-navigation";
 import { X } from "lucide-react-native";
 import { useLingui } from "@lingui/react/macro";
 
 import { UnlockedText as Text } from "@/components/unlocked/unlocked-ui";
-import { colors } from "@/theme";
+import { colors, layout } from "@/theme";
 
 export type FeedbackAction = {
     label: string;
@@ -36,6 +39,7 @@ let message: (SnackbarMessage & { owner: object }) | null = null;
 let nextId = 0;
 let expiry: ReturnType<typeof setTimeout> | undefined;
 const layers: object[] = [];
+let floors: { height: number; left: number; underKeyboard: boolean }[] = [];
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
     listeners.add(listener);
@@ -94,6 +98,28 @@ export function useSnackbarLayer(open: boolean) {
     return useSyncExternalStore(subscribe, () => layers.at(-1) === layer);
 }
 
+/**
+ * Keeps the message above a bar at the bottom of the focused screen. `height`
+ * leaves out the safe area, and `left` is the width of a side rail. The
+ * keyboard covers an `underKeyboard` bar instead of lifting it.
+ */
+export function useSnackbarFloor(
+    height: number,
+    { underKeyboard = false, left = 0 } = {},
+) {
+    const focused = useIsFocused();
+    useEffect(() => {
+        if (!focused) return;
+        const floor = { height, left, underKeyboard };
+        floors = [...floors, floor];
+        notify();
+        return () => {
+            floors = floors.filter((other) => other !== floor);
+            notify();
+        };
+    }, [focused, height, left, underKeyboard]);
+}
+
 /** Feedback belongs to one account/sheet lifetime. Actions remain until dismissed. */
 export function useSnackbar(scope: string | number, active = true) {
     const [owner] = useState(() => ({}));
@@ -135,33 +161,61 @@ export function useSnackbar(scope: string | number, active = true) {
  */
 export function SnackbarHost({ inDialog = false }: { inDialog?: boolean }) {
     const insets = useSafeAreaInsets();
-    const keyboard = useIosKeyboardHeight();
+    const keyboard = useKeyboardHeight();
     const entry = useSyncExternalStore(subscribe, () => message);
     const covered = useSyncExternalStore(subscribe, () => layers.length > 0);
+    const bars = useSyncExternalStore(subscribe, () => floors);
+    const { height: windowHeight } = useWindowDimensions();
+    const [height, setHeight] = useState(0);
     const dismiss = useCallback(() => {
         if (message === entry) dismissSnackbar();
     }, [entry]);
     if (!inDialog && covered) return null;
-    // Clear of the footer buttons on task screens, the tab bar and the keyboard.
+    // Bars on screen at once stack, like a form's buttons above a tab bar.
+    let underKeyboard = insets.bottom;
+    let aboveKeyboard = 0;
+    let left = insets.left;
+    for (const bar of bars) {
+        if (bar.underKeyboard) underKeyboard += bar.height;
+        else aboveKeyboard += bar.height;
+        left = Math.max(left, bar.left);
+    }
+    // Android leaves the navigation bar under the keyboard out of its height.
+    const keyboardTop =
+        Platform.OS === "android" ? keyboard + insets.bottom : keyboard;
+    const clear = Math.max(underKeyboard, keyboardTop) + aboveKeyboard;
     return (
         <Snackbar
             feedback={entry}
             onDismiss={dismiss}
-            floating={!inDialog}
-            bottomOffset={Math.max(insets.bottom + 90, keyboard + 12)}
+            onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
+            edges={
+                inDialog
+                    ? { bottom: 12, left: 18, right: 18 }
+                    : {
+                          // A short window gets the message over the bar
+                          // rather than off the top of the screen.
+                          bottom: Math.min(
+                              clear + 12,
+                              windowHeight - insets.top - height - 12,
+                          ),
+                          left: left + 18,
+                          right: insets.right + 18,
+                      }
+            }
         />
     );
 }
 
-// Android resizes the app for the keyboard. iOS draws it over the app.
-function useIosKeyboardHeight() {
+// Android only sends the "Did" events.
+function useKeyboardHeight() {
     const [height, setHeight] = useState(0);
     useEffect(() => {
-        if (Platform.OS !== "ios") return;
-        const show = Keyboard.addListener("keyboardWillShow", (event) =>
+        const when = Platform.OS === "ios" ? "Will" : "Did";
+        const show = Keyboard.addListener(`keyboard${when}Show`, (event) =>
             setHeight(event.endCoordinates.height),
         );
-        const hide = Keyboard.addListener("keyboardWillHide", () =>
+        const hide = Keyboard.addListener(`keyboard${when}Hide`, () =>
             setHeight(0),
         );
         return () => {
@@ -175,14 +229,13 @@ function useIosKeyboardHeight() {
 function Snackbar({
     feedback,
     onDismiss,
-    floating = true,
-    bottomOffset = 12,
+    onLayout,
+    edges,
 }: {
     feedback: SnackbarMessage | null;
     onDismiss: () => void;
-    floating?: boolean;
-    /** Distance from the bottom edge; screens without a tab bar add the safe-area inset. */
-    bottomOffset?: number;
+    onLayout: (event: LayoutChangeEvent) => void;
+    edges: { bottom: number; left: number; right: number };
 }) {
     const { t } = useLingui();
     if (!feedback) return null;
@@ -190,20 +243,14 @@ function Snackbar({
         <View
             testID="snackbar"
             pointerEvents="box-none"
-            style={
-                floating
-                    ? {
-                          position: "absolute",
-                          left: 18,
-                          right: 18,
-                          bottom: bottomOffset,
-                          zIndex: 2,
-                      }
-                    : { marginHorizontal: 18, marginBottom: 12 }
-            }
+            onLayout={onLayout}
+            style={{ position: "absolute", ...edges, zIndex: 2 }}
         >
             <View
                 style={{
+                    width: "100%",
+                    maxWidth: layout.contentMaxWidth,
+                    alignSelf: "center",
                     backgroundColor: colors.secondary,
                     borderColor: colors.border,
                     borderWidth: 1,

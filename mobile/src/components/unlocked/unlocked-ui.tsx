@@ -65,6 +65,7 @@ import { colors, layout } from "@/theme";
 import { VaultLockAnimation } from "./vault-lock-animation";
 import { cn } from "@/lib/utils";
 import { KeyboardScrollProvider } from "@/components/keyboard-scroll";
+import { useSnackbarFloor } from "@/components/snackbar";
 import { Input, type InputProps } from "@/components/ui/input";
 import { Label, type LabelProps } from "@/components/ui/label";
 import {
@@ -1280,6 +1281,8 @@ export function UnlockedTaskScreen({
     const scrollRef = useRef<ScrollView>(null);
     const contentRef = useRef<View>(null!);
     const [viewportHeight, setViewportHeight] = useState<number>();
+    const [footerHeight, setFooterHeight] = useState(0);
+    useSnackbarFloor(footer ? footerHeight : 0);
     return (
         <SafeAreaView
             edges={["top", "left", "right", "bottom"]}
@@ -1332,6 +1335,9 @@ export function UnlockedTaskScreen({
                 )}
                 {footer ? (
                     <View
+                        onLayout={(event) =>
+                            setFooterHeight(event.nativeEvent.layout.height)
+                        }
                         style={{
                             paddingHorizontal: 20,
                             paddingVertical: 12,
@@ -1418,6 +1424,8 @@ export function UnlockedTabBar({
         focusedTab?.name === "vault" &&
         focusedChild != null &&
         focusedChild !== "index";
+    const [barHeight, setBarHeight] = useState(0);
+    useSnackbarFloor(hidden ? 0 : barHeight, { underKeyboard: true });
     const activeRoute = focusedTab?.name;
     const destination = (item: (typeof DESTINATIONS)[number]) => {
         const selected = activeRoute === item.route;
@@ -1466,6 +1474,9 @@ export function UnlockedTabBar({
             // Hiding preserves native icon/text views for the return transition.
             pointerEvents={hidden ? "none" : "auto"}
             importantForAccessibility={hidden ? "no-hide-descendants" : "auto"}
+            onLayout={(event) =>
+                setBarHeight(event.nativeEvent.layout.height - insets.bottom)
+            }
             style={{
                 display: hidden ? "none" : "flex",
                 paddingTop: 6,

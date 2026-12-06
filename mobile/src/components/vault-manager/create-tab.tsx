@@ -51,7 +51,7 @@ import {
 } from "@/components/vault-import/import-wizard";
 import { useScrollToNode } from "@/components/keyboard-scroll";
 import { useBreakpoint } from "@/hooks/use-breakpoint";
-import { lockedSnackbarAtom } from "@/utils/locked-snackbar";
+import { useSnackbar } from "@/components/snackbar";
 
 /** Mobile-friendly Argon2 defaults (lower mem than desktop 256). */
 const MOBILE_MEM_LIMIT = 128;
@@ -70,8 +70,7 @@ export function CreateTab({ footerHost }: { footerHost: string }) {
     const { t } = useLingui();
     const setUnlockedVault = useSetAtom(unlockedVaultAtom);
     const setUnlockedVaultMetadata = useSetAtom(unlockedVaultMetadataAtom);
-    const setSnackbar = useSetAtom(lockedSnackbarAtom);
-    const footerHeight = useRef(0);
+    const { show: showSnackbar } = useSnackbar("create-vault");
     const { isTablet, width, height } = useBreakpoint();
     const horizontal = width > height;
     const insets = useSafeAreaInsets();
@@ -382,15 +381,7 @@ export function CreateTab({ footerHost }: { footerHost: string }) {
             ) : formStage === 2 ? (
                 <ImportWizard
                     onReviewChange={setImportReview}
-                    onError={(message) =>
-                        setSnackbar({
-                            message,
-                            bottomOffset:
-                                pinActions && !askingPassword
-                                    ? footerHeight.current
-                                    : 0,
-                        })
-                    }
+                    onError={showSnackbar}
                     onBusyChange={setImportBusy}
                     disabled={loading}
                 />
@@ -456,10 +447,6 @@ export function CreateTab({ footerHost }: { footerHost: string }) {
                         className="border-t border-border bg-background px-5 pt-3"
                         // Tablets have a side rail, so no tab bar clears the home indicator.
                         style={{ paddingBottom: isTablet ? insets.bottom : 0 }}
-                        onLayout={(event) => {
-                            footerHeight.current =
-                                event.nativeEvent.layout.height;
-                        }}
                     >
                         {/* Same columns as the vault manager, so the buttons sit under the form. */}
                         <View

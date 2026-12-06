@@ -403,12 +403,7 @@ function Dialog({
             {footer}
         </View>
     ) : null;
-    // Above the loading overlay, so a message shows while the dialog is busy.
-    const snackbar = showsSnackbar ? (
-        <View style={{ zIndex: 2 }}>
-            <SnackbarHost inDialog />
-        </View>
-    ) : null;
+    const snackbar = showsSnackbar ? <SnackbarHost inDialog /> : null;
 
     const content = (
         <InsideModalContext.Provider value={nativeModal}>
@@ -563,7 +558,8 @@ function Dialog({
                     <View
                         role="dialog"
                         accessibilityViewIsModal
-                        className="max-h-full"
+                        // Leaves room for the drag handle.
+                        className="shrink"
                         style={[
                             loading ? { minHeight: 220 } : undefined,
                             deviceSheet || footer

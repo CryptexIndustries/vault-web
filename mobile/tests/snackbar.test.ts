@@ -5,6 +5,7 @@ import { AccessibilityInfo, Platform } from "react-native";
 import {
     SnackbarHost,
     useSnackbar,
+    useSnackbarFloor,
     useSnackbarLayer,
 } from "@/components/snackbar";
 
@@ -13,14 +14,16 @@ jest.mock("react-native", () => ({
     Pressable: "Pressable",
     Platform: { OS: "android" },
     Keyboard: { addListener: () => ({ remove: () => undefined }) },
+    useWindowDimensions: () => ({ height: 800 }),
     AccessibilityInfo: {
         announceForAccessibility: jest.fn(),
         getRecommendedTimeoutMillis: jest.fn(async () => 16000),
     },
 }));
 jest.mock("lucide-react-native", () => ({ X: "X" }));
+jest.mock("expo-router/react-navigation", () => ({ useIsFocused: () => true }));
 jest.mock("react-native-safe-area-context", () => ({
-    useSafeAreaInsets: () => ({ bottom: 0 }),
+    useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 jest.mock("@/components/unlocked/unlocked-ui", () => ({
     UnlockedText: "Text",
@@ -41,6 +44,7 @@ function Harness() {
         mounts++;
     }, []);
     current = useSnackbar(scope, active);
+    useSnackbarFloor(60);
     return [
         createElement(SnackbarHost, { key: "screen" }),
         createElement(Sheet, { key: "sheet" }),
@@ -217,14 +221,15 @@ it("cleans up expiry timers and rejects emissions after unmount", async () => {
 it("shows the message in the open sheet instead of under it", async () => {
     await render();
     await act(async () => current.show("Could not save."));
+    const snackbar = () => renderer!.root.findByProps({ testID: "snackbar" });
+    expect(snackbar().props.style.bottom).toBe(72);
     sheetOpen = true;
     await render();
-    const [snackbar] = renderer!.root.findAllByProps({ testID: "snackbar" });
-    expect(snackbar.props.style.position).toBeUndefined();
-    expect(shown()).toBe("Could not save.");
+    expect(
+        renderer!.root.findByType(Sheet).findByProps({ testID: "snackbar" })
+            .props.style.bottom,
+    ).toBe(12);
     sheetOpen = false;
     await render();
-    expect(
-        renderer!.root.findByProps({ testID: "snackbar" }).props.style.position,
-    ).toBe("absolute");
+    expect(snackbar().props.style.bottom).toBe(72);
 });

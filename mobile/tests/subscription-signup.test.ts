@@ -32,6 +32,7 @@ import {
 
 jest.mock("react-native", () => ({
     useWindowDimensions: () => ({ fontScale: 1 }),
+    Keyboard: { addListener: () => ({ remove: () => undefined }) },
     View: "View",
     Pressable: "Pressable",
     Platform: { OS: "android" },

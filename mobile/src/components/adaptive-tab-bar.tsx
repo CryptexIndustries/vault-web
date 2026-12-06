@@ -12,7 +12,7 @@ type TabScreenOptions = Exclude<
 >;
 
 /** Compact tablet landscape rail width (dp). */
-const TABLET_RAIL_WIDTH = 136;
+export const TABLET_RAIL_WIDTH = 136;
 
 /**
  * Shared Tabs options: bottom tabs on phones in either orientation, compact

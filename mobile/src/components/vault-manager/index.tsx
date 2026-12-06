@@ -2,7 +2,6 @@ import { vars } from "nativewind";
 import { useCallback, useId, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
-import { useSetAtom } from "jotai";
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
@@ -11,6 +10,7 @@ import { PortalHost } from "@rn-primitives/portal";
 import { listVaults } from "@/app_lib/vault-utils/storage";
 import { VaultEntryHeader } from "@/components/vault-entry-ui";
 import { Screen } from "@/components/screen";
+import { useSnackbar } from "@/components/snackbar";
 import { Text } from "@/components/ui/text";
 import { CreateTab } from "@/components/vault-manager/create-tab";
 import { RestoreTab } from "@/components/vault-manager/restore-tab";
@@ -18,7 +18,6 @@ import { UnlockTab } from "@/components/vault-manager/unlock-tab";
 import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { cn } from "@/lib/utils";
 import { colors } from "@/theme";
-import { lockedSnackbarAtom } from "@/utils/locked-snackbar";
 
 export type VaultManagerTab = "unlock" | "create" | "restore";
 
@@ -58,7 +57,7 @@ export function VaultManager({
     // mounted, so each manager gets its own host.
     const footerHost = useId();
     const [ready, setReady] = useState(false);
-    const setSnackbar = useSetAtom(lockedSnackbarAtom);
+    const { show: showSnackbar } = useSnackbar("vault-manager");
 
     const refreshCount = useCallback(async () => {
         try {
@@ -86,10 +85,6 @@ export function VaultManager({
             };
         }, [tab, refreshCount]),
     );
-
-    const showSnackbar = (message: string) => {
-        setSnackbar({ message });
-    };
 
     const copy = tabCopy[tab];
     const entryColors = vars({

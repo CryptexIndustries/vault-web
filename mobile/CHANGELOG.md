@@ -12,7 +12,7 @@ Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the
 ### Fixed
 
 - Additional website addresses on a login have their own open button, like the primary one.
-- A message that appears while a sheet is open shows inside the sheet instead of behind it.
+- Messages no longer appear behind an open sheet or the keyboard.
 
 ## 0.8.0 - 2026-12-04
 

@@ -404,6 +404,15 @@ function Dialog({
         </View>
     ) : null;
     const snackbar = showsSnackbar ? <SnackbarHost inDialog /> : null;
+    // A screen reader otherwise activates the backdrop by tapping its centre,
+    // which lands on the dialog.
+    const closeOnActivate =
+        Platform.OS === "ios"
+            ? { onAccessibilityTap: () => handleOpenChange(false) }
+            : {
+                  accessibilityActions: [{ name: "activate" }],
+                  onAccessibilityAction: () => handleOpenChange(false),
+              };
 
     const content = (
         <InsideModalContext.Provider value={nativeModal}>
@@ -533,6 +542,7 @@ function Dialog({
                             ? {
                                   accessibilityRole: "button",
                                   accessibilityLabel: t`Close dialog`,
+                                  ...closeOnActivate,
                               }
                             : {
                                   accessible: false,
@@ -639,6 +649,7 @@ function Dialog({
                                 <Pressable
                                     className="absolute inset-0"
                                     onPress={() => handleOpenChange(false)}
+                                    {...closeOnActivate}
                                     accessibilityRole="button"
                                     accessibilityLabel={t`Close dialog`}
                                 />

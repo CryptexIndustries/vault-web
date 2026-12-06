@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { Alert } from "react-native";
 import { router } from "expo-router";
 import { usePreventRemove } from "expo-router/react-navigation";
 import { useLingui } from "@lingui/react/macro";
@@ -13,11 +12,13 @@ import {
 import { StepHeader } from "@/components/account/step-header";
 import type { RecoveryOutcome } from "@/components/account/types";
 import { UnlockedScreen } from "@/components/unlocked/unlocked-ui";
+import { useUnlockedSnackbar } from "@/components/unlocked/unlocked-snackbar";
 
 type Stage = "kit" | "check" | RecoveryStatusState;
 
 export default function AccountRecoverScreen() {
     const { t } = useLingui();
+    const showSnackbar = useUnlockedSnackbar();
     const account = useAccountController();
     const [stage, setStage] = useState<Stage>("kit");
     const [outcome, setOutcome] = useState<RecoveryOutcome | null>(null);
@@ -28,8 +29,7 @@ export default function AccountRecoverScreen() {
             stage === "connecting" ||
             stage === "saveFailed",
         () => {
-            Alert.alert(
-                t`Account recovery in progress`,
+            showSnackbar(
                 t`Wait for account recovery to finish before leaving this screen.`,
             );
         },

@@ -35,7 +35,6 @@ jest.mock("react-native", () => ({
     Pressable: "Pressable",
     Platform: { OS: "android" },
     AccessibilityInfo: {},
-    Alert: { alert: jest.fn() },
 }));
 jest.mock("lucide-react-native", () => ({ Check: "Check", X: "X" }));
 jest.mock("expo-router", () => ({
@@ -1266,13 +1265,16 @@ it("holds the sheet while the store payment opens, then lets it close", async ()
         false,
     );
     expect(mockNavigationGuard).toBe(true);
-    const { Alert } =
-        jest.requireMock<typeof import("react-native")>("react-native");
-    mockLeave();
-    expect(Alert.alert).toHaveBeenCalledWith(
-        "Payment in progress",
-        "Finish or cancel the payment in Google Play first.",
-    );
+    await act(async () => mockLeave());
+    expect(
+        renderer!.root
+            .findAllByType("Text" as never)
+            .some(
+                (node) =>
+                    node.props.children ===
+                    "Finish or cancel the payment in Google Play first.",
+            ),
+    ).toBe(true);
     await renderSignup(true, { state: "confirming" });
     expect(renderer!.root.findByType("Dialog" as never).props.dismissible).toBe(
         true,

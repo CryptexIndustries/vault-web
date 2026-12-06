@@ -10,7 +10,7 @@ import {
 import { useEffect, useState } from "react";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { Alert, Keyboard, Pressable, View } from "react-native";
+import { Keyboard, Pressable, View } from "react-native";
 import { router } from "expo-router";
 import { useAtomValue } from "jotai";
 import { unlockedVaultMetadataAtom, vaultCredentialsAtom } from "@/utils/atoms";
@@ -42,6 +42,7 @@ import {
 } from "@/utils/auto-lock-settings";
 import { Switch } from "@/components/ui/switch";
 import { InlineNotice } from "@/components/inline-notice";
+import { useUnlockedSnackbar } from "@/components/unlocked/unlocked-snackbar";
 import {
     Archive,
     Clock,
@@ -71,6 +72,7 @@ function SectionLabel({ children }: { children: string }) {
 
 export default function SecuritySettingsScreen() {
     const { t } = useLingui();
+    const showSnackbar = useUnlockedSnackbar();
     const off = t({
         message: "Off",
         comment: "Auto-lock option: never lock on inactivity",
@@ -135,8 +137,7 @@ export default function SecuritySettingsScreen() {
         try {
             if (enabled) {
                 if (!biometricAvailable) {
-                    Alert.alert(
-                        t`Biometrics unavailable`,
+                    setEnrollmentError(
                         t`This device has no enrolled biometrics, or hardware is unavailable.`,
                     );
                     return;
@@ -196,10 +197,7 @@ export default function SecuritySettingsScreen() {
                     t`Could not enable biometric unlock. Try again.`,
                 );
             else
-                Alert.alert(
-                    t`Biometrics`,
-                    t`Could not disable biometric unlock. Try again.`,
-                );
+                showSnackbar(t`Could not disable biometric unlock. Try again.`);
         } finally {
             setBiometricBusy(false);
         }

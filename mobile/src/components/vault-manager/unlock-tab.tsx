@@ -5,7 +5,7 @@ import {
     useState,
     type RefObject,
 } from "react";
-import { Alert, Platform, Pressable, View, type TextInput } from "react-native";
+import { Platform, Pressable, View, type TextInput } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { useSetAtom } from "jotai";
 import { useLingui } from "@lingui/react/macro";
@@ -136,6 +136,10 @@ export function UnlockTab({
     const [biometricOk, setBiometricOk] = useState(false);
     const [secureDekEnrolled, setSecureDekEnrolled] = useState(false);
     const [manageOpen, setManageOpen] = useState(false);
+    const [deleteTarget, setDeleteTarget] = useState<{
+        id: number;
+        name: string;
+    } | null>(null);
     const [vaultPickerOpen, setVaultPickerOpen] = useState(false);
     const [managedName, setManagedName] = useState("");
     const [managedDescription, setManagedDescription] = useState("");
@@ -288,38 +292,27 @@ export function UnlockTab({
     };
 
     const deleteSelectedVault = () => {
-        if (selected?.DBIndex == null) return;
-        const id = selected.DBIndex;
-        const vaultName = selected.Name;
-        Alert.alert(
-            t`Delete vault`,
-            t`Permanently delete “${vaultName}” from this device?`,
-            [
-                { text: t`Cancel`, style: "cancel" },
-                {
-                    text: t`Delete`,
-                    style: "destructive",
-                    onPress: () => {
-                        void (async () => {
-                            await Promise.all([
-                                deleteVault(id),
-                                clearDeviceAdditionalKeyProtection(id),
-                                clearSecureDek(id),
-                                clearIosCredentialIdentities(id),
-                                clearIosAutofillInbox(id),
-                                clearPendingSecretFromClipboard(),
-                            ]);
-                            setSelectedId(null);
-                            setManageOpen(false);
-                            await refresh();
-                            onVaultDeleted?.();
-                            onFeedback?.(t`Vault removed from this device.`);
-                        })();
-                    },
-                },
-            ],
-        );
+        if (!deleteTarget) return;
+        const { id } = deleteTarget;
+        setDeleteTarget(null);
+        void (async () => {
+            await Promise.all([
+                deleteVault(id),
+                clearDeviceAdditionalKeyProtection(id),
+                clearSecureDek(id),
+                clearIosCredentialIdentities(id),
+                clearIosAutofillInbox(id),
+                clearPendingSecretFromClipboard(),
+            ]);
+            setSelectedId(null);
+            setManageOpen(false);
+            await refresh();
+            onVaultDeleted?.();
+            onFeedback?.(t`Vault removed from this device.`);
+        })();
     };
+    // deleteTarget clears as the sheet starts closing, so keep the name on screen.
+    const vaultName = deleteTarget?.name ?? selected?.Name;
 
     const finalizeUnlock = (
         metadata: VaultMetadata,
@@ -1039,11 +1032,46 @@ export function UnlockTab({
                     <Button
                         className="h-[54px] min-h-[54px]"
                         variant="destructive"
-                        onPress={deleteSelectedVault}
+                        onPress={() =>
+                            selected?.DBIndex != null &&
+                            setDeleteTarget({
+                                id: selected.DBIndex,
+                                name: selected.Name,
+                            })
+                        }
                     >
                         {t`Delete vault`}
                     </Button>
                 </DialogFooter>
+                {/* Nested so iOS presents it above Vault details instead of queueing it. */}
+                <Dialog
+                    open={deleteTarget != null}
+                    onOpenChange={(open) => !open && setDeleteTarget(null)}
+                    placement="bottom"
+                >
+                    <DialogHeader>
+                        <DialogTitle>{t`Delete vault`}</DialogTitle>
+                        <DialogDescription>
+                            {t`Permanently delete “${vaultName}” from this device?`}
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter>
+                        <Button
+                            className="h-[54px] min-h-[54px]"
+                            variant="outline"
+                            onPress={() => setDeleteTarget(null)}
+                        >
+                            {t`Cancel`}
+                        </Button>
+                        <Button
+                            className="h-[54px] min-h-[54px]"
+                            variant="destructive"
+                            onPress={deleteSelectedVault}
+                        >
+                            {t`Delete`}
+                        </Button>
+                    </DialogFooter>
+                </Dialog>
             </Dialog>
 
             <Dialog

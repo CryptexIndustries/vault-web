@@ -5,7 +5,6 @@ import {
     useState,
     type ReactNode,
 } from "react";
-import { Alert } from "react-native";
 import { usePreventRemove } from "expo-router/react-navigation";
 import { useLingui } from "@lingui/react/macro";
 
@@ -84,15 +83,13 @@ function SubscriptionSignupSheet({
 
     usePreventRemove(open && (loading || savingKit || storeOpening), () => {
         if (storeOpening)
-            Alert.alert(
-                t`Payment in progress`,
+            showFeedback(
                 store === "app_store"
                     ? t`Finish or cancel the payment in the App Store first.`
                     : t`Finish or cancel the payment in Google Play first.`,
             );
         else
-            Alert.alert(
-                t`Save your Recovery Kit`,
+            showFeedback(
                 t`Complete account setup and save your kit before leaving.`,
             );
     });

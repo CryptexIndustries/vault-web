@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { Alert } from "react-native";
 import { useLingui } from "@lingui/react/macro";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { usePreventRemove } from "expo-router/react-navigation";
 
 import { UnlockedTaskScreen } from "@/components/unlocked/unlocked-ui";
+import { useUnlockedSnackbar } from "@/components/unlocked/unlocked-snackbar";
 import { VaultSecurityDialog } from "@/components/vault-security/vault-security-dialog";
 
 type SecurityMode = "password" | "protection" | "recovery" | "kdf";
@@ -19,6 +19,7 @@ function readMode(value: string | string[] | undefined): SecurityMode {
 
 export default function VaultSecurityActionScreen() {
     const { t } = useLingui();
+    const showSnackbar = useUnlockedSnackbar();
     const params = useLocalSearchParams<{ mode?: string | string[] }>();
     const navigation = useNavigation();
     const mode = readMode(params.mode);
@@ -30,8 +31,7 @@ export default function VaultSecurityActionScreen() {
     }, [canLeave, navigation]);
 
     usePreventRemove(!canLeave, () => {
-        Alert.alert(
-            t`Save this secret first`,
+        showSnackbar(
             t`Acknowledge that you saved the generated secret before leaving.`,
         );
     });

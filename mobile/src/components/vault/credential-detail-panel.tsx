@@ -39,7 +39,7 @@ import { isSSHKeyItem } from "@/utils/ssh-keys";
 import { parseTags } from "@/utils/credential-search";
 import { copySecretToClipboard, copyTextToClipboard } from "@/utils/clipboard";
 import { sshPublicKeyLine } from "@cryptex-industries/vault-core/vault-utils/ssh-key-info";
-import { openCredentialUrl } from "@/utils/open-credential-url";
+import { useOpenCredentialUrl } from "@/utils/open-credential-url";
 import { colors } from "@/theme";
 
 const MAX_VISIBLE_TAGS = 3;
@@ -92,6 +92,7 @@ export function CredentialDetailPanel({
     primaryActions = true,
 }: CredentialDetailPanelProps) {
     const { t } = useLingui();
+    const openCredentialUrl = useOpenCredentialUrl();
     if (!credential) {
         return (
             <View className="flex-1 items-center justify-center p-6">

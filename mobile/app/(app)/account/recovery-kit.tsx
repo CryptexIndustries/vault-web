@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, View } from "react-native";
+import { View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { usePreventRemove } from "expo-router/react-navigation";
 import { useLingui } from "@lingui/react/macro";
@@ -8,9 +8,11 @@ import { useAccountController } from "@/components/account/account-controller";
 import { RecoveryKitDialog } from "@/components/account/recovery-kit-dialog";
 import { InlineNotice } from "@/components/inline-notice";
 import { UnlockedScreen } from "@/components/unlocked/unlocked-ui";
+import { useUnlockedSnackbar } from "@/components/unlocked/unlocked-snackbar";
 
 export default function AccountRecoveryKitScreen() {
     const { t } = useLingui();
+    const showSnackbar = useUnlockedSnackbar();
     const { auto } = useLocalSearchParams<{ auto?: string }>();
     const account = useAccountController();
     const { genRecoveryPending, handleGenerateRecovery, recoveryKit } = account;
@@ -53,8 +55,7 @@ export default function AccountRecoveryKitScreen() {
             autoGenerating ||
             (auto === "1" && !account.message));
     usePreventRemove(guardNavigation, () => {
-        Alert.alert(
-            t`Save your Recovery Kit`,
+        showSnackbar(
             t`Copy or save the kit and finish this step before leaving.`,
         );
     });

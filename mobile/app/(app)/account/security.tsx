@@ -1,4 +1,4 @@
-import { Alert, View } from "react-native";
+import { View } from "react-native";
 import { router } from "expo-router";
 import { usePreventRemove } from "expo-router/react-navigation";
 import { useLingui } from "@lingui/react/macro";
@@ -10,17 +10,18 @@ import {
     UnlockedScreen,
     UnlockedText as Text,
 } from "@/components/unlocked/unlocked-ui";
+import { useUnlockedSnackbar } from "@/components/unlocked/unlocked-snackbar";
 
 export default function AccountSecurityScreen() {
     const { t } = useLingui();
+    const showSnackbar = useUnlockedSnackbar();
     const account = useAccountController();
     usePreventRemove(
         account.mutationBusy ||
             account.genRecoveryPending ||
             account.rotateRecoveryPending,
         () => {
-            Alert.alert(
-                t`Account update in progress`,
+            showSnackbar(
                 t`Wait for the account update to finish before leaving this screen.`,
             );
         },

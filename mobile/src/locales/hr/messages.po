@@ -714,10 +714,6 @@ msgstr "Račun je oporavljen"
 msgid "Account recovery"
 msgstr "Oporavak računa"
 
-#: app/(app)/account/auth/recover.tsx
-msgid "Account recovery in progress"
-msgstr "Oporavak računa je u tijeku"
-
 #: app/(app)/account/recovery-kit.tsx
 msgid "Account Recovery Kit"
 msgstr "Komplet za oporavak računa"
@@ -737,10 +733,6 @@ msgstr "Uloga uređaja"
 #: src/components/account/account-controller.tsx
 msgid "Account setup could not be saved."
 msgstr "Postavljanje računa nije moguće spremiti."
-
-#: app/(app)/account/security.tsx
-msgid "Account update in progress"
-msgstr "Ažuriranje računa je u tijeku"
 
 #: app/(app)/settings/security/action.tsx
 msgid "Acknowledge that you saved the generated secret before leaving."
@@ -1541,17 +1533,9 @@ msgstr "Biometrijsko otključavanje je otkazano ili nije dostupno."
 msgid "Biometric unlock failed."
 msgstr "Biometrijsko otključavanje nije uspjelo."
 
-#: app/(app)/settings/security/index.tsx
-msgid "Biometrics"
-msgstr "Biometrija"
-
 #: src/components/vault-manager/unlock-tab.tsx
 msgid "Biometrics available. Enable in Settings after unlock."
 msgstr "Biometrija je dostupna. Uključi je u postavkama nakon otključavanja."
-
-#: app/(app)/settings/security/index.tsx
-msgid "Biometrics unavailable"
-msgstr "Biometrija nije dostupna"
 
 #: src/components/vault-import/import-messages.ts
 msgid "Bitdefender SecurePass exports don't include the files themselves."
@@ -3980,12 +3964,6 @@ msgstr "Unesi kôd za oporavak trezora."
 msgid "Entire device"
 msgstr "Cijeli uređaj"
 
-#: app/(app)/(tabs)/vault/[id].tsx
-#: src/components/vault/vault-home.tsx
-#: src/utils/open-credential-url.ts
-msgid "Error"
-msgstr "Pogreška"
-
 #: app/(app)/devices/link-send.tsx
 msgid "Error while setting up private connection."
 msgstr "Pogreška pri uspostavljanju privatne veze."
@@ -4960,10 +4938,6 @@ msgstr "Neispravni podaci paketa."
 #: src/components/vault/ssh-key-form.tsx
 msgid "Invalid SSH key."
 msgstr "Nevažeći SSH ključ."
-
-#: src/utils/open-credential-url.ts
-msgid "Invalid URL"
-msgstr "Nevaljan URL"
 
 #: src/components/account/account-security.tsx
 msgid "Invalidate the old kit and save a new one"
@@ -6891,10 +6865,6 @@ msgstr "Plaćanje je otkazano"
 msgid "Payment canceled. Nothing was charged."
 msgstr "Plaćanje je otkazano. Ništa nije naplaćeno."
 
-#: src/components/account/subscription-signup.tsx
-msgid "Payment in progress"
-msgstr "Plaćanje je u tijeku"
-
 #: src/components/account/payment-status.tsx
 msgid "Payment not completed"
 msgstr "Plaćanje nije dovršeno"
@@ -8078,10 +8048,6 @@ msgstr "Spremi ove podatke prije otvaranja trezora."
 msgid "Save this phrase separately"
 msgstr "Spremi ovu frazu zasebno"
 
-#: app/(app)/settings/security/action.tsx
-msgid "Save this secret first"
-msgstr "Najprije spremi ovu tajnu"
-
 #: src/components/vault/ssh-key-details.tsx
 msgid "Save unencrypted file"
 msgstr "Spremi nešifriranu datoteku"
@@ -8098,7 +8064,6 @@ msgstr "Spremi kodove za potvrdu uz ovu stavku."
 msgid "Save your new code"
 msgstr "Spremi novi kôd"
 
-#: app/(app)/account/recovery-kit.tsx
 #: src/components/account/recovery-kit-dialog.tsx
 #: src/components/account/subscription-signup.tsx
 msgid "Save your Recovery Kit"

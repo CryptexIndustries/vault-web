@@ -7,6 +7,7 @@ Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the
 ### Changed
 
 - The keyboard stays open while you scroll. Tap an empty area to close it.
+- Confirmations and errors appear in the app's own sheets and messages instead of system dialogs.
 
 ### Fixed
 

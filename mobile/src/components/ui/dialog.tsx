@@ -606,7 +606,7 @@ function Dialog({
                                     StyleSheet.absoluteFill,
                                     {
                                         zIndex: 1,
-                                        backgroundColor: "rgba(24,29,43,0.94)",
+                                        backgroundColor: colors.background,
                                         alignItems: "center",
                                         justifyContent: "center",
                                         gap: 14,

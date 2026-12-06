@@ -4,6 +4,10 @@ Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the
 
 ## 0.8.1 - 2026-12-06
 
+### Changed
+
+- The keyboard stays open while you scroll. Tap an empty area to close it.
+
 ### Fixed
 
 - Additional website addresses on a login have their own open button, like the primary one.

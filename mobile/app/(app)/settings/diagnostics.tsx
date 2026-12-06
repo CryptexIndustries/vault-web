@@ -410,7 +410,6 @@ export default function DiagnosticsScreen() {
                             paddingBottom: 30,
                         }}
                         keyboardShouldPersistTaps="handled"
-                        keyboardDismissMode="on-drag"
                         showsVerticalScrollIndicator={false}
                     >
                         <View className="rounded-md border border-border bg-[#111520] p-4">

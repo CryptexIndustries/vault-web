@@ -453,7 +453,6 @@ export default function SharedLinksScreen() {
                 initialNumToRender={14}
                 windowSize={7}
                 keyboardShouldPersistTaps="handled"
-                keyboardDismissMode="on-drag"
                 ListEmptyComponent={
                     rows.length === 0 ? (
                         <View style={{ gap: 14, paddingTop: 12 }}>

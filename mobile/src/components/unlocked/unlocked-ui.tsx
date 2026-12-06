@@ -1127,7 +1127,6 @@ export function UnlockedScreen({
                 paddingBottom: 28,
             }}
             keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
             showsVerticalScrollIndicator={false}
         >
             <KeyboardScrollProvider scrollRef={scrollRef}>
@@ -1155,7 +1154,12 @@ export function UnlockedScreen({
             {taskTitle ? (
                 <UnlockedTaskHeader title={taskTitle} onBack={onTaskBack} />
             ) : null}
-            <View style={{ flex: 1 }}>{content}</View>
+            <KeyboardAvoidingView
+                style={{ flex: 1 }}
+                behavior={Platform.OS === "ios" ? "padding" : "height"}
+            >
+                {content}
+            </KeyboardAvoidingView>
         </SafeAreaView>
     );
 }
@@ -1304,7 +1308,6 @@ export function UnlockedTaskScreen({
                             paddingBottom: footer ? 18 : 30,
                         }}
                         keyboardShouldPersistTaps="handled"
-                        keyboardDismissMode="on-drag"
                         showsVerticalScrollIndicator={false}
                     >
                         <KeyboardScrollProvider

@@ -88,7 +88,6 @@ export function Screen({
             )}
             contentContainerStyle={{ flexGrow: 1 }}
             keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
             showsVerticalScrollIndicator={false}
             {...scrollProps}
         >

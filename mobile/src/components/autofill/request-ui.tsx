@@ -159,7 +159,6 @@ export function AutofillRequestShell({
                             paddingBottom: 24,
                         }}
                         keyboardShouldPersistTaps="handled"
-                        keyboardDismissMode="on-drag"
                         showsVerticalScrollIndicator={false}
                     >
                         {content}
@@ -616,7 +615,6 @@ export function AutofillPicker({
                     maxToRenderPerBatch={10}
                     windowSize={7}
                     keyboardShouldPersistTaps="handled"
-                    keyboardDismissMode="on-drag"
                     showsVerticalScrollIndicator={false}
                     contentContainerStyle={{ paddingBottom: 14, flexGrow: 1 }}
                     ListEmptyComponent={

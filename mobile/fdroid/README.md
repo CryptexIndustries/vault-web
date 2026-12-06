@@ -85,7 +85,15 @@ gh workflow run mobile.yml --ref mobile-v0.1.0 -f profile=production
 the recipe before a release: it builds `com.cryptexindustries.vault.preprod` for
 `arm64-v8a` and `x86_64` only. The preproduction key signs the APKs, the x86_64
 APK gets the same emulator launch check as a release, and they land in
-`mobile-fdroid-preprod-release-<run-id>`.
+`mobile-fdroid-preprod-release-<run-id>`. Preprod version codes use the
+workflow run number in place of `app.json`'s versionCode, so every run is an
+update.
+
+The run then uploads the signed APKs to the `mobile-preprod` pre-release, which
+keeps the previous complete run's APKs and deletes older ones. Its tag is
+created once on the default branch and never moves. The preprod F-Droid
+repository serves the newest complete run. Once the Mobile run finishes, start
+the website's F-Droid workflow by hand, because its schedule can lag by a day.
 
 Production builds read `mobile/release-config.json`; preproduction builds,
 including preproduction F-Droid runs, read `mobile/prerelease-config.json`. Both

@@ -142,32 +142,33 @@ test("release triggers select preproduction manually and production only for tag
     assert.deepEqual(Object.keys(fdroid.on), ["workflow_call"]);
     assert.deepEqual(Object.keys(play.on), ["workflow_call"]);
     const all = ["armeabi-v7a", "arm64-v8a", "x86", "x86_64"];
-    // [fdroid, fdroid_sign, google_play, google_play_sign, smoke, app_store],
-    // then the F-Droid profile and ABIs, then the Play profile.
+    // [fdroid, fdroid_sign, google_play, google_play_sign, smoke, app_store,
+    // fdroid_preprod_release], then the F-Droid profile and ABIs, then the Play
+    // profile.
     const cases = [
         [
             "pull_request",
             "refs/pull/1/merge",
             {},
-            [false, false, false, false, true, false],
+            [false, false, false, false, true, false, false],
         ],
         [
             "push",
             "refs/heads/development",
             {},
-            [false, false, false, false, true, false],
+            [false, false, false, false, true, false, false],
         ],
         [
             "push",
             "refs/heads/master",
             {},
-            [false, false, false, false, true, false],
+            [false, false, false, false, true, false, false],
         ],
         [
             "push",
             "refs/tags/mobile-v0.1.0",
             {},
-            [true, true, true, true, true, true],
+            [true, true, true, true, true, true, false],
             "production",
             all,
             "production",
@@ -176,7 +177,7 @@ test("release triggers select preproduction manually and production only for tag
             "workflow_dispatch",
             "refs/heads/development",
             { profile: "preprod", distribution: "fdroid" },
-            [true, true, false, false, true, false],
+            [true, true, false, false, true, false, true],
             "preprod",
             ["arm64-v8a", "x86_64"],
         ],
@@ -184,7 +185,7 @@ test("release triggers select preproduction manually and production only for tag
             "workflow_dispatch",
             "refs/heads/development",
             { profile: "preprod", distribution: "play" },
-            [false, false, true, true, true, false],
+            [false, false, true, true, true, false, false],
             undefined,
             undefined,
             "preprod",
@@ -193,7 +194,7 @@ test("release triggers select preproduction manually and production only for tag
             "workflow_dispatch",
             "refs/tags/mobile-v0.1.0",
             { profile: "production", distribution: "fdroid" },
-            [true, true, false, false, true, false],
+            [true, true, false, false, true, false, false],
             "production",
             all,
         ],
@@ -201,7 +202,7 @@ test("release triggers select preproduction manually and production only for tag
             "workflow_dispatch",
             "refs/tags/mobile-v0.1.0",
             { profile: "production", distribution: "play" },
-            [false, false, true, true, true, false],
+            [false, false, true, true, true, false, false],
             undefined,
             undefined,
             "production",
@@ -210,7 +211,7 @@ test("release triggers select preproduction manually and production only for tag
             "workflow_dispatch",
             "refs/heads/development",
             { profile: "preprod", distribution: "app-store" },
-            [false, false, false, false, false, true],
+            [false, false, false, false, false, true, false],
         ],
     ];
     for (const [
@@ -234,6 +235,7 @@ test("release triggers select preproduction manually and production only for tag
             "google_play_sign",
             "smoke",
             "app_store",
+            "fdroid_preprod_release",
         ].map((name) =>
             Boolean(runInNewContext(workflow.jobs[name].if, context)),
         );

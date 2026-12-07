@@ -23,7 +23,7 @@ export function PopupPasswordGeneratorDialog({
 }: PopupPasswordGeneratorDialogProps) {
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="flex h-[calc(100vh-16px)] max-h-[420px] w-[calc(100vw-24px)] max-w-[500px] flex-col gap-0 overflow-hidden p-0 [&>button]:hidden">
+            <DialogContent className="flex max-h-[min(420px,calc(100vh-16px))] w-[calc(100vw-24px)] max-w-[500px] flex-col gap-0 overflow-hidden p-0 [&>button]:hidden">
                 <DialogTitle className="sr-only">
                     Password Generator
                 </DialogTitle>

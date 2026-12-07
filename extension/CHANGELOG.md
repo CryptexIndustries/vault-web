@@ -4,6 +4,10 @@ Each `extension-vX.Y.Z` release and the Extension tab of the changelog page show
 
 ## 1.14.1 - 2026-12-06
 
+### Changed
+
+- The password generator has a simpler layout that shows every option and the password's strength.
+
 ### Fixed
 
 - Additional website addresses on a login have their own open button, like the primary one.

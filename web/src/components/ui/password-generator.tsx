@@ -1,24 +1,16 @@
-import { zodResolver } from "@hookform/resolvers/zod";
 import { wordlist as englishWordlist } from "@scure/bip39/wordlists/english.js";
-import { Brain, Check, Copy, Hash, RefreshCw, Shield, X } from "lucide-react";
+import { Check, Copy, Minus, Plus, RefreshCw, X } from "lucide-react";
 import * as React from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
-import * as z from "zod";
+import { PasswordStrengthMeter } from "@/components/vault-security/password-strength-meter";
 import { cn } from "@/lib/utils";
-import {
-    Accordion,
-    AccordionContent,
-    AccordionItem,
-    AccordionTrigger,
-} from "./accordion";
+import { copySecretToClipboard } from "@/utils/clipboard";
 import { Button } from "./button";
 import {
     Dialog,
     DialogContent,
     DialogDescription,
-    DialogFooter,
     DialogHeader,
     DialogTitle,
 } from "./dialog";
@@ -31,24 +23,31 @@ import {
     SelectTrigger,
     SelectValue,
 } from "./select";
-import { Textarea } from "./textarea";
-import {
-    ControlWithActions,
-    plainFieldClassName,
-} from "./control-with-actions";
-import { copySecretToClipboard } from "@/utils/clipboard";
+import { Switch } from "./switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "./tabs";
 
-const passwordGeneratorSchema = z.object({
-    type: z.enum(["random", "memorable"]),
-    length: z.number().min(4).max(128),
-    includeUppercase: z.boolean(),
-    includeLowercase: z.boolean(),
-    includeNumbers: z.boolean(),
-    includeSymbols: z.boolean(),
-    wordSeparator: z.enum(["space", "dash", "underscore", "none"]),
-});
+type PasswordGeneratorFormData = {
+    type: "random" | "memorable";
+    length: number;
+    includeUppercase: boolean;
+    includeLowercase: boolean;
+    includeNumbers: boolean;
+    includeSymbols: boolean;
+    wordSeparator: "space" | "dash" | "underscore" | "none";
+};
 
-type PasswordGeneratorFormData = z.infer<typeof passwordGeneratorSchema>;
+const MIN_LENGTH = 4;
+const MAX_LENGTH = 128;
+
+const DEFAULT_OPTIONS: PasswordGeneratorFormData = {
+    type: "random",
+    length: 16,
+    includeUppercase: true,
+    includeLowercase: true,
+    includeNumbers: true,
+    includeSymbols: false,
+    wordSeparator: "space",
+};
 
 function generateRandomPassword(data: PasswordGeneratorFormData): string {
     const {
@@ -133,106 +132,62 @@ function generatePasswordFromForm(data: PasswordGeneratorFormData): string {
     return generateMemorablePassphrase(data);
 }
 
-function usePasswordGenerator(showSuccessToasts: boolean) {
-    const [generatedPassword, setGeneratedPassword] = useState("");
-    const [copied, setCopied] = useState(false);
-    const copiedTimer = useRef<number | undefined>(undefined);
+function LengthField({
+    label,
+    length,
+    onChange,
+    compact,
+}: {
+    label: string;
+    length: number;
+    onChange: (length: number) => void;
+    compact: boolean;
+}) {
+    const id = useId();
+    const [draft, setDraft] = useState<string>();
 
-    const {
-        register,
-        handleSubmit,
-        watch,
-        setValue,
-        formState: { errors },
-    } = useForm<PasswordGeneratorFormData>({
-        resolver: zodResolver(passwordGeneratorSchema),
-        defaultValues: {
-            type: "random",
-            length: 16,
-            includeUppercase: true,
-            includeLowercase: true,
-            includeNumbers: true,
-            includeSymbols: false,
-            wordSeparator: "space",
-        },
-    });
-
-    const watchedType = watch("type");
-
-    const notifyError = useCallback((message: string) => {
-        toast.error(message);
-    }, []);
-
-    const notifySuccess = useCallback(
-        (message: string) => {
-            if (showSuccessToasts) toast.success(message);
-        },
-        [showSuccessToasts],
+    const stepButton = (by: 1 | -1) => (
+        <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className={compact ? "size-8" : "size-11 sm:size-9"}
+            aria-label={`${by > 0 ? "Increase" : "Decrease"} ${label.toLowerCase()}`}
+            disabled={length + by < MIN_LENGTH || length + by > MAX_LENGTH}
+            onClick={() => onChange(length + by)}
+        >
+            {by > 0 ? <Plus /> : <Minus />}
+        </Button>
     );
 
-    const generatePassword = useCallback(
-        (data: PasswordGeneratorFormData) => {
-            if (
-                data.type === "random" &&
-                !data.includeUppercase &&
-                !data.includeLowercase &&
-                !data.includeNumbers &&
-                !data.includeSymbols
-            ) {
-                notifyError("Please select at least one character type");
-                return "";
-            }
-
-            const password = generatePasswordFromForm(data);
-            setGeneratedPassword(password);
-            return password;
-        },
-        [notifyError],
+    return (
+        <div className="flex items-center gap-1.5">
+            <Label htmlFor={id} className={cn("flex-1", compact && "text-xs")}>
+                {label}
+            </Label>
+            {stepButton(-1)}
+            <Input
+                id={id}
+                type="number"
+                min={MIN_LENGTH}
+                max={MAX_LENGTH}
+                value={draft ?? length}
+                onChange={({ target: { value } }) => {
+                    setDraft(value);
+                    const typed = Number(value);
+                    if (Number.isInteger(typed) && typed >= MIN_LENGTH) {
+                        onChange(Math.min(typed, MAX_LENGTH));
+                    }
+                }}
+                onBlur={() => setDraft(undefined)}
+                className={cn(
+                    "px-1 text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none",
+                    compact ? "h-8 w-12 text-xs" : "h-11 w-16 sm:h-9",
+                )}
+            />
+            {stepButton(1)}
+        </div>
     );
-
-    const regeneratePassword = useCallback(() => {
-        generatePassword(watch());
-    }, [generatePassword, watch]);
-
-    const copyToClipboard = useCallback(async () => {
-        if (!generatedPassword) return;
-        if (
-            await copySecretToClipboard(generatedPassword, {
-                showSuccessToast: showSuccessToasts,
-            })
-        ) {
-            setCopied(true);
-            window.clearTimeout(copiedTimer.current);
-            copiedTimer.current = window.setTimeout(
-                () => setCopied(false),
-                2000,
-            );
-        }
-    }, [generatedPassword, showSuccessToasts]);
-
-    useEffect(() => {
-        generatePassword(watch());
-        const subscription = watch((data) => {
-            generatePassword(data as PasswordGeneratorFormData);
-        });
-
-        return () => subscription.unsubscribe();
-    }, [generatePassword, watch]);
-
-    return {
-        generatedPassword,
-        register,
-        handleSubmit,
-        watch,
-        setValue,
-        errors,
-        watchedType,
-        regeneratePassword,
-        copyToClipboard,
-        copied,
-        generatePassword,
-        notifySuccess,
-    };
 }
 
 export type PasswordGeneratorPanelProps = {
@@ -250,107 +205,71 @@ export const PasswordGeneratorPanel: React.FC<PasswordGeneratorPanelProps> = ({
     compact = false,
     className,
 }) => {
-    const {
-        generatedPassword,
-        register,
-        handleSubmit,
-        watch,
-        setValue,
-        errors,
-        watchedType,
-        regeneratePassword,
-        copyToClipboard,
-        copied,
-        notifySuccess,
-    } = usePasswordGenerator(showSuccessToasts);
+    const [options, setOptions] = useState(DEFAULT_OPTIONS);
+    const [password, setPassword] = useState(() =>
+        generatePasswordFromForm(DEFAULT_OPTIONS),
+    );
+    const [scoredPassword, setScoredPassword] = useState("");
+    const [copied, setCopied] = useState(false);
+    const copiedTimer = useRef<number | undefined>(undefined);
 
-    const CopyIcon = copied ? Check : Copy;
+    // Scoring is slow, so wait until the changes stop.
+    useEffect(() => {
+        const timer = window.setTimeout(() => setScoredPassword(password), 200);
+        return () => window.clearTimeout(timer);
+    }, [password]);
 
-    const onSubmit = (data: PasswordGeneratorFormData) => {
-        if (generatedPassword && onPasswordSelect) {
-            onPasswordSelect(generatedPassword);
-            onCancel?.();
-            notifySuccess("Password generated and applied!");
-        } else if (!generatedPassword) {
-            void data;
+    const updateOptions = (changes: Partial<PasswordGeneratorFormData>) => {
+        const next = { ...options, ...changes };
+        setOptions(next);
+        setPassword(generatePasswordFromForm(next));
+    };
+
+    const copyToClipboard = async () => {
+        if (
+            await copySecretToClipboard(password, {
+                showSuccessToast: showSuccessToasts,
+            })
+        ) {
+            setCopied(true);
+            window.clearTimeout(copiedTimer.current);
+            copiedTimer.current = window.setTimeout(
+                () => setCopied(false),
+                2000,
+            );
         }
     };
 
-    const header = compact ? (
-        <header className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
-            <span className="rounded-md bg-primary/15 p-1 text-primary">
-                <Shield className="h-3.5 w-3.5" />
-            </span>
-            <div className="min-w-0 flex-1">
-                <h1 className="truncate text-xs font-semibold">
-                    Password Generator
-                </h1>
-            </div>
-            {onCancel ? (
-                <button
-                    type="button"
-                    onClick={onCancel}
-                    className="rounded p-1 text-muted-foreground hover:text-foreground"
-                    aria-label="Close generator"
-                >
-                    <X className="h-3.5 w-3.5" />
-                </button>
-            ) : null}
-        </header>
-    ) : (
-        <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-                <Shield className="h-5 w-5 text-primary" />
-                Password Generator
-            </DialogTitle>
-            <DialogDescription>
-                Generate a secure password or memorable passphrase
-            </DialogDescription>
-        </DialogHeader>
+    const rowClassName = cn(
+        "flex items-center justify-between gap-2",
+        compact ? "h-8 text-xs" : "h-11 sm:h-9",
+    );
+    const iconButtonClassName = compact ? "size-8" : "size-11 sm:size-9";
+    // Two lines high, with the first one level with the icon buttons.
+    const outputClassName = compact
+        ? "h-[2.875rem] pt-1.5 text-sm"
+        : "h-[3.625rem] pt-2.5 text-base sm:h-[3.375rem] sm:pt-1.5";
+
+    const switchRow = (
+        key:
+            | "includeUppercase"
+            | "includeLowercase"
+            | "includeNumbers"
+            | "includeSymbols",
+        label: string,
+    ) => (
+        <Label className={cn(rowClassName, "cursor-pointer")}>
+            {label}
+            <Switch
+                checked={options[key]}
+                onCheckedChange={(checked) => updateOptions({ [key]: checked })}
+            />
+        </Label>
     );
 
-    const footer = compact ? (
-        <footer className="flex shrink-0 gap-1.5 border-t px-3 py-2">
-            {onCancel ? (
-                <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-7 flex-1 text-xs"
-                    onClick={onCancel}
-                >
-                    Cancel
-                </Button>
-            ) : null}
-            {onPasswordSelect ? (
-                <Button
-                    type="button"
-                    size="sm"
-                    className="h-7 flex-1 text-xs"
-                    onClick={handleSubmit(onSubmit)}
-                    disabled={!generatedPassword}
-                >
-                    Use password
-                </Button>
-            ) : null}
-        </footer>
-    ) : (
-        <DialogFooter className="gap-2">
-            {onCancel ? (
-                <Button type="button" variant="outline" onClick={onCancel}>
-                    Cancel
-                </Button>
-            ) : null}
-            {onPasswordSelect ? (
-                <Button
-                    type="button"
-                    onClick={handleSubmit(onSubmit)}
-                    disabled={!generatedPassword}
-                >
-                    Use Password
-                </Button>
-            ) : null}
-        </DialogFooter>
+    const optionsClassName = cn(
+        "mt-0 grid grid-cols-2 data-[state=inactive]:hidden",
+        compact ? "gap-x-5" : "gap-x-6 sm:gap-x-10",
     );
 
     return (
@@ -362,288 +281,240 @@ export const PasswordGeneratorPanel: React.FC<PasswordGeneratorPanelProps> = ({
                 className,
             )}
         >
-            {header}
+            {compact ? (
+                <header className="flex shrink-0 items-center justify-between border-b py-1 pl-3 pr-1.5">
+                    <h1 className="text-sm font-semibold">
+                        Password Generator
+                    </h1>
+                    {onCancel ? (
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="size-7"
+                            onClick={onCancel}
+                            aria-label="Close generator"
+                        >
+                            <X />
+                        </Button>
+                    ) : null}
+                </header>
+            ) : (
+                <DialogHeader>
+                    <DialogTitle>Password Generator</DialogTitle>
+                    <DialogDescription className="sr-only">
+                        Generate a secure password or memorable passphrase
+                    </DialogDescription>
+                </DialogHeader>
+            )}
             <div
-                className={cn(
+                className={
                     compact
-                        ? "min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-2"
-                        : "space-y-4",
-                )}
+                        ? "min-h-0 flex-1 space-y-2 overflow-y-auto p-3"
+                        : "space-y-4"
+                }
             >
-                <div className={compact ? "space-y-1.5" : "space-y-2"}>
-                    <Label className={compact ? "text-xs" : undefined}>
-                        Generated Password
-                    </Label>
-                    <ControlWithActions
-                        align="start"
-                        actions={
-                            <div
+                <div
+                    className={cn(
+                        "rounded-lg border bg-secondary/50",
+                        compact ? "p-2" : "p-3",
+                    )}
+                >
+                    <div className="flex items-start">
+                        {password ? (
+                            <textarea
+                                readOnly
+                                value={password}
+                                aria-label="Generated password"
+                                onClick={(event) =>
+                                    event.currentTarget.select()
+                                }
                                 className={cn(
-                                    "flex gap-1",
-                                    compact ? "p-1" : "p-1.5",
+                                    "min-w-0 flex-1 resize-none rounded-sm bg-transparent font-mono [scrollbar-width:thin] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+                                    options.type === "random" && "break-all",
+                                    outputClassName,
+                                )}
+                            />
+                        ) : (
+                            <p
+                                role="alert"
+                                className={cn(
+                                    "flex-1 text-muted-foreground",
+                                    outputClassName,
                                 )}
                             >
-                                <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon"
-                                    onClick={() => void copyToClipboard()}
-                                    disabled={!generatedPassword}
-                                    className={compact ? "h-5 w-5" : "h-6 w-6"}
-                                    aria-label="Copy password"
-                                >
-                                    <CopyIcon
-                                        className={
-                                            compact ? "h-2.5 w-2.5" : "h-3 w-3"
-                                        }
-                                    />
-                                </Button>
-                                <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon"
-                                    aria-label="Regenerate password"
-                                    onClick={regeneratePassword}
-                                    className={compact ? "h-5 w-5" : "h-6 w-6"}
-                                >
-                                    <RefreshCw
-                                        className={
-                                            compact ? "h-2.5 w-2.5" : "h-3 w-3"
-                                        }
-                                    />
-                                </Button>
-                            </div>
-                        }
-                    >
-                        <Textarea
-                            value={generatedPassword}
-                            readOnly
-                            className={cn(
-                                plainFieldClassName,
-                                "w-full resize-none font-mono",
-                                compact
-                                    ? "min-h-[56px] px-2 py-2 text-[11px]"
-                                    : "min-h-[80px] px-3 py-3 text-sm",
-                            )}
-                            placeholder="Click generate to create a password"
+                                Select at least one character type
+                            </p>
+                        )}
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className={iconButtonClassName}
+                            onClick={() => updateOptions({})}
+                            disabled={!password}
+                            aria-label="Regenerate password"
+                            title="Regenerate password"
+                        >
+                            <RefreshCw />
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className={iconButtonClassName}
+                            onClick={() => void copyToClipboard()}
+                            disabled={!password}
+                            aria-label="Copy password"
+                            title="Copy password"
+                        >
+                            {copied ? <Check /> : <Copy />}
+                        </Button>
+                    </div>
+                    <div className={cn("h-4", compact ? "mt-2" : "mt-3")}>
+                        <PasswordStrengthMeter
+                            password={
+                                scoredPassword === password ? password : ""
+                            }
+                            showSuggestions={false}
+                            showWeakWarning={false}
                         />
-                    </ControlWithActions>
+                    </div>
                 </div>
 
-                <div className={compact ? "space-y-1.5" : "space-y-2"}>
-                    <Label className={compact ? "text-xs" : undefined}>
-                        Generation Type
-                    </Label>
-                    <Select
-                        value={watch("type")}
-                        onValueChange={(value) => {
-                            setValue("type", value as "random" | "memorable");
-                            if (value === "memorable") {
-                                setValue("includeUppercase", false);
-                                setValue("includeNumbers", false);
-                            } else {
-                                setValue("includeUppercase", true);
-                                setValue("includeNumbers", true);
+                <Tabs
+                    value={options.type}
+                    onValueChange={(type) => {
+                        const random = type === "random";
+                        updateOptions({
+                            type: random ? "random" : "memorable",
+                            length: random ? 16 : 4,
+                            includeUppercase: random,
+                            includeNumbers: random,
+                        });
+                    }}
+                    className={compact ? "space-y-2" : "space-y-3"}
+                >
+                    <TabsList
+                        className={cn(
+                            "grid w-full grid-cols-2",
+                            compact ? "h-8" : "h-11 sm:h-9",
+                        )}
+                    >
+                        <TabsTrigger
+                            value="random"
+                            className={cn("h-full", compact && "text-xs")}
+                        >
+                            Random
+                        </TabsTrigger>
+                        <TabsTrigger
+                            value="memorable"
+                            className={cn("h-full", compact && "text-xs")}
+                        >
+                            Memorable
+                        </TabsTrigger>
+                    </TabsList>
+
+                    <LengthField
+                        label={
+                            options.type === "random" ? "Length" : "Word count"
+                        }
+                        length={options.length}
+                        onChange={(length) => updateOptions({ length })}
+                        compact={compact}
+                    />
+
+                    <TabsContent
+                        value="random"
+                        tabIndex={-1}
+                        className={optionsClassName}
+                    >
+                        {switchRow("includeLowercase", "Lowercase")}
+                        {switchRow("includeUppercase", "Uppercase")}
+                        {switchRow("includeNumbers", "Numbers")}
+                        {switchRow("includeSymbols", "Symbols")}
+                    </TabsContent>
+                    <TabsContent
+                        value="memorable"
+                        tabIndex={-1}
+                        className={optionsClassName}
+                    >
+                        {switchRow("includeUppercase", "Capitalize")}
+                        {switchRow("includeNumbers", "Add digits")}
+                        <Label className={cn(rowClassName, "col-span-2")}>
+                            Word separator
+                            <Select
+                                value={options.wordSeparator}
+                                onValueChange={(wordSeparator) =>
+                                    updateOptions({
+                                        wordSeparator:
+                                            wordSeparator as PasswordGeneratorFormData["wordSeparator"],
+                                    })
+                                }
+                            >
+                                <SelectTrigger
+                                    className={cn(
+                                        "h-full w-36",
+                                        compact && "text-xs",
+                                    )}
+                                >
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="space">Space</SelectItem>
+                                    <SelectItem value="dash">
+                                        Dash (-)
+                                    </SelectItem>
+                                    <SelectItem value="underscore">
+                                        Underscore (_)
+                                    </SelectItem>
+                                    <SelectItem value="none">None</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </Label>
+                    </TabsContent>
+                </Tabs>
+            </div>
+            {onPasswordSelect ? (
+                <div
+                    className={cn(
+                        "flex shrink-0 gap-2",
+                        compact ? "border-t px-3 py-2" : "sm:justify-end",
+                    )}
+                >
+                    {onCancel && !compact ? (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className="h-11 flex-1 sm:h-9 sm:flex-none"
+                            onClick={onCancel}
+                        >
+                            Cancel
+                        </Button>
+                    ) : null}
+                    <Button
+                        type="button"
+                        className={cn(
+                            "flex-1",
+                            compact
+                                ? "h-8 text-xs"
+                                : "h-11 sm:h-9 sm:flex-none",
+                        )}
+                        onClick={() => {
+                            onPasswordSelect(password);
+                            onCancel?.();
+                            if (showSuccessToasts) {
+                                toast.success(
+                                    "Password generated and applied!",
+                                );
                             }
                         }}
+                        disabled={!password}
                     >
-                        <SelectTrigger
-                            className={compact ? "h-8 text-xs" : undefined}
-                        >
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="random">
-                                <div className="flex items-center gap-2">
-                                    <Hash className="h-4 w-4" />
-                                    Random Password
-                                </div>
-                            </SelectItem>
-                            <SelectItem value="memorable">
-                                <div className="flex items-center gap-2">
-                                    <Brain className="h-4 w-4" />
-                                    Memorable Passphrase
-                                </div>
-                            </SelectItem>
-                        </SelectContent>
-                    </Select>
+                        Use password
+                    </Button>
                 </div>
-
-                <div className={compact ? "space-y-1.5" : "space-y-2"}>
-                    <Label className={compact ? "text-xs" : undefined}>
-                        Length
-                    </Label>
-                    <div className="flex items-center gap-2">
-                        <Input
-                            type="number"
-                            min="4"
-                            max="128"
-                            {...register("length", { valueAsNumber: true })}
-                            className={cn("flex-1", compact && "h-8 text-xs")}
-                        />
-                        <span
-                            className={cn(
-                                "text-muted-foreground",
-                                compact ? "text-[10px]" : "text-sm",
-                            )}
-                        >
-                            {watchedType === "random" ? "characters" : "words"}
-                        </span>
-                    </div>
-                    {errors.length ? (
-                        <p
-                            className={cn(
-                                "text-destructive",
-                                compact ? "text-[10px]" : "text-sm",
-                            )}
-                        >
-                            {errors.length.message}
-                        </p>
-                    ) : null}
-                </div>
-
-                <Accordion type="single" collapsible>
-                    <AccordionItem value="advanced">
-                        <AccordionTrigger
-                            className={compact ? "py-2 text-xs" : "text-sm"}
-                        >
-                            Advanced Options
-                        </AccordionTrigger>
-                        <AccordionContent
-                            className={compact ? "space-y-2" : "space-y-4"}
-                        >
-                            {watchedType === "random" ? (
-                                <div className="space-y-2">
-                                    {(
-                                        [
-                                            [
-                                                "includeUppercase",
-                                                "Include uppercase letters (A-Z)",
-                                            ],
-                                            [
-                                                "includeLowercase",
-                                                "Include lowercase letters (a-z)",
-                                            ],
-                                            [
-                                                "includeNumbers",
-                                                "Include numbers (0-9)",
-                                            ],
-                                            [
-                                                "includeSymbols",
-                                                "Include symbols (!@#$%^&*)",
-                                            ],
-                                        ] as const
-                                    ).map(([id, label]) => (
-                                        <div
-                                            key={id}
-                                            className="flex items-center space-x-2"
-                                        >
-                                            <input
-                                                type="checkbox"
-                                                id={id}
-                                                {...register(id)}
-                                                className="h-4 w-4 rounded border-gray-300"
-                                            />
-                                            <Label
-                                                htmlFor={id}
-                                                className={
-                                                    compact
-                                                        ? "text-xs"
-                                                        : "text-sm"
-                                                }
-                                            >
-                                                {label}
-                                            </Label>
-                                        </div>
-                                    ))}
-                                </div>
-                            ) : (
-                                <div className="space-y-2">
-                                    <div className="space-y-2">
-                                        <Label
-                                            className={
-                                                compact ? "text-xs" : "text-sm"
-                                            }
-                                        >
-                                            Word Separator
-                                        </Label>
-                                        <Select
-                                            value={watch("wordSeparator")}
-                                            onValueChange={(value) =>
-                                                setValue(
-                                                    "wordSeparator",
-                                                    value as
-                                                        | "space"
-                                                        | "dash"
-                                                        | "underscore"
-                                                        | "none",
-                                                )
-                                            }
-                                        >
-                                            <SelectTrigger
-                                                className={
-                                                    compact
-                                                        ? "h-8 text-xs"
-                                                        : undefined
-                                                }
-                                            >
-                                                <SelectValue />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value="space">
-                                                    Space (word1 word2)
-                                                </SelectItem>
-                                                <SelectItem value="dash">
-                                                    Dash (word1-word2)
-                                                </SelectItem>
-                                                <SelectItem value="underscore">
-                                                    Underscore (word1_word2)
-                                                </SelectItem>
-                                                <SelectItem value="none">
-                                                    None (word1word2)
-                                                </SelectItem>
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-                                    <div className="flex items-center space-x-2">
-                                        <input
-                                            type="checkbox"
-                                            id="memorableUppercase"
-                                            {...register("includeUppercase")}
-                                            className="h-4 w-4 rounded border-gray-300"
-                                        />
-                                        <Label
-                                            htmlFor="memorableUppercase"
-                                            className={
-                                                compact ? "text-xs" : "text-sm"
-                                            }
-                                        >
-                                            Include uppercase letters
-                                        </Label>
-                                    </div>
-                                    <div className="flex items-center space-x-2">
-                                        <input
-                                            type="checkbox"
-                                            id="memorableNumbers"
-                                            {...register("includeNumbers")}
-                                            className="h-4 w-4 rounded border-gray-300"
-                                        />
-                                        <Label
-                                            htmlFor="memorableNumbers"
-                                            className={
-                                                compact ? "text-xs" : "text-sm"
-                                            }
-                                        >
-                                            Include numbers
-                                        </Label>
-                                    </div>
-                                </div>
-                            )}
-                        </AccordionContent>
-                    </AccordionItem>
-                </Accordion>
-            </div>
-            {footer}
+            ) : null}
         </div>
     );
 };
@@ -655,7 +526,14 @@ export const PasswordGeneratorDialog: React.FC<{
 }> = ({ open, onOpenChange, onPasswordSelect }) => {
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-[500px]">
+            <DialogContent
+                className="max-h-[100dvh] overflow-y-auto sm:max-w-[500px]"
+                // Keeps the focus ring off the password until it's tabbed to.
+                onOpenAutoFocus={(event) => {
+                    event.preventDefault();
+                    (event.currentTarget as HTMLElement).focus();
+                }}
+            >
                 {open ? (
                     <PasswordGeneratorPanel
                         showSuccessToasts

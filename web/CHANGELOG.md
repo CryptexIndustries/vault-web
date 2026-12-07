@@ -7,6 +7,7 @@ Each `web-vX.Y.Z` release and the Web app tab of the changelog page show that ve
 ### Changed
 
 - The Online Services prompt in the sidebar has a new look and lists share links and the SSH agent relay alongside sync and backups.
+- The password generator has a simpler layout that shows every option and the password's strength.
 
 ### Fixed
 

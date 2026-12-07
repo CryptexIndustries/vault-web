@@ -539,10 +539,9 @@ private struct GeneratorSheet: View {
             List {
                 Section {
                     HStack(alignment: .top) {
-                        Text(password.isEmpty ? String(localized: "Select at least one character type") : password)
+                        Text(password.isEmpty ? String(localized: "Select at least one character type") : displayedPassword)
                             .font(password.isEmpty ? .body : .title3.monospaced())
                             .foregroundStyle(password.isEmpty ? Palette.primary : Palette.foreground)
-                            .textSelection(.enabled)
                             .accessibilityLabel(String(localized: "Generated Password"))
                             .accessibilityValue(password)
                         Spacer()
@@ -613,6 +612,14 @@ private struct GeneratorSheet: View {
             }
         }
         .preferredColorScheme(.dark)
+    }
+
+    /// iOS adds a hyphen where it wraps a long word, so zero-width spaces let
+    /// the password wrap anywhere instead. Passphrases wrap between words.
+    private var displayedPassword: String {
+        let options = settings.options
+        if options.kind == .memorable, [.space, .dash].contains(options.wordSeparator) { return password }
+        return password.map(String.init).joined(separator: "\u{200B}")
     }
 
     private func regenerate() {

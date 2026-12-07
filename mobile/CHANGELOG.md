@@ -16,6 +16,7 @@ Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the
 - You can select and copy text in an item's notes.
 - Messages no longer appear behind an open sheet or the keyboard.
 - Changing the length of a long generated password no longer freezes the app.
+- The password generator in iOS AutoFill no longer shows a hyphen that isn't in the password when a long one wraps.
 - Switching tabs on the unlock screen is faster, most noticeably with a large vault.
 - After you restore a backup, the unlock screen opens with that vault selected.
 - A damaged vault no longer hides your other vaults on the unlock screen, which marks it as damaged and explains how to get it back.

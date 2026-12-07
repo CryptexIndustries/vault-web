@@ -1,7 +1,7 @@
 /**
  * Inline password generator iframe for registration/signup forms.
  *
- * Mounted by the content script when the user clicks the key icon on a
+ * Mounted by the content script when the user clicks the dice icon on a
  * password field. Reuses the vault's PasswordGeneratorPanel and sends
  * the chosen password back to the parent over a MessageChannel port.
  */

@@ -6,7 +6,7 @@ import {
     ControlWithActions,
     plainFieldClassName,
 } from "../ui/control-with-actions";
-import { Eye, EyeOff, Shield } from "lucide-react";
+import { Dices, Eye, EyeOff } from "lucide-react";
 import { PasswordGeneratorDialog } from "../ui/password-generator";
 import { cn } from "@/lib/utils";
 
@@ -435,7 +435,7 @@ export const FormInput = React.forwardRef<
                 {type === "password" ? (
                     <ControlWithActions
                         actions={
-                            <div className="flex h-full items-center pr-1">
+                            <div className="flex h-full items-center gap-2 pr-1">
                                 {showPasswordGenerator && (
                                     <button
                                         className="inline-flex h-7 w-7 items-center justify-center text-muted-foreground hover:text-primary"
@@ -446,7 +446,7 @@ export const FormInput = React.forwardRef<
                                         title="Generate password"
                                         aria-label="Generate password"
                                     >
-                                        <Shield className="h-5 w-5" />
+                                        <Dices className="h-4 w-4" />
                                     </button>
                                 )}
                                 <button
@@ -467,9 +467,9 @@ export const FormInput = React.forwardRef<
                                     }
                                 >
                                     {showPassword ? (
-                                        <EyeOff className="h-5 w-5" />
+                                        <EyeOff className="h-4 w-4" />
                                     ) : (
-                                        <Eye className="h-5 w-5" />
+                                        <Eye className="h-4 w-4" />
                                     )}
                                 </button>
                             </div>

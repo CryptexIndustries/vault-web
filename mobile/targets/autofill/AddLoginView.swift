@@ -160,15 +160,14 @@ struct AddLoginView: View {
             .autocorrectionDisabled()
             .focused($focus, equals: .password)
             .submitLabel(.done)
-            if !model.draft.password.isEmpty {
-                Button { revealsPassword.toggle() } label: { Image(systemName: revealsPassword ? "eye.slash" : "eye") }
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(Palette.muted)
-                    .accessibilityLabel(revealsPassword ? String(localized: "Hide Password") : String(localized: "Show Password"))
-            }
-            Button { generating = true } label: { Image(systemName: "wand.and.stars") }
+            Button { generating = true } label: { Image(systemName: "dice") }
                 .buttonStyle(.borderless)
+                .foregroundStyle(Palette.muted)
                 .accessibilityLabel(String(localized: "Generate Password"))
+            Button { revealsPassword.toggle() } label: { Image(systemName: revealsPassword ? "eye.slash" : "eye") }
+                .buttonStyle(.borderless)
+                .foregroundStyle(Palette.muted)
+                .accessibilityLabel(revealsPassword ? String(localized: "Hide Password") : String(localized: "Show Password"))
         }
     }
 

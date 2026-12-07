@@ -22,8 +22,9 @@ const MAX_COLLISION_WIDTH_RATIO = 0.5;
 const LOGO_MARK =
     '<path fill="#283148" stroke="#ff5668" stroke-linejoin="miter" stroke-width="4" d="M32 3 59 18v28L32 61 5 46V18L32 3Z" />' +
     '<g fill="#ff5668" stroke="none" opacity="0.62"><circle cx="32" cy="28" r="4" /><path d="M29 31 27 39h10l-2-8Z" /></g>';
-const KEY_PATH =
-    '<circle cx="7.5" cy="15.5" r="5.5" /><path d="m11.5 11.5 9-9M15 8l3 3M18 5l3 3" />';
+const DICES_PATH =
+    '<rect width="12" height="12" x="2" y="10" rx="2" />' +
+    '<path d="m17.92 14 3.5-3.5a2.24 2.24 0 0 0 0-3l-5-4.92a2.24 2.24 0 0 0-3 0L10 6M6 18h.01M10 14h.01M15 6h.01M18 9h.01" />';
 
 function restoreInlineStyle(
     element: HTMLElement,
@@ -137,7 +138,7 @@ export function createInlineIcon({
     );
     button.innerHTML =
         mode === "generator"
-            ? `<svg viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${KEY_PATH}</svg>`
+            ? `<svg viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${DICES_PATH}</svg>`
             : `<svg viewBox="0 0 64 64" aria-hidden="true">${LOGO_MARK}</svg>`;
     shadow.append(style, button);
     document.documentElement.appendChild(host);

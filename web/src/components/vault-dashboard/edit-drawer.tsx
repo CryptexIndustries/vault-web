@@ -7,7 +7,7 @@ import {
     X,
     Eye,
     EyeOff,
-    RefreshCw,
+    Dices,
     Loader2,
     Key,
     User,
@@ -666,7 +666,33 @@ export function EditDrawer({
                                                         "border-destructive",
                                                 )}
                                                 actions={
-                                                    <div className="flex items-center gap-1 pr-1">
+                                                    <div className="flex items-center gap-2 pr-1">
+                                                        <TooltipProvider>
+                                                            <Tooltip>
+                                                                <TooltipTrigger
+                                                                    asChild
+                                                                >
+                                                                    <Button
+                                                                        type="button"
+                                                                        variant="ghost"
+                                                                        size="icon"
+                                                                        onClick={() =>
+                                                                            setIsPasswordGeneratorOpen(
+                                                                                true,
+                                                                            )
+                                                                        }
+                                                                        className="h-7 w-7 text-muted-foreground"
+                                                                        aria-label="Generate password"
+                                                                    >
+                                                                        <Dices className="h-3.5 w-3.5" />
+                                                                    </Button>
+                                                                </TooltipTrigger>
+                                                                <TooltipContent>
+                                                                    Generate
+                                                                    password
+                                                                </TooltipContent>
+                                                            </Tooltip>
+                                                        </TooltipProvider>
                                                         <TooltipProvider>
                                                             <Tooltip>
                                                                 <TooltipTrigger
@@ -681,7 +707,7 @@ export function EditDrawer({
                                                                                 !showPassword,
                                                                             )
                                                                         }
-                                                                        className="h-7 w-7"
+                                                                        className="h-7 w-7 text-muted-foreground"
                                                                         aria-label={
                                                                             showPassword
                                                                                 ? "Hide password"
@@ -699,32 +725,6 @@ export function EditDrawer({
                                                                     {showPassword
                                                                         ? "Hide"
                                                                         : "Show"}
-                                                                </TooltipContent>
-                                                            </Tooltip>
-                                                        </TooltipProvider>
-                                                        <TooltipProvider>
-                                                            <Tooltip>
-                                                                <TooltipTrigger
-                                                                    asChild
-                                                                >
-                                                                    <Button
-                                                                        type="button"
-                                                                        variant="ghost"
-                                                                        size="icon"
-                                                                        onClick={() =>
-                                                                            setIsPasswordGeneratorOpen(
-                                                                                true,
-                                                                            )
-                                                                        }
-                                                                        className="h-7 w-7"
-                                                                        aria-label="Generate password"
-                                                                    >
-                                                                        <RefreshCw className="h-3.5 w-3.5" />
-                                                                    </Button>
-                                                                </TooltipTrigger>
-                                                                <TooltipContent>
-                                                                    Generate
-                                                                    password
                                                                 </TooltipContent>
                                                             </Tooltip>
                                                         </TooltipProvider>

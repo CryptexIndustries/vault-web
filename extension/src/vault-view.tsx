@@ -14,6 +14,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import {
     Copy,
     ChevronDown,
+    Dices,
     ExternalLink,
     Eye,
     EyeOff,
@@ -2512,7 +2513,7 @@ const VaultView: React.FC<VaultViewProps> = ({
                                 }
                                 className="items-start py-2"
                             >
-                                <Key className="mt-0.5 text-primary" />
+                                <Dices className="mt-0.5 text-primary" />
                                 <span className="min-w-0">
                                     <span className="block font-medium">
                                         Password generator
@@ -3307,7 +3308,33 @@ const VaultView: React.FC<VaultViewProps> = ({
                                                                 "border-destructive",
                                                         )}
                                                     />
-                                                    <div className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-0.5">
+                                                    <div className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-2">
+                                                        <TooltipProvider>
+                                                            <Tooltip>
+                                                                <TooltipTrigger
+                                                                    asChild
+                                                                >
+                                                                    <Button
+                                                                        type="button"
+                                                                        variant="ghost"
+                                                                        size="icon"
+                                                                        aria-label="Generate password"
+                                                                        className="h-7 w-7"
+                                                                        onClick={() =>
+                                                                            setShowPasswordGenerator(
+                                                                                true,
+                                                                            )
+                                                                        }
+                                                                    >
+                                                                        <Dices className="h-3 w-3 text-muted-foreground" />
+                                                                    </Button>
+                                                                </TooltipTrigger>
+                                                                <TooltipContent>
+                                                                    Generate
+                                                                    password
+                                                                </TooltipContent>
+                                                            </Tooltip>
+                                                        </TooltipProvider>
                                                         <TooltipProvider>
                                                             <Tooltip>
                                                                 <TooltipTrigger
@@ -3340,32 +3367,6 @@ const VaultView: React.FC<VaultViewProps> = ({
                                                                     {showFormPassword
                                                                         ? "Hide"
                                                                         : "Show"}
-                                                                </TooltipContent>
-                                                            </Tooltip>
-                                                        </TooltipProvider>
-                                                        <TooltipProvider>
-                                                            <Tooltip>
-                                                                <TooltipTrigger
-                                                                    asChild
-                                                                >
-                                                                    <Button
-                                                                        type="button"
-                                                                        variant="ghost"
-                                                                        size="icon"
-                                                                        aria-label="Generate password"
-                                                                        className="h-7 w-7"
-                                                                        onClick={() =>
-                                                                            setShowPasswordGenerator(
-                                                                                true,
-                                                                            )
-                                                                        }
-                                                                    >
-                                                                        <RefreshCw className="h-3 w-3 text-muted-foreground" />
-                                                                    </Button>
-                                                                </TooltipTrigger>
-                                                                <TooltipContent>
-                                                                    Generate
-                                                                    password
                                                                 </TooltipContent>
                                                             </Tooltip>
                                                         </TooltipProvider>

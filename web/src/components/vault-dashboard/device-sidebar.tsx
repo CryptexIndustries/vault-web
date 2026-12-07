@@ -12,7 +12,7 @@ import {
     MoreVertical,
     ShieldCheck,
     Plus,
-    KeyRound,
+    Dices,
     Settings,
     Lock,
     ArrowRightToLine,
@@ -990,11 +990,11 @@ export function DeviceSidebar({
                 )}
                 <Button
                     variant="ghost"
-                    className="hover:bg-sidebar-accent/70 mb-1 h-9 w-full justify-start gap-2 rounded-md text-xs text-muted-foreground transition-all hover:text-foreground"
+                    className="hover:bg-sidebar-accent/70 h-9 w-full justify-start gap-2 rounded-md text-xs text-muted-foreground transition-all hover:text-foreground"
                     onClick={() => handleSidebarAction(onOpenPasswordGenerator)}
                 >
-                    <KeyRound className="h-3.5 w-3.5" />
-                    Credential Generator
+                    <Dices className="h-3.5 w-3.5" />
+                    Password Generator
                 </Button>
                 <Button
                     variant="ghost"

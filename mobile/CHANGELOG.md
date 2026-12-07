@@ -15,6 +15,7 @@ Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the
 - Messages no longer appear behind an open sheet or the keyboard.
 - Switching tabs on the unlock screen is faster, most noticeably with a large vault.
 - After you restore a backup, the unlock screen opens with that vault selected.
+- A damaged vault no longer hides your other vaults on the unlock screen, which marks it as damaged and explains how to get it back.
 
 ## 0.8.0 - 2026-12-04
 

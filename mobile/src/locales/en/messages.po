@@ -3146,6 +3146,10 @@ msgstr "Custom servers"
 msgid "Custom signaling"
 msgstr "Custom signaling"
 
+#: src/components/vault-manager/unlock-tab.tsx
+msgid "Damaged, can't be unlocked"
+msgstr "Damaged, can't be unlocked"
+
 #: app/(app)/(tabs)/settings.tsx
 msgid "Data & recovery"
 msgstr "Data & recovery"
@@ -6900,6 +6904,10 @@ msgstr "Permanently delete “{vaultName}” from this device?"
 msgid "Permanently delete every managed backup for this vault?"
 msgstr "Permanently delete every managed backup for this vault?"
 
+#: src/components/vault-manager/unlock-tab.tsx
+msgid "Permanently delete this damaged vault from this device?"
+msgstr "Permanently delete this damaged vault from this device?"
+
 #: app/(app)/settings/backup-center/managed.tsx
 msgid "Permanently delete this encrypted backup?"
 msgstr "Permanently delete this encrypted backup?"
@@ -8356,6 +8364,10 @@ msgstr "Select the ID below to copy it manually."
 msgid "Select vault {itemName}"
 msgstr "Select vault {itemName}"
 
+#: src/components/vault-manager/unlock-tab.tsx
+msgid "Select vault {itemName}, damaged"
+msgstr "Select vault {itemName}, damaged"
+
 #: app/(app)/(tabs)/vault/[id].tsx
 msgid "Select where this item belongs."
 msgstr "Select where this item belongs."
@@ -8364,6 +8376,10 @@ msgstr "Select where this item belongs."
 #: src/components/devices/device-detail-presentation.tsx
 msgid "Selected"
 msgstr "Selected"
+
+#: src/components/vault-manager/unlock-tab.tsx
+msgid "Selected vault {selectedName}, damaged. Choose another vault"
+msgstr "Selected vault {selectedName}, damaged. Choose another vault"
 
 #: src/components/vault-manager/unlock-tab.tsx
 msgid "Selected vault {selectedName}. Choose another vault"
@@ -9993,6 +10009,14 @@ msgstr "This vault uses WebAuthn PRF. Unlock from desktop, or use recovery code 
 msgid "This vault will forget its saved Online Services access. Your local vault and online account will remain. To reconnect this vault, you’ll need your Recovery Kit or an invitation from a linked device."
 msgstr "This vault will forget its saved Online Services access. Your local vault and online account will remain. To reconnect this vault, you’ll need your Recovery Kit or an invitation from a linked device."
 
+#: src/components/vault-manager/unlock-tab.tsx
+msgid "This vault's data on this device is damaged. Your master password and recovery code can't open it.\n"
+"\n"
+"To get it back, use Restore if you have a backup, or Use invitation if it's on another device. Then you can delete the damaged copy."
+msgstr "This vault's data on this device is damaged. Your master password and recovery code can't open it.\n"
+"\n"
+"To get it back, use Restore if you have a backup, or Use invitation if it's on another device. Then you can delete the damaged copy."
+
 #: src/components/vault/credential-form.tsx
 msgid "This website"
 msgstr "This website"
@@ -10287,6 +10311,10 @@ msgstr "Unnamed item"
 #: src/components/devices/use-device-topology.ts
 msgid "Unnamed linked device"
 msgstr "Unnamed linked device"
+
+#: src/components/vault-manager/unlock-tab.tsx
+msgid "Unreadable name"
+msgstr "Unreadable name"
 
 #: app/(app)/(tabs)/vault/search.tsx
 #: app/(app)/settings/security-report/index.tsx

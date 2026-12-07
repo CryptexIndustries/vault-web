@@ -3146,6 +3146,10 @@ msgstr "Vlastiti poslužitelji"
 msgid "Custom signaling"
 msgstr "Vlastita signalizacija"
 
+#: src/components/vault-manager/unlock-tab.tsx
+msgid "Damaged, can't be unlocked"
+msgstr "Oštećen, nije ga moguće otključati"
+
 #: app/(app)/(tabs)/settings.tsx
 msgid "Data & recovery"
 msgstr "Podaci i oporavak"
@@ -6900,6 +6904,10 @@ msgstr "Trajno izbrisati trezor „{vaultName}“ s ovog uređaja?"
 msgid "Permanently delete every managed backup for this vault?"
 msgstr "Trajno izbrisati sve upravljane sigurnosne kopije ovog trezora?"
 
+#: src/components/vault-manager/unlock-tab.tsx
+msgid "Permanently delete this damaged vault from this device?"
+msgstr "Trajno izbrisati ovaj oštećeni trezor s ovog uređaja?"
+
 #: app/(app)/settings/backup-center/managed.tsx
 msgid "Permanently delete this encrypted backup?"
 msgstr "Trajno izbrisati ovu šifriranu sigurnosnu kopiju?"
@@ -8356,6 +8364,10 @@ msgstr "Odaberi ID u nastavku i kopiraj ga ručno."
 msgid "Select vault {itemName}"
 msgstr "Odaberi trezor {itemName}"
 
+#: src/components/vault-manager/unlock-tab.tsx
+msgid "Select vault {itemName}, damaged"
+msgstr "Odaberi trezor {itemName}, oštećen"
+
 #: app/(app)/(tabs)/vault/[id].tsx
 msgid "Select where this item belongs."
 msgstr "Odaberi kamo pripada ova stavka."
@@ -8364,6 +8376,10 @@ msgstr "Odaberi kamo pripada ova stavka."
 #: src/components/devices/device-detail-presentation.tsx
 msgid "Selected"
 msgstr "Odabrano"
+
+#: src/components/vault-manager/unlock-tab.tsx
+msgid "Selected vault {selectedName}, damaged. Choose another vault"
+msgstr "Odabrani trezor: {selectedName}, oštećen. Odaberi drugi trezor"
 
 #: src/components/vault-manager/unlock-tab.tsx
 msgid "Selected vault {selectedName}. Choose another vault"
@@ -9993,6 +10009,14 @@ msgstr "Ovaj trezor koristi WebAuthn PRF. Otključaj ga na računalu ili upotrij
 msgid "This vault will forget its saved Online Services access. Your local vault and online account will remain. To reconnect this vault, you’ll need your Recovery Kit or an invitation from a linked device."
 msgstr "Ovaj trezor zaboravit će spremljeni pristup usluzi Online Services. Lokalni trezor i račun za Online Services ostaju. Za ponovno povezivanje ovog trezora trebat će ti komplet za oporavak ili pozivnica s povezanog uređaja."
 
+#: src/components/vault-manager/unlock-tab.tsx
+msgid "This vault's data on this device is damaged. Your master password and recovery code can't open it.\n"
+"\n"
+"To get it back, use Restore if you have a backup, or Use invitation if it's on another device. Then you can delete the damaged copy."
+msgstr "Podaci ovog trezora na ovom uređaju su oštećeni. Nije ga moguće otvoriti glavnom lozinkom ni kodom za oporavak.\n"
+"\n"
+"Da ga vratiš, odaberi Vrati ako imaš sigurnosnu kopiju ili Upotrijebi pozivnicu ako je na drugom uređaju. Zatim možeš izbrisati oštećeni trezor."
+
 #: src/components/vault/credential-form.tsx
 msgid "This website"
 msgstr "Ovo web-mjesto"
@@ -10287,6 +10311,10 @@ msgstr "Stavka bez naziva"
 #: src/components/devices/use-device-topology.ts
 msgid "Unnamed linked device"
 msgstr "Povezani uređaj bez naziva"
+
+#: src/components/vault-manager/unlock-tab.tsx
+msgid "Unreadable name"
+msgstr "Nečitljiv naziv"
 
 #: app/(app)/(tabs)/vault/search.tsx
 #: app/(app)/settings/security-report/index.tsx

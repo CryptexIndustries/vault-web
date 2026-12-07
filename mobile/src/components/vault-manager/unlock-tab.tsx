@@ -10,6 +10,7 @@ import { router, useFocusEffect } from "expo-router";
 import { useSetAtom } from "jotai";
 import { useLingui } from "@lingui/react/macro";
 import {
+    AlertCircle,
     ChevronDown,
     Fingerprint,
     Inbox,
@@ -49,6 +50,7 @@ import type {
     VaultPendingUnlock,
     VaultRevealSecrets,
 } from "@cryptex-industries/vault-core/vault-utils/vault-unlock-types";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -262,7 +264,8 @@ export function UnlockTab({
     const selectedMemLimit =
         selected?.Blob?.KDFConfigArgon2ID?.memLimit ??
         KeyDerivationConfig_Argon2ID.DEFAULT_MEM_LIMIT;
-    const highMemWarning = selectedMemLimit > 128;
+    const damaged = selected != null && !selected.Blob;
+    const highMemWarning = !damaged && selectedMemLimit > 128;
     const selectedRequiresPassphrase =
         !useRecovery &&
         isProtectionPhraseKind(selected?.Blob?.Envelope?.PrimaryProtectionKind);
@@ -304,6 +307,11 @@ export function UnlockTab({
             selected.Description = previousDescription;
             setManageError(t`Could not save these vault details. Try again.`);
         }
+    };
+
+    const confirmDelete = () => {
+        if (selected?.DBIndex == null) return;
+        setDeleteTarget({ id: selected.DBIndex, name: selected.Name });
     };
 
     const deleteSelectedVault = () => {
@@ -353,6 +361,8 @@ export function UnlockTab({
     };
 
     const handleUnlock = async () => {
+        // A hardware keyboard can still reach the dimmed form.
+        if (damaged) return;
         setError("");
         if (!selected) {
             setError(t`Select a vault.`);
@@ -676,7 +686,44 @@ export function UnlockTab({
         );
     }
 
-    const selectedName = selected?.Name ?? "";
+    const selectedName = selected?.Name || t`Unreadable name`;
+    const unreadableName = (
+        <Badge variant="outline" className="self-start">
+            <Text>{t`Unreadable name`}</Text>
+        </Badge>
+    );
+    const deleteDialog = (
+        <Dialog
+            open={deleteTarget != null}
+            onOpenChange={(open) => !open && setDeleteTarget(null)}
+            placement="bottom"
+        >
+            <DialogHeader>
+                <DialogTitle>{t`Delete vault`}</DialogTitle>
+                <DialogDescription>
+                    {vaultName
+                        ? t`Permanently delete “${vaultName}” from this device?`
+                        : t`Permanently delete this damaged vault from this device?`}
+                </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+                <Button
+                    className="h-[54px] min-h-[54px]"
+                    variant="outline"
+                    onPress={() => setDeleteTarget(null)}
+                >
+                    {t`Cancel`}
+                </Button>
+                <Button
+                    className="h-[54px] min-h-[54px]"
+                    variant="destructive"
+                    onPress={deleteSelectedVault}
+                >
+                    {t`Delete`}
+                </Button>
+            </DialogFooter>
+        </Dialog>
+    );
 
     return (
         <View>
@@ -685,7 +732,11 @@ export function UnlockTab({
             </Text>
             <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={t`Selected vault ${selectedName}. Choose another vault`}
+                accessibilityLabel={
+                    damaged
+                        ? t`Selected vault ${selectedName}, damaged. Choose another vault`
+                        : t`Selected vault ${selectedName}. Choose another vault`
+                }
                 disabled={loading}
                 onPress={() => {
                     if (!loading) setVaultPickerOpen(true);
@@ -693,17 +744,33 @@ export function UnlockTab({
                 className="mb-5 min-h-[86px] flex-row items-center gap-[13px] rounded-md border border-l-[3px] border-border border-l-primary px-[18px] py-4"
             >
                 <View className="h-12 w-12 items-center justify-center rounded-md bg-background">
-                    <Icon as={LockKeyhole} size={22} className="text-primary" />
+                    <Icon
+                        as={damaged ? AlertCircle : LockKeyhole}
+                        size={22}
+                        className={
+                            damaged ? "text-destructive" : "text-primary"
+                        }
+                    />
                 </View>
                 <View className="flex-1">
-                    <Text className="font-semibold text-base text-foreground">
-                        {selected?.Name}
-                    </Text>
+                    {damaged && !selected.Name ? (
+                        unreadableName
+                    ) : (
+                        <Text className="font-semibold text-base text-foreground">
+                            {selected?.Name}
+                        </Text>
+                    )}
                     <Text
-                        className="mt-0.5 text-xs text-muted-foreground"
+                        className={cn(
+                            "mt-0.5 text-xs text-muted-foreground",
+                            damaged && "text-destructive",
+                        )}
                         numberOfLines={1}
                     >
-                        {selected?.Description || t`Encrypted on this device`}
+                        {damaged
+                            ? t`Damaged, can't be unlocked`
+                            : selected?.Description ||
+                              t`Encrypted on this device`}
                     </Text>
                 </View>
                 <Icon
@@ -713,7 +780,29 @@ export function UnlockTab({
                 />
             </Pressable>
 
-            <View>
+            {damaged ? (
+                <>
+                    <InlineNotice
+                        className="mb-5"
+                        tone="warning"
+                        message={t`This vault's data on this device is damaged. Your master password and recovery code can't open it.\n\nTo get it back, use Restore if you have a backup, or Use invitation if it's on another device. Then you can delete the damaged copy.`}
+                        action={{
+                            label: t`Delete vault`,
+                            onPress: confirmDelete,
+                        }}
+                    />
+                    {deleteDialog}
+                </>
+            ) : null}
+
+            <View
+                className={cn(damaged && "opacity-40")}
+                pointerEvents={damaged ? "none" : "auto"}
+                accessibilityElementsHidden={damaged}
+                importantForAccessibility={
+                    damaged ? "no-hide-descendants" : "auto"
+                }
+            >
                 {highMemWarning ? (
                     <InlineNotice
                         className="mb-4"
@@ -901,7 +990,7 @@ export function UnlockTab({
                 </DialogHeader>
                 <View className="gap-2">
                     {vaults.map((item) => {
-                        const itemName = item.Name;
+                        const itemName = item.Name || t`Unreadable name`;
                         return (
                             <Pressable
                                 key={String(item.DBIndex ?? item.Name)}
@@ -909,7 +998,11 @@ export function UnlockTab({
                                 accessibilityState={{
                                     selected: selectedId === item.DBIndex,
                                 }}
-                                accessibilityLabel={t`Select vault ${itemName}`}
+                                accessibilityLabel={
+                                    item.Blob
+                                        ? t`Select vault ${itemName}`
+                                        : t`Select vault ${itemName}, damaged`
+                                }
                                 disabled={loading}
                                 onPress={() => {
                                     if (loading) return;
@@ -928,15 +1021,24 @@ export function UnlockTab({
                                         : "border-border bg-transparent",
                                 )}
                             >
-                                <Text className="font-medium text-foreground">
-                                    {item.Name}
-                                </Text>
+                                {item.Name ? (
+                                    <Text className="font-medium text-foreground">
+                                        {item.Name}
+                                    </Text>
+                                ) : (
+                                    unreadableName
+                                )}
                                 <Text
-                                    className="text-xs text-muted-foreground"
+                                    className={cn(
+                                        "text-xs text-muted-foreground",
+                                        !item.Blob && "text-destructive",
+                                    )}
                                     numberOfLines={1}
                                 >
-                                    {item.Description ||
-                                        t`Encrypted on this device`}
+                                    {item.Blob
+                                        ? item.Description ||
+                                          t`Encrypted on this device`
+                                        : t`Damaged, can't be unlocked`}
                                 </Text>
                             </Pressable>
                         );
@@ -946,7 +1048,7 @@ export function UnlockTab({
                     <Button
                         className="h-[54px] min-h-[54px]"
                         variant="outline"
-                        disabled={!selected}
+                        disabled={!selected?.Blob}
                         onPress={() => {
                             setVaultPickerOpen(false);
                             openManager();
@@ -1033,46 +1135,13 @@ export function UnlockTab({
                     <Button
                         className="h-[54px] min-h-[54px]"
                         variant="destructive"
-                        onPress={() =>
-                            selected?.DBIndex != null &&
-                            setDeleteTarget({
-                                id: selected.DBIndex,
-                                name: selected.Name,
-                            })
-                        }
+                        onPress={confirmDelete}
                     >
                         {t`Delete vault`}
                     </Button>
                 </DialogFooter>
                 {/* Nested so iOS presents it above Vault details instead of queueing it. */}
-                <Dialog
-                    open={deleteTarget != null}
-                    onOpenChange={(open) => !open && setDeleteTarget(null)}
-                    placement="bottom"
-                >
-                    <DialogHeader>
-                        <DialogTitle>{t`Delete vault`}</DialogTitle>
-                        <DialogDescription>
-                            {t`Permanently delete “${vaultName}” from this device?`}
-                        </DialogDescription>
-                    </DialogHeader>
-                    <DialogFooter>
-                        <Button
-                            className="h-[54px] min-h-[54px]"
-                            variant="outline"
-                            onPress={() => setDeleteTarget(null)}
-                        >
-                            {t`Cancel`}
-                        </Button>
-                        <Button
-                            className="h-[54px] min-h-[54px]"
-                            variant="destructive"
-                            onPress={deleteSelectedVault}
-                        >
-                            {t`Delete`}
-                        </Button>
-                    </DialogFooter>
-                </Dialog>
+                {deleteDialog}
             </Dialog>
 
             <Dialog

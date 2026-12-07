@@ -57,6 +57,7 @@ import {
     Vault,
     VaultCredential,
 } from "@cryptex-industries/vault-core/vault-utils/vault";
+import { readDamagedVaultName } from "@cryptex-industries/vault-core/vault-utils/damaged-vault";
 import { err, ok, Result } from "neverthrow";
 import { ulid } from "ulidx";
 import {
@@ -205,15 +206,37 @@ export async function deleteVault(id: number): Promise<void> {
     writeVaultIds(readVaultIds().filter((storedId) => storedId !== id));
 }
 
+/** A damaged vault is listed without its Blob, so nothing can save over it. */
 export async function listVaults(): Promise<VaultMetadata[]> {
     const vaults: VaultMetadata[] = [];
     for (const id of readVaultIds()) {
-        const data = await loadVault(id);
-        if (data) {
-            vaults.push(VaultMetadata.deserializeMetadataBinary(data, id));
+        try {
+            const data = await loadVault(id);
+            if (!data) continue;
+            const vault = VaultMetadata.deserializeMetadataBinary(data, id);
+            // Some damage decodes without an error.
+            if (!vault.Blob?.Blob.length || !vault.Blob.HeaderIV) {
+                vault.Blob = undefined;
+            }
+            vaults.push(vault);
+        } catch {
+            vaults.push(damagedVault(id));
         }
     }
     return vaults;
+}
+
+function damagedVault(id: number): VaultMetadata {
+    const vault = new VaultMetadata();
+    vault.DBIndex = id;
+    try {
+        // Decode only the start, since bad base64 later on would lose the name.
+        const start = mmkv.getString(vaultDataKey(id))!.slice(0, 2048);
+        vault.Name = readDamagedVaultName(base64ToUint8(start));
+    } catch {
+        // The damage reaches the name.
+    }
+    return vault;
 }
 
 /** Synchronous `listVaults().length > 0`, for picking the first screen. */

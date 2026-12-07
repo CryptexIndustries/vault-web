@@ -5,6 +5,7 @@ import { Vault } from "@cryptex-industries/vault-core/vault-utils/vault";
 const mockReencrypt = jest.fn(async (bytes: Uint8Array) => ({ bytes }));
 
 jest.mock("react-native-mmkv", () => ({ MMKV: class {} }));
+jest.mock("react-native-quick-base64", () => ({}));
 jest.mock("expo-secure-store", () => ({}));
 jest.mock(
     "@cryptex-industries/vault-core/vault-utils/vault-envelope-ops",

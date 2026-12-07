@@ -21,7 +21,9 @@ jest.mock("react-native", () => ({
     },
 }));
 jest.mock("lucide-react-native", () => ({ X: "X" }));
-jest.mock("expo-router/react-navigation", () => ({ useIsFocused: () => true }));
+jest.mock("expo-router", () => ({
+    useFocusEffect: (effect: () => () => void) => useEffect(effect, [effect]),
+}));
 jest.mock("react-native-safe-area-context", () => ({
     useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));

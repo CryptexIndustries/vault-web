@@ -1,3 +1,4 @@
+import { toByteArray } from "react-native-quick-base64";
 import { MMKV, Mode } from "react-native-mmkv";
 
 import * as VaultUtilTypes from "@cryptex-industries/vault-core/proto";
@@ -175,7 +176,9 @@ function isSessionDekKey(value: CryptoKey | Uint8Array): value is CryptoKey {
 
 export async function loadVault(id: number): Promise<Uint8Array | undefined> {
     const b64 = mmkv.getString(vaultDataKey(id));
-    return b64 == null ? undefined : base64ToUint8(b64);
+    // The base64ToUint8 polyfill copies byte by byte in JavaScript, which
+    // blocks the Unlock tab for a large vault.
+    return b64 == null ? undefined : toByteArray(b64);
 }
 
 /** Saves existing metadata, or creates a row when no index is provided. */

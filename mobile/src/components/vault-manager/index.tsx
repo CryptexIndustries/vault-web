@@ -7,7 +7,7 @@ import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { PortalHost } from "@rn-primitives/portal";
 
-import { listVaults } from "@/app_lib/vault-utils/storage";
+import { hasSavedVaults } from "@/app_lib/vault-utils/storage";
 import { VaultEntryHeader } from "@/components/vault-entry-ui";
 import { Screen } from "@/components/screen";
 import { useSnackbar } from "@/components/snackbar";
@@ -59,31 +59,14 @@ export function VaultManager({
     const [ready, setReady] = useState(false);
     const { show: showSnackbar } = useSnackbar("vault-manager");
 
-    const refreshCount = useCallback(async () => {
-        try {
-            const vaults = await listVaults();
-            return vaults.length;
-        } catch {
-            return 0;
-        }
-    }, []);
-
     useFocusEffect(
         useCallback(() => {
-            let cancelled = false;
-            void (async () => {
-                const count = await refreshCount();
-                if (cancelled) return;
-                if (tab === "unlock" && count === 0) {
-                    router.replace("/(locked)/create" as never);
-                    return;
-                }
-                setReady(true);
-            })();
-            return () => {
-                cancelled = true;
-            };
-        }, [tab, refreshCount]),
+            if (tab === "unlock" && !hasSavedVaults()) {
+                router.replace("/(locked)/create" as never);
+                return;
+            }
+            setReady(true);
+        }, [tab]),
     );
 
     const copy = tabCopy[tab];
@@ -144,13 +127,11 @@ export function VaultManager({
                                     returnTo={returnTo}
                                     restoredGuidance={restoredGuidance}
                                     onVaultDeleted={() => {
-                                        void refreshCount().then((count) => {
-                                            if (count === 0) {
-                                                router.replace(
-                                                    "/(locked)/create" as never,
-                                                );
-                                            }
-                                        });
+                                        if (!hasSavedVaults()) {
+                                            router.replace(
+                                                "/(locked)/create" as never,
+                                            );
+                                        }
                                     }}
                                 />
                             ) : null}
@@ -159,17 +140,12 @@ export function VaultManager({
                             ) : null}
                             {tab === "restore" ? (
                                 <RestoreTab
-                                    onRestored={() => {
-                                        void refreshCount().then((count) => {
-                                            if (count > 0) {
-                                                router.replace({
-                                                    pathname:
-                                                        "/(locked)/unlock",
-                                                    params: { restored: "1" },
-                                                } as never);
-                                            }
-                                        });
-                                    }}
+                                    onRestored={() =>
+                                        router.replace({
+                                            pathname: "/(locked)/unlock",
+                                            params: { restored: "1" },
+                                        } as never)
+                                    }
                                 />
                             ) : null}
                         </View>

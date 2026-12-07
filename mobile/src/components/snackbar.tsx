@@ -15,7 +15,7 @@ import {
     View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useIsFocused } from "expo-router/react-navigation";
+import { useFocusEffect } from "expo-router";
 import { X } from "lucide-react-native";
 import { useLingui } from "@lingui/react/macro";
 
@@ -101,23 +101,24 @@ export function useSnackbarLayer(open: boolean) {
 /**
  * Keeps the message above a bar at the bottom of the focused screen. `height`
  * leaves out the safe area, and `left` is the width of a side rail. The
- * keyboard covers an `underKeyboard` bar instead of lifting it.
+ * keyboard covers an `underKeyboard` bar instead of lifting it. Uses a focus
+ * effect because useIsFocused would re-render the whole screen on tab changes.
  */
 export function useSnackbarFloor(
     height: number,
     { underKeyboard = false, left = 0 } = {},
 ) {
-    const focused = useIsFocused();
-    useEffect(() => {
-        if (!focused) return;
-        const floor = { height, left, underKeyboard };
-        floors = [...floors, floor];
-        notify();
-        return () => {
-            floors = floors.filter((other) => other !== floor);
+    useFocusEffect(
+        useCallback(() => {
+            const floor = { height, left, underKeyboard };
+            floors = [...floors, floor];
             notify();
-        };
-    }, [focused, height, left, underKeyboard]);
+            return () => {
+                floors = floors.filter((other) => other !== floor);
+                notify();
+            };
+        }, [height, left, underKeyboard]),
+    );
 }
 
 /** Feedback belongs to one account/sheet lifetime. Actions remain until dismissed. */

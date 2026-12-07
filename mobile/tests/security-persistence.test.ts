@@ -46,6 +46,9 @@ jest.mock("react-native-mmkv", () => ({
     },
 }));
 
+jest.mock("react-native-quick-base64", () => ({
+    toByteArray: (b64: string) => new Uint8Array(Buffer.from(b64, "base64")),
+}));
 jest.mock("expo-secure-store", () => ({
     WHEN_UNLOCKED_THIS_DEVICE_ONLY: "WHEN_UNLOCKED_THIS_DEVICE_ONLY",
     deleteItemAsync: jest.fn(async (key: string) => {

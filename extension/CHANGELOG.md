@@ -7,6 +7,7 @@ Each `extension-vX.Y.Z` release and the Extension tab of the changelog page show
 ### Changed
 
 - The password generator has a simpler layout that shows every option and the password's strength.
+- The password generator for logins remembers your settings on each device.
 
 ### Fixed
 

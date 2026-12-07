@@ -1921,6 +1921,7 @@ export function VaultDashboard({
             <PasswordGeneratorDialog
                 open={isPasswordGeneratorOpen}
                 onOpenChange={setIsPasswordGeneratorOpen}
+                remember
             />
             <AccountDialog
                 open={isAccountDialogOpen}

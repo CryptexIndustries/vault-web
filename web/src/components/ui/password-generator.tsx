@@ -49,6 +49,37 @@ const DEFAULT_OPTIONS: PasswordGeneratorFormData = {
     wordSeparator: "space",
 };
 
+export type GeneratorSettings = {
+    type: PasswordGeneratorFormData["type"];
+    random: PasswordGeneratorFormData;
+    memorable: PasswordGeneratorFormData;
+};
+
+const DEFAULT_SETTINGS: GeneratorSettings = {
+    type: "random",
+    random: DEFAULT_OPTIONS,
+    memorable: {
+        ...DEFAULT_OPTIONS,
+        type: "memorable",
+        length: 4,
+        includeUppercase: false,
+        includeNumbers: false,
+    },
+};
+
+export type GeneratorSettingsStore = {
+    load: () => Promise<GeneratorSettings | undefined>;
+    save: (settings: GeneratorSettings) => Promise<void>;
+};
+
+const SETTINGS_KEY = "cryptex-password-generator";
+
+const localSettings: GeneratorSettingsStore = {
+    load: async () => JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null"),
+    save: async (settings) =>
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)),
+};
+
 function generateRandomPassword(data: PasswordGeneratorFormData): string {
     const {
         length,
@@ -196,6 +227,8 @@ export type PasswordGeneratorPanelProps = {
     showSuccessToasts?: boolean;
     compact?: boolean;
     className?: string;
+    /** Remembers the settings here. Leave out for vault passwords. */
+    settingsStore?: GeneratorSettingsStore;
 };
 
 export const PasswordGeneratorPanel: React.FC<PasswordGeneratorPanelProps> = ({
@@ -204,14 +237,28 @@ export const PasswordGeneratorPanel: React.FC<PasswordGeneratorPanelProps> = ({
     showSuccessToasts = false,
     compact = false,
     className,
+    settingsStore,
 }) => {
-    const [options, setOptions] = useState(DEFAULT_OPTIONS);
+    const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+    const options = settings[settings.type];
     const [password, setPassword] = useState(() =>
-        generatePasswordFromForm(DEFAULT_OPTIONS),
+        generatePasswordFromForm(options),
     );
     const [scoredPassword, setScoredPassword] = useState("");
     const [copied, setCopied] = useState(false);
     const copiedTimer = useRef<number | undefined>(undefined);
+
+    useEffect(() => {
+        settingsStore
+            ?.load()
+            .then((saved) => {
+                if (!saved) return;
+                setPassword(generatePasswordFromForm(saved[saved.type]));
+                setSettings(saved);
+            })
+            // Storage may be unavailable.
+            .catch(() => {});
+    }, [settingsStore]);
 
     // Scoring is slow, so wait until the changes stop.
     useEffect(() => {
@@ -219,11 +266,17 @@ export const PasswordGeneratorPanel: React.FC<PasswordGeneratorPanelProps> = ({
         return () => window.clearTimeout(timer);
     }, [password]);
 
-    const updateOptions = (changes: Partial<PasswordGeneratorFormData>) => {
-        const next = { ...options, ...changes };
-        setOptions(next);
-        setPassword(generatePasswordFromForm(next));
+    const updateSettings = (next: GeneratorSettings) => {
+        const generated = generatePasswordFromForm(next[next.type]);
+        setSettings(next);
+        setPassword(generated);
+        if (generated) settingsStore?.save(next).catch(() => {});
     };
+    const updateOptions = (changes: Partial<PasswordGeneratorFormData>) =>
+        updateSettings({
+            ...settings,
+            [settings.type]: { ...options, ...changes },
+        });
 
     const copyToClipboard = async () => {
         if (
@@ -351,7 +404,9 @@ export const PasswordGeneratorPanel: React.FC<PasswordGeneratorPanelProps> = ({
                             variant="ghost"
                             size="icon"
                             className={iconButtonClassName}
-                            onClick={() => updateOptions({})}
+                            onClick={() =>
+                                setPassword(generatePasswordFromForm(options))
+                            }
                             disabled={!password}
                             aria-label="Regenerate password"
                             title="Regenerate password"
@@ -384,15 +439,12 @@ export const PasswordGeneratorPanel: React.FC<PasswordGeneratorPanelProps> = ({
 
                 <Tabs
                     value={options.type}
-                    onValueChange={(type) => {
-                        const random = type === "random";
-                        updateOptions({
-                            type: random ? "random" : "memorable",
-                            length: random ? 16 : 4,
-                            includeUppercase: random,
-                            includeNumbers: random,
-                        });
-                    }}
+                    onValueChange={(type) =>
+                        updateSettings({
+                            ...settings,
+                            type: type as GeneratorSettings["type"],
+                        })
+                    }
                     className={compact ? "space-y-2" : "space-y-3"}
                 >
                     <TabsList
@@ -523,7 +575,9 @@ export const PasswordGeneratorDialog: React.FC<{
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onPasswordSelect?: (password: string) => void;
-}> = ({ open, onOpenChange, onPasswordSelect }) => {
+    /** Keeps the settings in this browser. Leave out for vault passwords. */
+    remember?: boolean;
+}> = ({ open, onOpenChange, onPasswordSelect, remember }) => {
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent
@@ -539,6 +593,7 @@ export const PasswordGeneratorDialog: React.FC<{
                         showSuccessToasts
                         onPasswordSelect={onPasswordSelect}
                         onCancel={() => onOpenChange(false)}
+                        settingsStore={remember ? localSettings : undefined}
                     />
                 ) : null}
             </DialogContent>

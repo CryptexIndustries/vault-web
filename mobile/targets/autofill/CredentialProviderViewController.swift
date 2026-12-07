@@ -555,6 +555,11 @@ final class AutofillModel: ObservableObject {
         }
     }
 
+    var generatorSettings: PasswordGenerator.Settings {
+        get { vault?.generatorSettings ?? .init() }
+        set { vault?.generatorSettings = newValue }
+    }
+
     func addLogin() {
         var draft = LoginDraft(name: destination?.name ?? "", website: .init(url: destination?.url ?? ""))
         // A strong password to start with, as Safari suggests one.

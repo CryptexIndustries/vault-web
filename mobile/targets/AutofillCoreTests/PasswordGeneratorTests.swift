@@ -4,18 +4,8 @@ import Testing
 
 /// The vectors the app's generator also runs (tests/password-generator-vectors.test.ts).
 private struct GeneratorVector: Decodable, CustomTestStringConvertible {
-    struct Options: Decodable {
-        let type: PasswordGenerator.Kind
-        let length: Int
-        let includeUppercase: Bool
-        let includeLowercase: Bool
-        let includeNumbers: Bool
-        let includeSymbols: Bool
-        let wordSeparator: PasswordGenerator.Separator
-    }
-
     let name: String
-    let options: Options
+    let options: PasswordGenerator.Options
     let seed: UInt64
     let prefix: [UInt32]?
     let expected: String
@@ -45,14 +35,5 @@ private func draws(seed: UInt64, prefix: [UInt32]) -> () -> UInt32 {
 
 @Test(arguments: GeneratorVector.all)
 private func generatesLikeTheApp(_ vector: GeneratorVector) {
-    let options = PasswordGenerator.Options(
-        kind: vector.options.type,
-        length: vector.options.length,
-        includeUppercase: vector.options.includeUppercase,
-        includeLowercase: vector.options.includeLowercase,
-        includeNumbers: vector.options.includeNumbers,
-        includeSymbols: vector.options.includeSymbols,
-        wordSeparator: vector.options.wordSeparator
-    )
-    #expect(PasswordGenerator.generate(options, draw: draws(seed: vector.seed, prefix: vector.prefix ?? [])) == vector.expected)
+    #expect(PasswordGenerator.generate(vector.options, draw: draws(seed: vector.seed, prefix: vector.prefix ?? [])) == vector.expected)
 }

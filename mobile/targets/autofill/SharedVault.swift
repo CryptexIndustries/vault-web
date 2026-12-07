@@ -29,6 +29,7 @@ struct SharedVault {
     private static let inboxID = "cryptex-autofill-inbox"
     private static let inboxPrefix = "entry:"
     private static let lastVaultKey = "autofill.lastVaultIndex"
+    private static let generatorSettingsKey = "autofill.generatorSettings"
 
     private let appGroup: String
     private let store: MMKV
@@ -92,6 +93,17 @@ struct SharedVault {
     var lastVaultIndex: Int? {
         get { UserDefaults(suiteName: appGroup)?.object(forKey: Self.lastVaultKey) as? Int }
         nonmutating set { UserDefaults(suiteName: appGroup)?.set(newValue, forKey: Self.lastVaultKey) }
+    }
+
+    var generatorSettings: PasswordGenerator.Settings {
+        get {
+            UserDefaults(suiteName: appGroup)?.string(forKey: Self.generatorSettingsKey)
+                .flatMap { try? JSONDecoder().decode(PasswordGenerator.Settings.self, from: Data($0.utf8)) } ?? .init()
+        }
+        nonmutating set {
+            guard let json = try? JSONEncoder().encode(newValue) else { return }
+            UserDefaults(suiteName: appGroup)?.set(String(decoding: json, as: UTF8.self), forKey: Self.generatorSettingsKey)
+        }
     }
 
     /// "Touch ID" on the iPhones that have it, otherwise "Face ID".

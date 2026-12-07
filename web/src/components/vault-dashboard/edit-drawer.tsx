@@ -1325,6 +1325,7 @@ export function EditDrawer({
                 open={isPasswordGeneratorOpen}
                 onOpenChange={setIsPasswordGeneratorOpen}
                 onPasswordSelect={handleGeneratedPasswordSelect}
+                remember
             />
             <DirectoryEditorDialog
                 open={directoryEditorOpen}

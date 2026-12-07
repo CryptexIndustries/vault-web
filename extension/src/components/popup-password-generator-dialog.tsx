@@ -13,6 +13,7 @@ type PopupPasswordGeneratorDialogProps = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onPasswordSelect?: PasswordGeneratorPanelProps["onPasswordSelect"];
+    settingsStore?: PasswordGeneratorPanelProps["settingsStore"];
 };
 
 /** Password generator constrained to the browser-action popup viewport. */
@@ -20,6 +21,7 @@ export function PopupPasswordGeneratorDialog({
     open,
     onOpenChange,
     onPasswordSelect,
+    settingsStore,
 }: PopupPasswordGeneratorDialogProps) {
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -36,6 +38,7 @@ export function PopupPasswordGeneratorDialog({
                         showSuccessToasts
                         onPasswordSelect={onPasswordSelect}
                         onCancel={() => onOpenChange(false)}
+                        settingsStore={settingsStore}
                     />
                 ) : null}
             </DialogContent>

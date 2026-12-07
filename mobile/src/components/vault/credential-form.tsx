@@ -1651,6 +1651,7 @@ function CredentialFormEditor({
                     setPassword(generated);
                 }}
                 placement="bottom"
+                remember
             />
         </UnlockedTaskScreen>
     );

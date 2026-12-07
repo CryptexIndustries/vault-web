@@ -14,6 +14,7 @@ import "./autofill-generator.css";
 import { PasswordGeneratorPanel } from "@/components/ui/password-generator";
 import { Toaster } from "@/components/ui/sonner";
 import { uiLog } from "./utils/ext-logging";
+import { extensionGeneratorSettings } from "./utils/generator-settings";
 import {
     claimAutofillFrameBootstrap,
     isExpectedAutofillInit,
@@ -89,6 +90,7 @@ const App = () => {
                 onPasswordSelect={(password) =>
                     postToParent({ kind: "use", password })
                 }
+                settingsStore={extensionGeneratorSettings}
             />
             <Toaster position="top-center" />
         </div>

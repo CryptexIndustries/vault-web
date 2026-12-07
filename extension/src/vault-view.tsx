@@ -129,6 +129,7 @@ import {
 } from "./components/popup-credential-list";
 import { SSHKeyEditor } from "./components/ssh-key-editor";
 import { PopupPasswordGeneratorDialog } from "./components/popup-password-generator-dialog";
+import { extensionGeneratorSettings } from "./utils/generator-settings";
 import { PopupBackupDialog } from "./components/popup-backup-dialog";
 import { LogInspectorDialog } from "@/components/dialog/log-inspector";
 import { createExtensionLogSource } from "./utils/extension-log-source";
@@ -3944,6 +3945,7 @@ const VaultView: React.FC<VaultViewProps> = ({
                 open={showPasswordGenerator}
                 onOpenChange={setShowPasswordGenerator}
                 onPasswordSelect={handleGeneratedPasswordSelect}
+                settingsStore={extensionGeneratorSettings}
             />
             <PopupBackupDialog
                 open={showBackupCenter}

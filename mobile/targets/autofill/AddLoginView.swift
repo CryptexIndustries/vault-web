@@ -130,7 +130,11 @@ struct AddLoginView: View {
         }
         .writeErrorAlert(model)
         .sheet(isPresented: $generating) {
-            GeneratorSheet { model.draft.password = $0 }
+            GeneratorSheet(settings: model.generatorSettings) {
+                model.generatorSettings = $0
+            } use: {
+                model.draft.password = $0
+            }
         }
         .sheet(isPresented: $editingAuthenticator) {
             AuthenticatorSheet(authenticator: $model.draft.authenticator)
@@ -523,9 +527,10 @@ private struct AuthenticatorSheet: View {
 
 /// PasswordGeneratorDialog in mobile/src/components/vault/password-generator.tsx.
 private struct GeneratorSheet: View {
+    @State var settings: PasswordGenerator.Settings
+    let save: (PasswordGenerator.Settings) -> Void
     let use: (String) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var options = PasswordGenerator.Options()
     @State private var password = ""
     @State private var copied = false
 
@@ -553,28 +558,27 @@ private struct GeneratorSheet: View {
                 .listRowBackground(Palette.row)
 
                 Section {
-                    Picker(String(localized: "Kind"), selection: $options.kind) {
+                    Picker(String(localized: "Kind"), selection: $settings.type) {
                         Text(String(localized: "Random", comment: "Password generator mode")).tag(PasswordGenerator.Kind.random)
                         Text(String(localized: "Memorable", comment: "Password generator mode: passphrase of words")).tag(PasswordGenerator.Kind.memorable)
                     }
                     .pickerStyle(.segmented)
-                    .onChange(of: options.kind) { options.length = $0 == .memorable ? 4 : 16 }
-                    Stepper(value: $options.length, in: 4...128) {
+                    Stepper(value: $settings.options.length, in: 4...128) {
                         HStack {
-                            Text(options.kind == .memorable ? String(localized: "Words") : String(localized: "Length"))
+                            Text(settings.type == .memorable ? String(localized: "Words") : String(localized: "Length"))
                             Spacer()
-                            Text("\(options.length)").monospacedDigit().foregroundStyle(Palette.muted)
+                            Text("\(settings.options.length)").monospacedDigit().foregroundStyle(Palette.muted)
                         }
                     }
-                    if options.kind == .random {
-                        Toggle(String(localized: "Lowercase"), isOn: $options.includeLowercase)
-                        Toggle(String(localized: "Uppercase"), isOn: $options.includeUppercase)
-                        Toggle(String(localized: "Numbers"), isOn: $options.includeNumbers)
-                        Toggle(String(localized: "Symbols"), isOn: $options.includeSymbols)
+                    if settings.type == .random {
+                        Toggle(String(localized: "Lowercase"), isOn: $settings.options.includeLowercase)
+                        Toggle(String(localized: "Uppercase"), isOn: $settings.options.includeUppercase)
+                        Toggle(String(localized: "Numbers"), isOn: $settings.options.includeNumbers)
+                        Toggle(String(localized: "Symbols"), isOn: $settings.options.includeSymbols)
                     } else {
-                        Toggle(String(localized: "Capitalize Words"), isOn: $options.includeUppercase)
-                        Toggle(String(localized: "Append Digits"), isOn: $options.includeNumbers)
-                        Picker(String(localized: "Word Separator"), selection: $options.wordSeparator) {
+                        Toggle(String(localized: "Capitalize Words"), isOn: $settings.options.includeUppercase)
+                        Toggle(String(localized: "Append Digits"), isOn: $settings.options.includeNumbers)
+                        Picker(String(localized: "Word Separator"), selection: $settings.options.wordSeparator) {
                             Text(String(localized: "Space", comment: "Word separator: space character")).tag(PasswordGenerator.Separator.space)
                             Text(verbatim: "-").tag(PasswordGenerator.Separator.dash)
                             Text(verbatim: "_").tag(PasswordGenerator.Separator.underscore)
@@ -603,14 +607,17 @@ private struct GeneratorSheet: View {
                 }
             }
             .onAppear(perform: regenerate)
-            .onChange(of: options) { _ in regenerate() }
+            .onChange(of: settings) {
+                regenerate()
+                if !password.isEmpty { save($0) }
+            }
         }
         .preferredColorScheme(.dark)
     }
 
     private func regenerate() {
         // Empty without a character type, which shows a prompt instead.
-        password = PasswordGenerator.generate(options)
+        password = PasswordGenerator.generate(settings.options)
     }
 
     /// Like the extension's code copies: this device only, cleared after 30 seconds.

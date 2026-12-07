@@ -12,6 +12,7 @@ Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the
 ### Fixed
 
 - Additional website addresses on a login have their own open button, like the primary one.
+- You can select and copy text in an item's notes.
 - Messages no longer appear behind an open sheet or the keyboard.
 - Switching tabs on the unlock screen is faster, most noticeably with a large vault.
 - After you restore a backup, the unlock screen opens with that vault selected.

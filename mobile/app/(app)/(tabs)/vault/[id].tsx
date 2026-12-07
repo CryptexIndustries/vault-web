@@ -23,7 +23,10 @@ import { ItemType } from "@cryptex-industries/vault-core/proto";
 import { unlockedVaultAtom, vaultCredentialsAtom } from "@/utils/atoms";
 import { persistVaultMutation } from "@/utils/vault-mutations";
 import { useBreakpoint } from "@/hooks/use-breakpoint";
-import { CredentialDetailPanel } from "@/components/vault/credential-detail-panel";
+import {
+    CredentialDetailPanel,
+    detailScrollProps,
+} from "@/components/vault/credential-detail-panel";
 import { VaultHomeScreen } from "@/components/vault/vault-home";
 import {
     Dialog,
@@ -136,6 +139,7 @@ export default function CredentialDetailScreen() {
         <UnlockedTaskScreen
             title={t`Item details`}
             onBack={goBack}
+            scrollProps={detailScrollProps}
             actions={
                 <View style={{ flexDirection: "row", alignItems: "center" }}>
                     <Pressable

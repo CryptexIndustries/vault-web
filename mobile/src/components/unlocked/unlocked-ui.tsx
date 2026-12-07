@@ -15,6 +15,7 @@ import {
     Pressable,
     useWindowDimensions,
     ScrollView,
+    type ScrollViewProps,
     Text as RNText,
     type TextProps as RNTextProps,
     View,
@@ -1270,12 +1271,14 @@ type TaskScreenProps = TaskHeaderProps & {
     children: ReactNode;
     footer?: ReactNode;
     scroll?: boolean;
+    scrollProps?: ScrollViewProps;
 };
 
 export function UnlockedTaskScreen({
     children,
     footer,
     scroll = true,
+    scrollProps,
     ...headerProps
 }: TaskScreenProps) {
     const scrollRef = useRef<ScrollView>(null);
@@ -1295,6 +1298,7 @@ export function UnlockedTaskScreen({
             >
                 {scroll ? (
                     <ScrollView
+                        {...scrollProps}
                         ref={scrollRef}
                         innerViewRef={contentRef}
                         onLayout={(event) =>

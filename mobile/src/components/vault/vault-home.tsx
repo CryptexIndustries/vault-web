@@ -56,7 +56,10 @@ import {
     DialogDescription,
     DialogHeader,
 } from "@/components/ui/dialog";
-import { CredentialDetailPanel } from "@/components/vault/credential-detail-panel";
+import {
+    CredentialDetailPanel,
+    detailScrollProps,
+} from "@/components/vault/credential-detail-panel";
 import { AddItemSheet, openNewItem } from "@/components/vault/add-item-sheet";
 import { isSSHKeyItem, SSH_KEYS_FILTER, sshKeySummary } from "@/utils/ssh-keys";
 import { colors } from "@/theme";
@@ -646,6 +649,7 @@ export function VaultHomeScreen({
                 </View>
                 {isTablet ? (
                     <ScrollView
+                        {...detailScrollProps}
                         style={{ flex: 1 }}
                         contentContainerStyle={{
                             padding: 20,

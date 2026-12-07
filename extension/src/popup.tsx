@@ -52,6 +52,26 @@ const isFullPageView =
     new URLSearchParams(window.location.search).get("view") === "tab";
 document.documentElement.classList.toggle("full-page", isFullPageView);
 
+// On every layout, Chromium tries the popup at 25px wide before its real width.
+// Width media queries that flip between the two restyle the whole popup, so fix
+// them at the 720px set in popup.css.
+if (!isFullPageView) {
+    for (const sheet of document.styleSheets) {
+        // Only popup.css. Toasts keep their own narrow-screen rule.
+        if (!sheet.href) continue;
+        for (const rule of sheet.cssRules) {
+            if (!(rule instanceof CSSMediaRule)) continue;
+            const query = /\((min|max)-width:\s*(\d+)px\)/.exec(
+                rule.conditionText,
+            );
+            if (!query) continue;
+            const [, bound, px] = query;
+            const matches = bound === "min" ? 720 >= +px : 720 <= +px;
+            rule.media.mediaText = matches ? "all" : "not all";
+        }
+    }
+}
+
 const openFullPageTab = () => {
     if (typeof chrome === "undefined" || !chrome.runtime || !chrome.tabs) {
         uiLog.warn("Cannot open full-page vault outside the extension context");

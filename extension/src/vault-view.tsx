@@ -2782,9 +2782,11 @@ const VaultView: React.FC<VaultViewProps> = ({
                         </DropdownMenu>
                     </div>
 
+                    {/* Chromium repaints the list on every scroll unless it has
+                        its own opaque background. */}
                     <div
                         ref={setListScrollParent}
-                        className="min-h-0 flex-1 overflow-y-auto"
+                        className="min-h-0 flex-1 overflow-y-auto bg-background"
                     >
                         {currentSiteHost &&
                         currentSiteCredentials.length > 0 ? (

@@ -38,7 +38,7 @@ import {
 } from "@/utils/secret-temp-files";
 
 type RestoreTabProps = {
-    onRestored?: () => void;
+    onRestored?: (vaultId?: number) => void;
 };
 
 export function RestoreTab({ onRestored }: RestoreTabProps) {
@@ -290,7 +290,7 @@ export function RestoreTab({ onRestored }: RestoreTabProps) {
             metadata.Blob = blob;
             await metadata.save(null, new Uint8Array(0));
             setSuccess(true);
-            onRestored?.();
+            onRestored?.(metadata.DBIndex);
         } catch {
             showError(
                 t`Failed to restore vault. The backup may be corrupt.`,
@@ -618,12 +618,6 @@ export function RestoreTab({ onRestored }: RestoreTabProps) {
                 >
                     <InlineNotice autoScroll tone="error" message={error} />
                 </View>
-            ) : null}
-            {success ? (
-                <InlineNotice
-                    tone="success"
-                    message={t`Backup restored. Unlock it to continue.`}
-                />
             ) : null}
 
             <VaultEntryAction

@@ -24,7 +24,7 @@ export type VaultManagerTab = "unlock" | "create" | "restore";
 type VaultManagerProps = {
     tab: VaultManagerTab;
     returnTo?: string;
-    restoredGuidance?: boolean;
+    restoredVaultId?: number;
 };
 
 const tabCopy: Record<
@@ -49,7 +49,7 @@ const tabCopy: Record<
 export function VaultManager({
     tab,
     returnTo,
-    restoredGuidance = false,
+    restoredVaultId,
 }: VaultManagerProps) {
     const { t } = useLingui();
     const { width, height } = useBreakpoint();
@@ -125,7 +125,7 @@ export function VaultManager({
                                 <UnlockTab
                                     onFeedback={showSnackbar}
                                     returnTo={returnTo}
-                                    restoredGuidance={restoredGuidance}
+                                    restoredVaultId={restoredVaultId}
                                     onVaultDeleted={() => {
                                         if (!hasSavedVaults()) {
                                             router.replace(
@@ -140,12 +140,15 @@ export function VaultManager({
                             ) : null}
                             {tab === "restore" ? (
                                 <RestoreTab
-                                    onRestored={() =>
+                                    onRestored={(vaultId) => {
                                         router.replace({
                                             pathname: "/(locked)/unlock",
-                                            params: { restored: "1" },
-                                        } as never)
-                                    }
+                                            params: { restored: vaultId },
+                                        } as never);
+                                        showSnackbar(
+                                            t`Backup restored. Unlock it to continue.`,
+                                        );
+                                    }}
                                 />
                             ) : null}
                         </View>

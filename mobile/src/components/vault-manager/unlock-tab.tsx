@@ -98,7 +98,7 @@ import { useScrollToNode } from "@/components/keyboard-scroll";
 type UnlockTabProps = {
     onFeedback?: (message: string) => void;
     returnTo?: string;
-    restoredGuidance?: boolean;
+    restoredVaultId?: number;
     onVaultDeleted?: () => void;
 };
 
@@ -110,7 +110,7 @@ type PendingRecovery = {
 export function UnlockTab({
     onFeedback,
     returnTo,
-    restoredGuidance = false,
+    restoredVaultId,
     onVaultDeleted,
 }: UnlockTabProps) {
     const { t } = useLingui();
@@ -212,7 +212,7 @@ export function UnlockTab({
         const list = await listVaults();
         setVaults(list);
         if (list.length > 0 && selectedId == null) {
-            setSelectedId(list[0]?.DBIndex ?? null);
+            setSelectedId((current) => current ?? list[0]?.DBIndex ?? null);
         }
     }, [selectedId]);
 
@@ -222,6 +222,21 @@ export function UnlockTab({
             void isBiometricAvailable().then(setBiometricOk);
         }, [refresh]),
     );
+
+    const selectVault = useCallback((id: number | null) => {
+        setSelectedId(id);
+        setAdditionalKeyProtection("");
+        setFieldErrors((current) => ({
+            ...current,
+            passphrase: "",
+            additionalKeyProtection: "",
+            recovery: "",
+        }));
+    }, []);
+
+    useEffect(() => {
+        if (restoredVaultId != null) selectVault(restoredVaultId);
+    }, [restoredVaultId, selectVault]);
 
     useEffect(() => {
         biometricAttemptRef.current += 1;
@@ -665,13 +680,6 @@ export function UnlockTab({
 
     return (
         <View>
-            {restoredGuidance ? (
-                <InlineNotice
-                    className="mb-4"
-                    tone="success"
-                    message={t`Backup restored. Unlock it to continue.`}
-                />
-            ) : null}
             <Text className="mb-2.5 font-semibold text-[11px] uppercase tracking-[1.5px] text-muted-foreground">
                 {t`On this device`}
             </Text>
@@ -795,7 +803,7 @@ export function UnlockTab({
                                     autoCapitalize="none"
                                     autoCorrect={false}
                                     placeholder={
-                                        restoredGuidance
+                                        restoredVaultId != null
                                             ? t`Enter the phrase saved with this vault`
                                             : t`Enter the saved protection phrase`
                                     }
@@ -910,14 +918,7 @@ export function UnlockTab({
                                     if (nextSelectedId !== selectedId) {
                                         setSecureDekEnrolled(false);
                                     }
-                                    setSelectedId(nextSelectedId);
-                                    setAdditionalKeyProtection("");
-                                    setFieldErrors((current) => ({
-                                        ...current,
-                                        passphrase: "",
-                                        additionalKeyProtection: "",
-                                        recovery: "",
-                                    }));
+                                    selectVault(nextSelectedId);
                                     setVaultPickerOpen(false);
                                 }}
                                 className={cn(

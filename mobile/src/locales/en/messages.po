@@ -1429,8 +1429,7 @@ msgstr "Backup ready to restore"
 msgid "Backup ready. Tap to replace"
 msgstr "Backup ready. Tap to replace"
 
-#: src/components/vault-manager/restore-tab.tsx
-#: src/components/vault-manager/unlock-tab.tsx
+#: src/components/vault-manager/index.tsx
 msgid "Backup restored. Unlock it to continue."
 msgstr "Backup restored. Unlock it to continue."
 

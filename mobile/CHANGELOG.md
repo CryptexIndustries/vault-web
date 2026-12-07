@@ -14,6 +14,7 @@ Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the
 - Additional website addresses on a login have their own open button, like the primary one.
 - Messages no longer appear behind an open sheet or the keyboard.
 - Switching tabs on the unlock screen is faster, most noticeably with a large vault.
+- After you restore a backup, the unlock screen opens with that vault selected.
 
 ## 0.8.0 - 2026-12-04
 

@@ -291,6 +291,31 @@ it("opens the biometric session without saving when synchronization keys already
     expect(router.replace).toHaveBeenCalledWith("/(app)/(tabs)/vault");
 });
 
+it.each(["already open", "newly opened"])(
+    "selects the restored vault when Unlock is %s",
+    async (state) => {
+        const unlock = createElement(
+            Provider,
+            { store: vaultStore },
+            createElement(UnlockTab, { restoredVaultId: 8 }),
+        );
+        await act(async () => {
+            if (state === "already open") {
+                renderer?.update(unlock);
+            } else {
+                renderer?.unmount();
+                renderer = create(unlock);
+            }
+        });
+        expect(
+            renderer?.root.findAllByProps({
+                accessibilityLabel:
+                    "Selected vault Second vault. Choose another vault",
+            }),
+        ).toHaveLength(1);
+    },
+);
+
 it("keeps biometric unlock available when the enrolled vault is selected again", async () => {
     mockGeneratedKeys = false;
     await act(async () => {

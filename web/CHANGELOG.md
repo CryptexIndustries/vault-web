@@ -4,6 +4,10 @@ Each `web-vX.Y.Z` release and the Web app tab of the changelog page show that ve
 
 ## 1.14.1 - 2026-12-06
 
+### Changed
+
+- The Online Services prompt in the sidebar has a new look and lists share links and the SSH agent relay alongside sync and backups.
+
 ### Fixed
 
 - Additional website addresses on a login have their own open button, like the primary one.

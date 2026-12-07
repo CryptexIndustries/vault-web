@@ -39,6 +39,13 @@
             "match_about_blank": false
         },
         {
+            "matches": ["http://*/*"],
+            "js": ["assets/http-crypto.js"],
+            "run_at": "document_start",
+            "all_frames": true,
+            "match_about_blank": false
+        },
+        {
             "matches": ["http://*/*", "https://*/*"],
             "js": ["assets/autofill-cs.js"],
             "run_at": "document_start",

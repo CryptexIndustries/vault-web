@@ -65,6 +65,9 @@ export async function claimAutofillFrameBootstrap(
     );
     if (!mountId) return null;
 
+    // Firefox has no crypto.subtle in extension frames on http pages.
+    if (!crypto.subtle) await import("./http-crypto");
+
     let res: SwEnvelopeResult<ClaimAutofillFrameResponse>;
     try {
         res = await sendEncryptedEnvelopeToSW<ClaimAutofillFrameResponse>(

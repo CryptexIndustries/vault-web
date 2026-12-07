@@ -90,6 +90,9 @@ describe("passkey assertion RP ID validation", () => {
 
     it("rejects WebAuthn on an insecure non-loopback origin", () => {
         expect(resolveValidRpId(origin("http://example.com"))).toBeNull();
+        expect(
+            resolveValidRpId(origin("http://127.example.com"), "example.com"),
+        ).toBeNull();
     });
 });
 

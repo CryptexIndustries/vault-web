@@ -13,6 +13,11 @@ all_frames: true
 match_about_blank: false
 ```
 
+Plain `http:` pages have no `crypto.subtle`, which encrypted service worker
+messages need. The manifest loads a replacement there first,
+`assets/http-crypto.js` (`vite.config.http-crypto.ts`). In Firefox the panel
+iframes on those pages lack it too, so they import the same module.
+
 ## Runtime gating (`autofill-cs.ts`)
 
 Before bootstrap:

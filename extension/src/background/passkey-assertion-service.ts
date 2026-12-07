@@ -84,7 +84,7 @@ export function resolveValidRpId(
     const loopback =
         source.hostname === "localhost" ||
         source.hostname.endsWith(".localhost") ||
-        source.hostname.startsWith("127.") ||
+        /^127(\.\d+){3}$/u.test(source.hostname) ||
         source.hostname === "[::1]";
     if (
         source.protocol !== "https:" &&

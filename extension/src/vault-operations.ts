@@ -5,16 +5,12 @@ import {
     connectedAgentsToTransport,
 } from "@cryptex-industries/vault-core/vault-utils/connected-agents";
 
-import {
-    EncryptedEnvelope,
-    MessageType,
-    PlaintextEnvelope,
-} from "./types/sw-messaging";
+import { MessageType } from "./types/sw-messaging";
 import {
     decryptResponseEnvelope,
     isEncryptedEnvelope,
 } from "./utils/session-utils";
-import { createPopupEnvelope } from "./utils/sw-envelope-client";
+import { createPopupEnvelope, sendEnvelope } from "./utils/sw-envelope-client";
 import { syncLog } from "./utils/ext-logging";
 
 export type ServerPublicKey = {
@@ -62,8 +58,7 @@ const getItems = async (
         serverPublicKey,
     );
 
-    const res: EncryptedEnvelope | PlaintextEnvelope =
-        await chrome.runtime.sendMessage(envelope);
+    const res = await sendEnvelope(envelope);
     if (isEncryptedEnvelope(res)) {
         const decryptedPayload = await decryptResponseEnvelope<
             | { ok: false; error: string }
@@ -127,8 +122,7 @@ const getVersionVectors = async (
         serverPublicKey,
     );
 
-    const res: EncryptedEnvelope | PlaintextEnvelope =
-        await chrome.runtime.sendMessage(envelope);
+    const res = await sendEnvelope(envelope);
     if (isEncryptedEnvelope(res)) {
         const decryptedPayload = await decryptResponseEnvelope<
             | { ok: false; error: string }
@@ -202,8 +196,7 @@ export const getSynchronizationConfig = async (
         serverPublicKey,
     );
 
-    const res: EncryptedEnvelope | PlaintextEnvelope =
-        await chrome.runtime.sendMessage(envelope);
+    const res = await sendEnvelope(envelope);
     if (isEncryptedEnvelope(res)) {
         const decryptedPayload = await decryptResponseEnvelope<
             | { ok: false; error: string }
@@ -255,8 +248,7 @@ const updateItems = async (
         serverPublicKey,
     );
 
-    const res: EncryptedEnvelope | PlaintextEnvelope =
-        await chrome.runtime.sendMessage(envelope);
+    const res = await sendEnvelope(envelope);
 
     if (isEncryptedEnvelope(res)) {
         const decryptedPayload = await decryptResponseEnvelope<

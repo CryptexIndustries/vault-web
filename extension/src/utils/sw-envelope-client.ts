@@ -18,6 +18,7 @@ import {
     createEncryptedEnvelope,
     createPlaintextEnvelope,
     decryptResponseEnvelope,
+    discardSessionKey,
     isEncryptedEnvelope,
 } from "./session-utils";
 
@@ -122,6 +123,23 @@ export function createPopupEnvelope(
     );
 }
 
+/**
+ * Sends an encrypted envelope, dropping its session key unless the reply needs
+ * it. Callers must pass an encrypted reply to `decryptResponseEnvelope`.
+ */
+export async function sendEnvelope(
+    envelope: EncryptedEnvelope,
+): Promise<EncryptedEnvelope | PlaintextEnvelope> {
+    let keepKey = false;
+    try {
+        const response = await chrome.runtime.sendMessage(envelope);
+        keepKey = isEncryptedEnvelope(response);
+        return response;
+    } finally {
+        if (!keepKey) discardSessionKey(envelope.requestId);
+    }
+}
+
 export type SwEnvelopeResult<T> =
     | { ok: true; payload: T }
     | { ok: false; code?: string; error: string };
@@ -143,8 +161,7 @@ async function sendOnce<T>(
         detectEnvelopeOrigin(),
     );
 
-    const response: EncryptedEnvelope | PlaintextEnvelope =
-        await chrome.runtime.sendMessage(envelope);
+    const response = await sendEnvelope(envelope);
 
     if (isEncryptedEnvelope(response)) {
         const decrypted = await decryptResponseEnvelope<T>(

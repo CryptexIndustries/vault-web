@@ -15,12 +15,10 @@ import { Toaster } from "@/components/ui/sonner";
 import { CryptexLogoMark } from "./components/cryptex-logo-mark";
 
 import {
-    EncryptedEnvelope,
     MessageType,
     type GetPendingPasskeyAssertionResponse,
     type PendingPasskeyAssertion,
     type PendingSavePrompt,
-    type PlaintextEnvelope,
 } from "./types/sw-messaging";
 import {
     decryptResponseEnvelope,
@@ -35,6 +33,7 @@ import {
     createPopupEnvelope,
     getServerPublicKey,
     sendEncryptedEnvelopeToSW,
+    sendEnvelope,
 } from "./utils/sw-envelope-client";
 
 const WEBSITE_URL = "https://cryptex-vault.com";
@@ -307,8 +306,7 @@ const App = () => {
             serverPublicKey,
         );
 
-        const res: EncryptedEnvelope | PlaintextEnvelope =
-            await chrome.runtime.sendMessage(envelope);
+        const res = await sendEnvelope(envelope);
 
         if (isEncryptedEnvelope(res)) {
             const decryptedPayload = await decryptResponseEnvelope<
@@ -381,8 +379,7 @@ const App = () => {
             serverPublicKey,
         );
 
-        const res: EncryptedEnvelope | PlaintextEnvelope =
-            await chrome.runtime.sendMessage(envelope);
+        const res = await sendEnvelope(envelope);
 
         if (isEncryptedEnvelope(res)) {
             const decryptedPayload = await decryptResponseEnvelope<

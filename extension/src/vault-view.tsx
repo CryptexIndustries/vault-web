@@ -57,12 +57,10 @@ import {
     CreateDirectoryRequest,
     CredentialDraft,
     DeleteDirectoryRequest,
-    EncryptedEnvelope,
     GetActivePageOriginResponse,
     GetCredentialDraftResponse,
     LiteCredential,
     MessageType,
-    PlaintextEnvelope,
     SaveCredentialDraftRequest,
     SyncSetLastSyncRequest,
     UpdateDirectoryRequest,
@@ -146,6 +144,7 @@ import { syncLog, uiLog, vaultLog } from "./utils/ext-logging";
 import {
     createPopupEnvelope,
     sendEncryptedEnvelopeToSW,
+    sendEnvelope,
 } from "./utils/sw-envelope-client";
 import { credentialMatchesSearch } from "./utils/credential-search";
 
@@ -1032,8 +1031,7 @@ const VaultView: React.FC<VaultViewProps> = ({
             serverPublicKey,
         );
 
-        const res: EncryptedEnvelope | PlaintextEnvelope =
-            await chrome.runtime.sendMessage(envelope);
+        const res = await sendEnvelope(envelope);
         if (isEncryptedEnvelope(res)) {
             const decryptedPayload = await decryptResponseEnvelope<
                 | { ok: true; credential: LiteCredential }
@@ -1150,8 +1148,7 @@ const VaultView: React.FC<VaultViewProps> = ({
             serverPublicKey,
         );
 
-        const res: EncryptedEnvelope | PlaintextEnvelope =
-            await chrome.runtime.sendMessage(envelope);
+        const res = await sendEnvelope(envelope);
 
         if (isEncryptedEnvelope(res)) {
             const decryptedPayload = await decryptResponseEnvelope<
@@ -1270,8 +1267,7 @@ const VaultView: React.FC<VaultViewProps> = ({
             serverPublicKey,
         );
 
-        const res: EncryptedEnvelope | PlaintextEnvelope =
-            await chrome.runtime.sendMessage(envelope);
+        const res = await sendEnvelope(envelope);
         if (isEncryptedEnvelope(res)) {
             const decryptedPayload = await decryptResponseEnvelope<
                 { ok: true } | { ok: false; error: string }
@@ -1310,8 +1306,7 @@ const VaultView: React.FC<VaultViewProps> = ({
             null,
             serverPublicKey,
         );
-        const response: EncryptedEnvelope | PlaintextEnvelope =
-            await chrome.runtime.sendMessage(envelope);
+        const response = await sendEnvelope(envelope);
         if (!isEncryptedEnvelope(response)) return;
         const decrypted = await decryptResponseEnvelope<
             | { ok: true; directories: VaultUtilTypes.Directory[] }
@@ -1331,8 +1326,7 @@ const VaultView: React.FC<VaultViewProps> = ({
             serverPublicKey,
         );
 
-        const res: EncryptedEnvelope | PlaintextEnvelope =
-            await chrome.runtime.sendMessage(envelope);
+        const res = await sendEnvelope(envelope);
 
         if (isEncryptedEnvelope(res)) {
             const decryptedPayload = await decryptResponseEnvelope<
@@ -1568,8 +1562,7 @@ const VaultView: React.FC<VaultViewProps> = ({
             serverPublicKey,
         );
 
-        const res: EncryptedEnvelope | PlaintextEnvelope =
-            await chrome.runtime.sendMessage(envelope);
+        const res = await sendEnvelope(envelope);
 
         if (isEncryptedEnvelope(res)) {
             const decryptedPayload = await decryptResponseEnvelope<
@@ -1626,8 +1619,7 @@ const VaultView: React.FC<VaultViewProps> = ({
                 serverPublicKey,
             );
 
-            const res: EncryptedEnvelope | PlaintextEnvelope =
-                await chrome.runtime.sendMessage(envelope);
+            const res = await sendEnvelope(envelope);
 
             if (isEncryptedEnvelope(res)) {
                 const decryptedPayload = await decryptResponseEnvelope<{
@@ -1739,15 +1731,13 @@ const VaultView: React.FC<VaultViewProps> = ({
     const _requestCredential = async (id: string) => {
         if (!serverPublicKey) return err("NO_PUBLIC_KEY_AVAILABLE");
 
-        const envelope: EncryptedEnvelope | PlaintextEnvelope =
-            await createPopupEnvelope(
-                MessageType.GetCredential,
-                { id: id },
-                serverPublicKey,
-            );
+        const envelope = await createPopupEnvelope(
+            MessageType.GetCredential,
+            { id: id },
+            serverPublicKey,
+        );
 
-        const res: EncryptedEnvelope | PlaintextEnvelope =
-            await chrome.runtime.sendMessage(envelope);
+        const res = await sendEnvelope(envelope);
 
         if (isEncryptedEnvelope(res)) {
             const decryptedPayload = await decryptResponseEnvelope<

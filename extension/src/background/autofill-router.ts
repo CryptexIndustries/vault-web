@@ -31,7 +31,7 @@ import {
     SaveCredentialPromptRequest,
 } from "../types/sw-messaging";
 
-const PENDING_SAVE_KEY = "PENDING_SAVE";
+export const PENDING_SAVE_KEY = "PENDING_SAVE";
 const PENDING_SAVE_TTL_MS = 5 * 60 * 1000;
 const SAVE_BADGE = "+";
 
@@ -230,7 +230,10 @@ function credentialMatchesRequestOrigin(
  */
 export async function handleSaveCredentialPrompt(
     payload: SaveCredentialPromptRequest | null | undefined,
+    sender: chrome.runtime.MessageSender,
 ): Promise<{ ok: boolean; error?: string }> {
+    const tabId = sender.tab?.id;
+    if (tabId == null) return { ok: false, error: "TAB_UNAVAILABLE" };
     if (
         !payload ||
         typeof payload.host !== "string" ||
@@ -253,50 +256,76 @@ export async function handleSaveCredentialPrompt(
         username: payload.username ?? "",
         password: payload.password,
         passkey: payload.passkey,
+        tabId,
         stashedAt: Date.now(),
     };
 
-    await chrome.storage.session.set({ [PENDING_SAVE_KEY]: prompt });
-
-    try {
-        await chrome.action.setBadgeText({ text: SAVE_BADGE });
-        await chrome.action.setBadgeBackgroundColor({ color: "#22c55e" });
-    } catch (err) {
-        console.debug("[SW] setBadge failed", err);
-    }
-
+    await updatePendingSaves((pending) => [
+        ...pending.filter((other) => other.tabId !== tabId),
+        prompt,
+    ]);
     return { ok: true };
 }
 
-export async function handleGetPendingSavePrompt(): Promise<{
+/**
+ * A page gets only the prompt its own tab stashed, whatever host the tab is on
+ * now. The popup gets the newest from any tab, which may have closed since.
+ */
+export async function handleGetPendingSavePrompt(
+    sender: chrome.runtime.MessageSender,
+): Promise<{
     ok: true;
     prompt: PendingSavePrompt | null;
 }> {
-    const data = await chrome.storage.session.get([PENDING_SAVE_KEY]);
-    const raw = data[PENDING_SAVE_KEY] as PendingSavePrompt | undefined;
-    if (!raw) return { ok: true, prompt: null };
-    if (Date.now() - raw.stashedAt > PENDING_SAVE_TTL_MS) {
-        await chrome.storage.session.remove(PENDING_SAVE_KEY);
-        await clearSaveBadge();
-        return { ok: true, prompt: null };
-    }
-    return { ok: true, prompt: raw };
+    const pending = await updatePendingSaves();
+    const prompt = sender.url?.startsWith(chrome.runtime.getURL("/popup.html"))
+        ? pending.at(-1)
+        : pending.find(({ tabId }) => tabId === sender.tab?.id);
+    return { ok: true, prompt: prompt ?? null };
 }
 
-export async function handleConsumePendingSavePrompt(): Promise<{
+export async function handleConsumePendingSavePrompt(
+    payload: { tabId?: number },
+    sender: chrome.runtime.MessageSender,
+): Promise<{
     ok: true;
 }> {
-    await chrome.storage.session.remove(PENDING_SAVE_KEY);
-    await clearSaveBadge();
+    // The in-page panel sends no tabId. Its prompt is its own tab's.
+    const tabId = payload.tabId ?? sender.tab?.id;
+    await updatePendingSaves((pending) =>
+        pending.filter((prompt) => prompt.tabId !== tabId),
+    );
     return { ok: true };
 }
 
-async function clearSaveBadge(): Promise<void> {
-    try {
-        await chrome.action.setBadgeText({ text: "" });
-    } catch (err) {
-        console.debug("[SW] clear badge failed", err);
-    }
+/**
+ * Drops expired prompts, applies any change, and returns the prompts left,
+ * oldest first. The lock keeps an update from overwriting another tab's or
+ * restoring prompts that locking the vault cleared.
+ */
+function updatePendingSaves(
+    change?: (pending: PendingSavePrompt[]) => PendingSavePrompt[],
+): Promise<PendingSavePrompt[]> {
+    return navigator.locks.request(PENDING_SAVE_KEY, async () => {
+        const data = await chrome.storage.session.get([PENDING_SAVE_KEY]);
+        const stored = (data[PENDING_SAVE_KEY] ?? []) as PendingSavePrompt[];
+        const fresh = stored.filter(
+            ({ stashedAt }) => Date.now() - stashedAt <= PENDING_SAVE_TTL_MS,
+        );
+        if (!change && fresh.length === stored.length) return fresh;
+
+        const pending = change?.(fresh) ?? fresh;
+        await chrome.storage.session.set({ [PENDING_SAVE_KEY]: pending });
+        try {
+            await chrome.action.setBadgeText({
+                text: pending.length ? SAVE_BADGE : "",
+            });
+            await chrome.action.setBadgeBackgroundColor({ color: "#22c55e" });
+        } catch (err) {
+            console.debug("[SW] setBadge failed", err);
+        }
+        return pending;
+    });
 }
 
 export async function handleOpenPopup(): Promise<{

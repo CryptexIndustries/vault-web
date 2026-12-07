@@ -251,7 +251,11 @@ Sensitive paths:
 - `GetCredentialsForOrigin` derives the page URL from the content-script sender.
 - `GetCredentialSecret` / `GenerateTOTP` repeat the shared URL policy before
   releasing secrets.
-- `SaveCredentialPrompt` stashes the password in session storage for 5 minutes.
+- `SaveCredentialPrompt` stashes the password in session storage for 5 minutes,
+  one prompt per tab.
+- `GetPendingSavePrompt` gives a page only its own tab's prompt, even after a
+  redirect to another host. The toolbar popup gets the newest prompt from any
+  tab, including a closed one.
 - `GetState` reveals vault locked/unlocked state to the page.
 
 ## Save-on-submit flow

@@ -106,7 +106,10 @@ but shares the DOM.
 probe `GetState` (locked/unlocked). Host can trigger `SaveCredentialPrompt` with
 arbitrary data (user must confirm in save UI). A host can invoke WebAuthn and
 cause the toolbar popup to open, but the popup is extension-controlled and the
-vault password never enters the host tab.
+vault password never enters the host tab. A login can redirect to another host,
+so any site opened in the same tab within 5 minutes also gets the pending save
+prompt, password included. It goes to our content script there, and the site's
+own scripts can't read it.
 
 ### B2 — Extension contexts ↔ service worker
 
@@ -451,7 +454,7 @@ holds the whole vault.
 | P1       | In-page vault-password prompt is visually spoofable | Fixed             | Confirmation now lives in the toolbar popup                                                        | Milivoj Bošnjak (8l4cksmith) |
 | P1       | Extension sync `VaultOperations` incomplete         | Fixed             | Full bridge + cached `SyncGetConfiguration`                                                        | Milivoj Bošnjak (8l4cksmith) |
 | P2       | `window.open` without `noopener` on credential URLs | Fixed             | `noopener,noreferrer` on credential URL opens                                                      | Milivoj Bošnjak (8l4cksmith) |
-| P2       | Pending save password in session (5 min)            | Accepted          | Bounded TTL; user confirmation required                                                            | Milivoj Bošnjak (8l4cksmith) |
+| P2       | Pending save password in session (5 min)            | Accepted          | Bounded TTL; limited to the login's tab and the popup; user confirmation required                  | Milivoj Bošnjak (8l4cksmith) |
 | P2       | Draft password in session (unlocked window)         | Accepted          | Session-scoped; explicit discard confirmation; shape-validated at SW boundary                      | Milivoj Bošnjak (8l4cksmith) |
 | P2       | OS device private key in session                    | Accepted          | Enables refresh; cleared on lock                                                                   | Milivoj Bošnjak (8l4cksmith) |
 | P2       | Web/SW auth-session split for signaling/TURN        | Fixed             | `onlineServicesSessionPort` + tRPC/SW proxy                                                        | Milivoj Bošnjak (8l4cksmith) |

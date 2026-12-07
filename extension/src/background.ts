@@ -66,6 +66,7 @@ import {
     handleGetPendingSavePrompt,
     handleOpenPopup,
     handleSaveCredentialPrompt,
+    PENDING_SAVE_KEY,
     toLiteCredential,
     toSearchableLiteCredential,
 } from "./background/autofill-router";
@@ -1553,15 +1554,15 @@ async function processMessageUncoordinated(
             }
 
             case MessageType.SaveCredentialPrompt: {
-                return await handleSaveCredentialPrompt(payload);
+                return await handleSaveCredentialPrompt(payload, sender);
             }
 
             case MessageType.GetPendingSavePrompt: {
-                return await handleGetPendingSavePrompt();
+                return await handleGetPendingSavePrompt(sender);
             }
 
             case MessageType.ConsumePendingSavePrompt: {
-                return await handleConsumePendingSavePrompt();
+                return await handleConsumePendingSavePrompt(payload, sender);
             }
 
             case MessageType.GetCredentialDraft: {
@@ -2246,7 +2247,10 @@ async function clearSessionStorage(): Promise<void> {
     }
     await clearAllVaultKeyMaterial();
     await backupBlobStore.clear();
-    await chrome.storage.session.clear();
+    // updatePendingSaves() writes back what it read, so it can't run during this.
+    await navigator.locks.request(PENDING_SAVE_KEY, () =>
+        chrome.storage.session.clear(),
+    );
     sessionVaultRead = null;
 }
 

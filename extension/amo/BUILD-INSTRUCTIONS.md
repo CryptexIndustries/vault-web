@@ -9,7 +9,7 @@ them out.
 
 - Linux x86_64. Our release pipeline rebuilds both add-ons from this archive on
   Ubuntu and checks that the output matches the uploaded packages.
-- Node.js 24.22.2
+- Node.js 24.23.0
 - pnpm 11.28.9, for example `npm install --global pnpm@11.28.9`
 - Internet access for the dependency install
 

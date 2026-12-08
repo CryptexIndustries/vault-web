@@ -15,6 +15,7 @@ Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the
 - Additional website addresses on a login have their own open button, like the primary one.
 - You can select and copy text in an item's notes.
 - Messages no longer appear behind an open sheet or the keyboard.
+- On Android phones with navigation buttons, the buttons no longer cover the unlock screen's tabs, and the bar behind them no longer turns white.
 - Changing the length of a long generated password no longer freezes the app.
 - The password generator in iOS AutoFill no longer shows a hyphen that isn't in the password when a long one wraps.
 - Switching tabs on the unlock screen is faster, most noticeably with a large vault.

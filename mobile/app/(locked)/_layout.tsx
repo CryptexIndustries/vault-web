@@ -15,8 +15,6 @@ import { isVaultUnlockedAtom } from "@/utils/atoms";
 import { useVaultScreenPrivacy } from "@/hooks/use-vault-screen-privacy";
 import { colors } from "@/theme";
 
-const TAB_BAR_HEIGHT = 88;
-
 function LockedNavIcon({
     icon: NavIcon,
     focused,
@@ -42,8 +40,9 @@ export default function LockedLayout() {
     const adaptiveScreenOptions = useAdaptiveTabScreenOptions();
     const insets = useSafeAreaInsets();
     const isRail = adaptiveScreenOptions.tabBarPosition === "left";
-    // The bottom tab bar's height includes the safe area.
-    useSnackbarFloor(isRail ? 0 : TAB_BAR_HEIGHT - insets.bottom, {
+    // Includes the safe area, so it grows to keep the tabs above navigation buttons.
+    const tabBarHeight = Math.max(88, 64 + insets.bottom);
+    useSnackbarFloor(isRail ? 0 : tabBarHeight - insets.bottom, {
         underKeyboard: true,
         left: isRail ? TABLET_RAIL_WIDTH : 0,
     });
@@ -57,7 +56,7 @@ export default function LockedLayout() {
             {
                 ...(isRail
                     ? {}
-                    : { height: TAB_BAR_HEIGHT, minHeight: TAB_BAR_HEIGHT }),
+                    : { height: tabBarHeight, minHeight: tabBarHeight }),
                 backgroundColor: colors.navigation,
                 borderTopColor: colors.border,
                 ...(isRail ? {} : { paddingTop: 8, paddingBottom: 3 }),

@@ -13,6 +13,7 @@ Each `web-vX.Y.Z` release and the Web app tab of the changelog page show that ve
 ### Fixed
 
 - Additional website addresses on a login have their own open button, like the primary one.
+- Self-hosting: the Caddy, coturn and web images include current security fixes. Copy the new `caddy` and `coturn` image lines from `compose.yaml`, then pull and recreate those containers.
 
 ## 1.14.0 - 2026-12-04
 

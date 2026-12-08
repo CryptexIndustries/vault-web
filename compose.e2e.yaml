@@ -31,15 +31,13 @@ services:
             SOKETI_DEFAULT_APP_ENABLE_CLIENT_MESSAGES: "true"
 
     turn:
-        image: coturn/coturn:4.6.3@sha256:71c3c990283385567f11794ee692e3a47b66fd9b0bb39e42afbe776e331dd888
+        image: coturn/coturn:4.19.2@sha256:ccdbc51e6f072130b0fc9eebda21f8d026d0a25581746c52557e887818011a3f
         command:
             - --listening-port=3478
             - --realm=cryptex-e2e.local
             - --lt-cred-mech
             - --user=e2e:e2e-turn-password
             - --no-tls
-            - --no-dtls
-            - --no-cli
             - --log-file=stdout
 
     # S3-compatible storage for the backup destination tests. Each test makes
@@ -58,7 +56,7 @@ services:
             retries: 30
 
     garage-tls:
-        image: caddy:2.10-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+        image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
         volumes:
             - ./e2e/garage/Caddyfile:/etc/caddy/Caddyfile:ro
             - ./e2e/garage/tls:/etc/caddy/tls:ro

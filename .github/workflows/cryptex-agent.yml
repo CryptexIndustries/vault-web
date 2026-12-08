@@ -5,9 +5,15 @@ name: cryptex-agent
 # services/cmd/cryptex-agent/CHANGELOG.md. Publishing the draft is a manual
 # step. Publishing it runs the Homebrew jobs, and the AUR job (disabled until
 # the AUR package exists).
+# Other pushes and pull requests only run the macOS tests, and only when
+# services change: GitHub often has no free Mac, which fails the run.
 on:
     push:
+        branches: [master, development]
         tags: ["cryptex-agent-v*"]
+        paths: ["services/**", ".github/workflows/cryptex-agent.yml"]
+    pull_request:
+        paths: ["services/**", ".github/workflows/cryptex-agent.yml"]
     release:
         types: [published]
 
@@ -21,7 +27,7 @@ concurrency:
 jobs:
     tarballs:
         name: Build ${{ matrix.arch }} tarball
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && github.ref_type == 'tag'
         runs-on: ubuntu-latest
         timeout-minutes: 15
         container:
@@ -69,7 +75,7 @@ jobs:
     # no tarball here. A failure still stops the release.
     macos:
         name: Test on macOS
-        if: github.event_name == 'push'
+        if: github.event_name != 'release'
         runs-on: macos-latest
         timeout-minutes: 15
         defaults:

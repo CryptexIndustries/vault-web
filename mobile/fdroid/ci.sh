@@ -119,11 +119,13 @@ PY
 sdkmanager --sdk_root="$ANDROID_HOME" 'ndk;27.1.12297006'
 cd /build/fdroid
 fdroid fetchsrclibs "$app_id:$version_code"
-# The same Gradle download retries as the smoke and Play jobs.
-mkdir -p /home/vagrant/.gradle
+# The same Gradle download settings as the smoke and Play jobs.
+mkdir -p /home/vagrant/.gradle/init.d
+cp /app/mobile/scripts/maven-central-mirror.gradle /home/vagrant/.gradle/init.d/
 printf '%s\n' \
   systemProp.org.gradle.internal.repository.max.tentatives=8 \
   systemProp.org.gradle.internal.repository.initial.backoff=2000 \
+  org.gradle.logging.level=info \
   >> /home/vagrant/.gradle/gradle.properties
 chown -R vagrant:vagrant /build "$fdroid_tools" "$ANDROID_HOME" /home/vagrant/.gradle
 sudo -H --user vagrant --preserve-env=PATH,PYTHONPATH,ANDROID_HOME \

@@ -141,11 +141,12 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Retry Gradle downloads
+      - name: Configure Gradle downloads
         # Gradle home properties reach every Gradle JVM, and the release build
         # scripts drop GRADLE_OPTS. Waits start at 2 s and double, about 4 minutes in all.
         run: |
-          mkdir -p ~/.gradle
+          mkdir -p ~/.gradle/init.d
+          cp mobile/scripts/maven-central-mirror.gradle ~/.gradle/init.d/
           printf '%s\n' \
             systemProp.org.gradle.internal.repository.max.tentatives=8 \
             systemProp.org.gradle.internal.repository.initial.backoff=2000 \
@@ -184,7 +185,8 @@ jobs:
 
       - name: Build test-only E2E APK
         env:
-          GRADLE_OPTS: '-Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=2048m -Dfile.encoding=UTF-8"'
+          # Only the info level logs why a download failed.
+          GRADLE_OPTS: '-Dorg.gradle.logging.level=info -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=2048m -Dfile.encoding=UTF-8"'
           ORG_GRADLE_PROJECT_reactNativeArchitectures: x86_64
           EXPO_PUBLIC_CLOUD_ENABLED: "false"
           EXPO_PUBLIC_APP_URL: "http://10.0.2.2:43110"
@@ -585,6 +587,8 @@ jobs:
           CRYPTEX_ASC_API_ISSUER_ID: ${{ secrets.CRYPTEX_ASC_API_ISSUER_ID }}
           CRYPTEX_ASC_API_KEY: ${{ secrets.CRYPTEX_ASC_API_KEY }}
           UPLOAD: ${{ github.event_name == 'push' && '--upload' || '' }}
+          # React Native's pods download from here instead of Maven Central, which rate-limits CI.
+          ENTERPRISE_REPOSITORY: https://maven-central.storage-download.googleapis.com/maven2
         run: pnpm mobile:build -- --platform ios --build-number "$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" $UPLOAD
 
       - name: Upload the signed dry run IPA

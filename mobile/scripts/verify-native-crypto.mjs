@@ -67,6 +67,8 @@ const report = execFileSync(
         ":app:dependencies",
         "--configuration",
         "releaseRuntimeClasspath",
+        // CI logs at info level, which would mix log lines into the report.
+        "--quiet",
         "--console=plain",
     ],
     {

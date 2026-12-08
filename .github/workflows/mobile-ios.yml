@@ -47,4 +47,7 @@ jobs:
           xcrun simctl list devices available
 
       - name: Build and install the dev client
+        env:
+          # React Native's pods download from here instead of Maven Central, which rate-limits CI.
+          ENTERPRISE_REPOSITORY: https://maven-central.storage-download.googleapis.com/maven2
         run: pnpm mobile:build -- --dev --platform ios

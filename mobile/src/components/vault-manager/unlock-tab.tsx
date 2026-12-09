@@ -1,6 +1,7 @@
 import {
     useCallback,
     useEffect,
+    useEffectEvent,
     useRef,
     useState,
     type RefObject,
@@ -95,10 +96,9 @@ import {
     VaultEntryFieldError,
     VaultEntryTextButton,
 } from "@/components/vault-entry-ui";
-import { useScrollToNode } from "@/components/keyboard-scroll";
 
 type UnlockTabProps = {
-    onFeedback?: (message: string) => void;
+    onFeedback: (message: string) => void;
     returnTo?: string;
     restoredVaultId?: number;
     onVaultDeleted?: () => void;
@@ -126,7 +126,6 @@ export function UnlockTab({
     const [useRecovery, setUseRecovery] = useState(false);
     const [recoveryCode, setRecoveryCode] = useState("");
     const [loading, setLoading] = useState(false);
-    const [error, setError] = useState("");
     const [fieldErrors, setFieldErrors] = useState({
         passphrase: "",
         additionalKeyProtection: "",
@@ -135,8 +134,14 @@ export function UnlockTab({
         newPassword: "",
         confirmPassword: "",
     });
-    const [biometricOk, setBiometricOk] = useState(false);
-    const [secureDekEnrolled, setSecureDekEnrolled] = useState(false);
+    const [biometricOk, setBiometricOk] = useState<boolean | null>(null);
+    const [enrollment, setEnrollment] = useState<{
+        id: number;
+        enrolled: boolean;
+    } | null>(null);
+    // Set on mount (launch or lock) and on a vault pick or restore. The next
+    // finished check then prompts for biometrics or focuses the password.
+    const [autoUnlock, setAutoUnlock] = useState(true);
     const [manageOpen, setManageOpen] = useState(false);
     const [deleteTarget, setDeleteTarget] = useState<{
         id: number;
@@ -145,7 +150,6 @@ export function UnlockTab({
     const [vaultPickerOpen, setVaultPickerOpen] = useState(false);
     const [managedName, setManagedName] = useState("");
     const [managedDescription, setManagedDescription] = useState("");
-    const [manageError, setManageError] = useState("");
 
     const [pendingRecovery, setPendingRecovery] =
         useState<PendingRecovery | null>(null);
@@ -167,11 +171,7 @@ export function UnlockTab({
     const managedNameRef = useRef<TextInput>(null);
     const newPasswordRef = useRef<TextInput>(null);
     const confirmPasswordRef = useRef<TextInput>(null);
-    const errorRef = useRef<View>(null);
-    const sheetErrorRef = useRef<View>(null);
-    const manageErrorRef = useRef<View>(null);
     const biometricAttemptRef = useRef(0);
-    const scrollToNode = useScrollToNode();
 
     useEffect(
         () => () => {
@@ -179,21 +179,6 @@ export function UnlockTab({
         },
         [],
     );
-
-    useEffect(() => {
-        if (!error) return;
-        requestAnimationFrame(() =>
-            scrollToNode(
-                pendingRecovery ? sheetErrorRef.current : errorRef.current,
-                48,
-            ),
-        );
-    }, [error, pendingRecovery, scrollToNode]);
-
-    useEffect(() => {
-        if (!manageError) return;
-        requestAnimationFrame(() => scrollToNode(manageErrorRef.current, 48));
-    }, [manageError, scrollToNode]);
 
     const setFieldError = (
         field: keyof typeof fieldErrors,
@@ -237,22 +222,23 @@ export function UnlockTab({
     }, []);
 
     useEffect(() => {
-        if (restoredVaultId != null) selectVault(restoredVaultId);
+        if (restoredVaultId == null) return;
+        selectVault(restoredVaultId);
+        setAutoUnlock(true);
     }, [restoredVaultId, selectVault]);
 
     useEffect(() => {
         biometricAttemptRef.current += 1;
         let current = true;
-        setSecureDekEnrolled(false);
         if (selectedId == null) {
             return;
         }
         void isSecureDekEnrolled(selectedId).then(
             (enrolled) => {
-                if (current) setSecureDekEnrolled(enrolled);
+                if (current) setEnrollment({ id: selectedId, enrolled });
             },
             () => {
-                if (current) setSecureDekEnrolled(false);
+                if (current) setEnrollment({ id: selectedId, enrolled: false });
             },
         );
         return () => {
@@ -261,6 +247,8 @@ export function UnlockTab({
     }, [selectedId]);
 
     const selected = vaults.find((v) => v.DBIndex === selectedId);
+    const secureDekEnrolled =
+        enrollment?.id === selectedId && enrollment.enrolled;
     const selectedMemLimit =
         selected?.Blob?.KDFConfigArgon2ID?.memLimit ??
         KeyDerivationConfig_Argon2ID.DEFAULT_MEM_LIMIT;
@@ -277,7 +265,6 @@ export function UnlockTab({
         if (!selected) return;
         setManagedName(selected.Name);
         setManagedDescription(selected.Description);
-        setManageError("");
         clearFieldError("managedName");
         setManageOpen(true);
     };
@@ -292,7 +279,6 @@ export function UnlockTab({
             );
             return;
         }
-        setManageError("");
         const previousName = selected.Name;
         const previousDescription = selected.Description;
         try {
@@ -301,11 +287,11 @@ export function UnlockTab({
             await selected.save(null, new Uint8Array(0));
             setManageOpen(false);
             await refresh();
-            onFeedback?.(t`Vault details updated.`);
+            onFeedback(t`Vault details updated.`);
         } catch {
             selected.Name = previousName;
             selected.Description = previousDescription;
-            setManageError(t`Could not save these vault details. Try again.`);
+            onFeedback(t`Could not save these vault details. Try again.`);
         }
     };
 
@@ -331,7 +317,7 @@ export function UnlockTab({
             setManageOpen(false);
             await refresh();
             onVaultDeleted?.();
-            onFeedback?.(t`Vault removed from this device.`);
+            onFeedback(t`Vault removed from this device.`);
         })();
     };
     // deleteTarget clears as the sheet starts closing, so keep the name on screen.
@@ -363,9 +349,8 @@ export function UnlockTab({
     const handleUnlock = async () => {
         // A hardware keyboard can still reach the dimmed form.
         if (damaged) return;
-        setError("");
         if (!selected) {
-            setError(t`Select a vault.`);
+            onFeedback(t`Select a vault.`);
             return;
         }
         const next = {
@@ -395,7 +380,7 @@ export function UnlockTab({
             return;
         }
         if (!useRecovery && webauthnVault) {
-            setError(
+            onFeedback(
                 t`This vault uses WebAuthn PRF. Unlock from desktop, or use recovery code to set a new password.`,
             );
             return;
@@ -490,7 +475,6 @@ export function UnlockTab({
 
     const handleRecoveryRekey = async () => {
         if (!pendingRecovery) return;
-        setError("");
         const next = {
             newPassword: newPassword ? "" : t`Enter a new master password.`,
             confirmPassword: !confirmPassword
@@ -510,7 +494,7 @@ export function UnlockTab({
             return;
         }
         if (factorChoice === "webauthn") {
-            setError(t`WebAuthn PRF is not available on mobile yet.`);
+            onFeedback(t`WebAuthn PRF is not available on mobile yet.`);
             return;
         }
 
@@ -529,7 +513,7 @@ export function UnlockTab({
             });
             if (rekey.isErr()) {
                 const reason = rekey.error;
-                setError(t`Failed to set new password: ${reason}`);
+                onFeedback(t`Failed to set new password: ${reason}`);
                 return;
             }
 
@@ -561,7 +545,7 @@ export function UnlockTab({
                 },
             );
             if (unlock.isErr()) {
-                setError(t`Password set, but unlock failed. Try Unlock tab.`);
+                onFeedback(t`Password set, but unlock failed. Try Unlock tab.`);
                 setPendingRecovery(null);
                 await refresh();
                 return;
@@ -582,7 +566,7 @@ export function UnlockTab({
             setPendingRecovery(null);
             finalizeUnlock(metadata, unlock.value.vault, unlock.value.dek);
         } catch {
-            setError(t`Failed to set new credentials.`);
+            onFeedback(t`Failed to set new credentials.`);
         } finally {
             setLoading(false);
         }
@@ -603,7 +587,7 @@ export function UnlockTab({
         finalizeUnlock(metadata, vault, dek);
     };
 
-    const handleBiometric = async () => {
+    const handleBiometric = async (automatic = false) => {
         if (!selected?.DBIndex || !selected.Blob) return;
         const generation = getVaultSessionGeneration();
         const attempt = ++biometricAttemptRef.current;
@@ -611,16 +595,16 @@ export function UnlockTab({
             biometricAttemptRef.current === attempt &&
             getVaultSessionGeneration() === generation;
         setLoading(true);
-        setError("");
         try {
             const dek = await unlockWithSecureDek(selected.DBIndex);
             if (!isCurrentAttempt()) return;
             if (!dek) {
-                setError(t`Biometric unlock cancelled or unavailable.`);
+                if (!automatic)
+                    onFeedback(t`Biometric unlock cancelled or unavailable.`);
                 return;
             }
             if (!isEnvelopeBlob(selected.Blob) || !selected.Blob.HeaderIV) {
-                setError(t`Vault format does not support biometric unlock.`);
+                onFeedback(t`Vault format does not support biometric unlock.`);
                 return;
             }
             const plainRes = await decryptWithDEK(
@@ -630,7 +614,7 @@ export function UnlockTab({
             );
             if (!isCurrentAttempt()) return;
             if (plainRes.isErr()) {
-                setError(t`Could not decrypt vault with stored key.`);
+                onFeedback(t`Could not decrypt vault with stored key.`);
                 return;
             }
             const vaultRaw = VaultUtilTypes.Vault.decode(plainRes.value);
@@ -663,18 +647,34 @@ export function UnlockTab({
                     await selected.save(vault, dek);
                 } catch {
                     if (!isCurrentAttempt()) return;
-                    setError(t`Unlocked, but failed to persist sync keys.`);
+                    onFeedback(t`Unlocked, but failed to persist sync keys.`);
                     return;
                 }
             }
             if (!isCurrentAttempt()) return;
             finalizeUnlock(selected, vault, dek);
         } catch {
-            if (isCurrentAttempt()) setError(t`Biometric unlock failed.`);
+            if (isCurrentAttempt()) onFeedback(t`Biometric unlock failed.`);
         } finally {
             if (biometricAttemptRef.current === attempt) setLoading(false);
         }
     };
+
+    const runAutoUnlock = useEffectEvent(() => {
+        if (damaged || useRecovery || loading) return;
+        if (biometricOk && secureDekEnrolled) void handleBiometric(true);
+        else requestAnimationFrame(() => passphraseRef.current?.focus());
+    });
+    const autoUnlockReady =
+        autoUnlock &&
+        selected != null &&
+        biometricOk != null &&
+        enrollment?.id === selectedId;
+    useEffect(() => {
+        if (!autoUnlockReady) return;
+        setAutoUnlock(false);
+        runAutoUnlock();
+    }, [autoUnlockReady]);
 
     if (vaults.length === 0) {
         return (
@@ -781,6 +781,7 @@ export function UnlockTab({
             </Pressable>
 
             {damaged ? (
+                // TODO: Move this vault state warning off InlineNotice.
                 <>
                     <InlineNotice
                         className="mb-5"
@@ -804,6 +805,7 @@ export function UnlockTab({
                 }
             >
                 {highMemWarning ? (
+                    // TODO: Move this vault state warning off InlineNotice.
                     <InlineNotice
                         className="mb-4"
                         tone="warning"
@@ -811,6 +813,7 @@ export function UnlockTab({
                     />
                 ) : null}
                 {webauthnVault ? (
+                    // TODO: Move this vault state warning off InlineNotice.
                     <InlineNotice
                         className="mb-4"
                         tone="warning"
@@ -909,12 +912,6 @@ export function UnlockTab({
                     </>
                 )}
 
-                {error ? (
-                    <View ref={errorRef} collapsable={false}>
-                        <InlineNotice tone="error" message={error} />
-                    </View>
-                ) : null}
-
                 <VaultEntryAction
                     className="mt-1"
                     leading={LockKeyhole}
@@ -950,7 +947,6 @@ export function UnlockTab({
                         onPress={() => {
                             const next = !useRecovery;
                             setUseRecovery(next);
-                            setError("");
                             setRecoveryCode("");
                             setFieldErrors((current) => ({
                                 ...current,
@@ -1009,7 +1005,7 @@ export function UnlockTab({
                                     biometricAttemptRef.current += 1;
                                     const nextSelectedId = item.DBIndex ?? null;
                                     if (nextSelectedId !== selectedId) {
-                                        setSecureDekEnrolled(false);
+                                        setAutoUnlock(true);
                                     }
                                     selectVault(nextSelectedId);
                                     setVaultPickerOpen(false);
@@ -1085,7 +1081,6 @@ export function UnlockTab({
                             onChangeText={(value) => {
                                 setManagedName(value);
                                 clearFieldError("managedName");
-                                setManageError("");
                             }}
                             invalid={!!fieldErrors.managedName}
                             accessibilityLabel={t`Edit vault name`}
@@ -1104,24 +1099,12 @@ export function UnlockTab({
                         </Label>
                         <Input
                             value={managedDescription}
-                            onChangeText={(value) => {
-                                setManagedDescription(value);
-                                setManageError("");
-                            }}
+                            onChangeText={setManagedDescription}
                             accessibilityLabel={t`Edit vault description`}
                             className="h-[54px] min-h-[54px] rounded-md border-border bg-transparent px-3.5"
                         />
                     </View>
                 </View>
-                {manageError ? (
-                    <View ref={manageErrorRef} collapsable={false}>
-                        <InlineNotice
-                            autoScroll
-                            tone="error"
-                            message={manageError}
-                        />
-                    </View>
-                ) : null}
                 <DialogFooter>
                     <VaultEntryAction
                         showArrow={false}
@@ -1275,15 +1258,6 @@ export function UnlockTab({
                             value={factorChoice}
                             onChange={setFactorChoice}
                         />
-                        {error ? (
-                            <View ref={sheetErrorRef} collapsable={false}>
-                                <InlineNotice
-                                    autoScroll
-                                    tone="error"
-                                    message={error}
-                                />
-                            </View>
-                        ) : null}
                         <DialogFooter>
                             <VaultEntryAction
                                 loading={loading}

@@ -157,6 +157,8 @@ let mockDek: CryptoKey;
 let mockOtherDek: CryptoKey;
 let mockGeneratedKeys = true;
 let renderer: ReactTestRenderer | undefined;
+const feedback = jest.fn();
+let focused: string[] = [];
 const originalAnimationFrame = Object.getOwnPropertyDescriptor(
     globalThis,
     "requestAnimationFrame",
@@ -199,16 +201,31 @@ beforeEach(async () => {
     mockSave.mockReset().mockResolvedValue(undefined);
     mockGeneratedKeys = true;
     jest.spyOn(Vault.prototype, "upgrade").mockResolvedValue(undefined);
+    feedback.mockReset();
+    focused = [];
+    // The screen prompts for biometrics on open. Most tests start after a cancel.
+    jest.mocked(unlockWithSecureDek).mockResolvedValueOnce(null);
+    await mount();
+});
+async function mount() {
     await act(async () => {
         renderer = create(
             createElement(
                 Provider,
                 { store: vaultStore },
-                createElement(UnlockTab),
+                createElement(UnlockTab, { onFeedback: feedback }),
             ),
+            {
+                createNodeMock: (element) => ({
+                    focus: () =>
+                        focused.push(
+                            (element.props as { testID: string }).testID,
+                        ),
+                }),
+            },
         );
     });
-});
+}
 afterEach(async () => {
     await act(async () => renderer?.unmount());
     renderer = undefined;
@@ -243,15 +260,9 @@ it("keeps the biometric key out of the active session when sync-key persistence 
     expect(isVaultTimeoutSessionActive()).toBe(false);
     expect(vaultStore.get(unlockedVaultMetadataAtom)).toBeNull();
     expect(router.replace).not.toHaveBeenCalled();
-    expect(
-        renderer?.root
-            .findAllByType("Notice" as never)
-            .some(
-                (node) =>
-                    node.props.message ===
-                    "Unlocked, but failed to persist sync keys.",
-            ),
-    ).toBe(true);
+    expect(feedback).toHaveBeenCalledWith(
+        "Unlocked, but failed to persist sync keys.",
+    );
 });
 
 it("installs the biometric session only after the generated keys are saved", async () => {
@@ -297,7 +308,10 @@ it.each(["already open", "newly opened"])(
         const unlock = createElement(
             Provider,
             { store: vaultStore },
-            createElement(UnlockTab, { restoredVaultId: 8 }),
+            createElement(UnlockTab, {
+                onFeedback: feedback,
+                restoredVaultId: 8,
+            }),
         );
         await act(async () => {
             if (state === "already open") {
@@ -347,20 +361,48 @@ it("keeps biometric unlock available when the enrolled vault is selected again",
 it("unlocks each selected vault with its own enrolled key", async () => {
     mockGeneratedKeys = false;
     await pressBiometric();
-    expect(unlockWithSecureDek).toHaveBeenNthCalledWith(1, 7);
+    expect(unlockWithSecureDek).toHaveBeenLastCalledWith(7);
     const firstKey = getVaultDEKFromSession();
     expect(firstKey.isOk() && firstKey.value).toBe(mockDek);
     clearVaultDEKFromSession();
+    // Picking another enrolled vault prompts for it without a tap.
     await act(async () => {
         renderer?.root
             .findByProps({ accessibilityLabel: "Select vault Second vault" })
             .props.onPress();
     });
-    await pressBiometric();
-    expect(unlockWithSecureDek).toHaveBeenNthCalledWith(2, 8);
+    expect(unlockWithSecureDek).toHaveBeenLastCalledWith(8);
     const secondKey = getVaultDEKFromSession();
     expect(secondKey.isOk() && secondKey.value).toBe(mockOtherDek);
     expect(vaultStore.get(unlockedVaultMetadataAtom)).toBe(mockOtherMetadata);
+});
+
+it("opens the enrolled vault with biometrics as soon as the screen opens", async () => {
+    mockGeneratedKeys = false;
+    await act(async () => renderer?.unmount());
+    await mount();
+    expect(unlockWithSecureDek).toHaveBeenLastCalledWith(7);
+    expect(vaultStore.get(unlockedVaultMetadataAtom)).toBe(mockMetadata);
+    expect(router.replace).toHaveBeenCalledWith("/(app)/(tabs)/vault");
+});
+
+it("focuses the master password when the vault has no biometric unlock", async () => {
+    jest.mocked(isSecureDekEnrolled).mockResolvedValue(false);
+    await act(async () => renderer?.unmount());
+    jest.mocked(unlockWithSecureDek).mockClear();
+    await mount();
+    expect(unlockWithSecureDek).not.toHaveBeenCalled();
+    expect(focused).toEqual(["unlock-master-password"]);
+});
+
+it("shows a message only when a prompt the user opened is cancelled", async () => {
+    expect(unlockWithSecureDek).toHaveBeenCalledWith(7);
+    expect(feedback).not.toHaveBeenCalled();
+    jest.mocked(unlockWithSecureDek).mockResolvedValueOnce(null);
+    await pressBiometric();
+    expect(feedback).toHaveBeenCalledWith(
+        "Biometric unlock cancelled or unavailable.",
+    );
 });
 
 it("ignores A's enrollment check after selecting unenrolled B", async () => {

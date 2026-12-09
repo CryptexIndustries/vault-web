@@ -9,6 +9,8 @@ Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the
 - The keyboard stays open while you scroll. Tap an empty area to close it.
 - Confirmations and errors appear in the app's own sheets and messages instead of system dialogs.
 - The password generator for logins remembers your settings on each device.
+- When biometric unlock is on, the app asks for your fingerprint or face on launch, after the vault locks and when you pick another vault. Otherwise the master password field is ready to type in.
+- Unlock screen errors, other than a wrong password or recovery code, appear as a message at the bottom of the screen instead of a box in the form.
 
 ### Fixed
 

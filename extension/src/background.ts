@@ -594,6 +594,7 @@ const VAULT_WRITE_MESSAGE_TYPES: Partial<Record<MessageType, VaultWriteKind>> =
         [MessageType.UpdateDirectory]: "directory.rename",
         [MessageType.DeleteDirectory]: "directory.delete",
         [MessageType.SyncUpdateItems]: "synchronization.apply",
+        [MessageType.SyncSetLastSync]: "synchronization.apply",
         [MessageType.UpdateShareLinks]: "share.update",
         [MessageType.SaveShareSettings]: "share.settings",
         [MessageType.SaveBackupDestinations]: "backup.destinations",

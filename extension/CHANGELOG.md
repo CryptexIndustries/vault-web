@@ -15,6 +15,7 @@ Each `extension-vX.Y.Z` release and the Extension tab of the changelog page show
 - Additional website addresses on a login have their own open button, like the primary one.
 - The prompt to save a login appears after signing in on a site that doesn't load a new page, even when the extension is slow to respond.
 - The prompt to save a login no longer appears in other tabs, and signing in on a second tab no longer replaces the first tab's prompt.
+- The vault stays locked when a sync finishes as it locks.
 - Autofill, the password generator and the save prompt work on plain `http://` sites, such as tools on a local network.
 - Scrolling a long list of logins is smooth in Chrome, Brave and Edge, even when the computer is busy.
 

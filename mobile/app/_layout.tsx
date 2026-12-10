@@ -19,6 +19,11 @@ import { Provider as JotaiProvider, useAtomValue } from "jotai";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { PortalHost } from "@rn-primitives/portal";
 import {
+    SnackbarHost,
+    dismissSnackbar,
+    showSnackbar,
+} from "@/components/snackbar";
+import {
     Oxanium_400Regular,
     Oxanium_500Medium,
     Oxanium_600SemiBold,
@@ -65,6 +70,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {
  */
 function CredentialRequestWatcher() {
     const router = useRouter();
+    const { t } = useLingui();
     const routedRequestIdRef = useRef<string | null>(null);
 
     useEffect(() => {
@@ -72,8 +78,14 @@ function CredentialRequestWatcher() {
         const route = () => {
             if (!androidCredentials.available) return;
             const pending = androidCredentials.getPendingRequest();
+            if (!pending && androidCredentials.takeExpiredRequest())
+                showSnackbar(
+                    t`This credential request expired. Return to the app or browser and try again.`,
+                );
             if (!pending || routedRequestIdRef.current === pending.id) return;
             routedRequestIdRef.current = pending.id;
+            // An earlier request's expiry message doesn't apply to this one.
+            dismissSnackbar();
             router.replace("/credential-request");
         };
         route();
@@ -86,7 +98,7 @@ function CredentialRequestWatcher() {
             subscription.remove();
             requestSubscription.remove();
         };
-    }, [router]);
+    }, [router, t]);
 
     return null;
 }
@@ -301,6 +313,7 @@ function RootStack() {
                                 <Stack.Screen name="create" />
                                 <Stack.Screen name="restore" />
                             </Stack>
+                            <SnackbarHost />
                             <PortalHost />
                         </QueryClientProvider>
                     </trpcReact.Provider>

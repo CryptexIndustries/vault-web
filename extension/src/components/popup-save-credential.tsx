@@ -163,7 +163,7 @@ const PopupSaveCredential: React.FC<PopupSaveCredentialProps> = ({
         try {
             await sendEncryptedEnvelopeToSW(
                 MessageType.ConsumePendingSavePrompt,
-                null,
+                { tabId: prompt.tabId },
             );
         } catch (err) {
             uiLog.warn("Failed to consume pending save prompt", { err });

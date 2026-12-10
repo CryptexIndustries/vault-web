@@ -1,4 +1,5 @@
 import { useUnlockedConfirmation } from "@/components/unlocked/confirmation-sheet";
+import { useUnlockedSnackbar } from "@/components/unlocked/unlocked-snackbar";
 import {
     UnlockedDialogTitle as DialogTitle,
     UnlockedScreen,
@@ -13,7 +14,7 @@ import {
     useMemo,
     useState,
 } from "react";
-import { Alert, Pressable, ScrollView, SectionList, View } from "react-native";
+import { Pressable, ScrollView, SectionList, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useAtomValue } from "jotai";
 import type { MessageDescriptor } from "@lingui/core";
@@ -55,7 +56,10 @@ import {
     DialogDescription,
     DialogHeader,
 } from "@/components/ui/dialog";
-import { CredentialDetailPanel } from "@/components/vault/credential-detail-panel";
+import {
+    CredentialDetailPanel,
+    detailScrollProps,
+} from "@/components/vault/credential-detail-panel";
 import { AddItemSheet, openNewItem } from "@/components/vault/add-item-sheet";
 import { isSSHKeyItem, SSH_KEYS_FILTER, sshKeySummary } from "@/utils/ssh-keys";
 import { colors } from "@/theme";
@@ -96,6 +100,7 @@ export function VaultHomeScreen({
 }: { selectedId?: string | null } = {}) {
     const { t } = useLingui();
     const confirm = useUnlockedConfirmation();
+    const showSnackbar = useUnlockedSnackbar();
     const params = useLocalSearchParams<{ directoryId?: string }>();
     const vault = useAtomValue(unlockedVaultAtom);
     const credentials = useAtomValue(vaultCredentialsAtom);
@@ -272,7 +277,7 @@ export function VaultHomeScreen({
                     },
                 ).then((result) => {
                     if (result.isErr())
-                        return Alert.alert(t`Error`, t`Failed to delete item.`);
+                        return showSnackbar(t`Failed to delete item.`);
                     setSelectedId(null);
                     setSelectedIDs((current) => {
                         const next = new Set(current);
@@ -303,9 +308,8 @@ export function VaultHomeScreen({
                 return { vault: updated, result: undefined };
             },
         );
-        if (result.isErr())
-            return Alert.alert(t`Error`, t`Failed to move item.`);
         setMoveIDs([]);
+        if (result.isErr()) return showSnackbar(t`Failed to move item.`);
         setSelectedIDs(new Set());
     };
 
@@ -645,6 +649,7 @@ export function VaultHomeScreen({
                 </View>
                 {isTablet ? (
                     <ScrollView
+                        {...detailScrollProps}
                         style={{ flex: 1 }}
                         contentContainerStyle={{
                             padding: 20,

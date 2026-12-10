@@ -13,6 +13,7 @@ import { KeyboardScrollProvider } from "@/components/keyboard-scroll";
 import { cn } from "@/lib/utils";
 import { layout } from "@/theme";
 import { UnlockedTaskHeader } from "@/components/unlocked/unlocked-ui";
+import { useSnackbarFloor } from "@/components/snackbar";
 
 type ScreenProps = ViewProps & {
     className?: string;
@@ -70,6 +71,17 @@ export function Screen({
             ? ["top", "left", "right", "bottom"]
             : ["top", "left", "right"]);
     const maxW = resolveMaxWidth(maxWidth);
+    const [footerHeight, setFooterHeight] = React.useState(0);
+    useSnackbarFloor(footer ? footerHeight : 0);
+    const pinned = footer ? (
+        <View
+            onLayout={(event) =>
+                setFooterHeight(event.nativeEvent.layout.height)
+            }
+        >
+            {footer}
+        </View>
+    ) : null;
 
     const body = scroll ? (
         <ScrollView
@@ -88,7 +100,6 @@ export function Screen({
             )}
             contentContainerStyle={{ flexGrow: 1 }}
             keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
             showsVerticalScrollIndicator={false}
             {...scrollProps}
         >
@@ -134,12 +145,12 @@ export function Screen({
             keyboardVerticalOffset={Platform.OS === "ios" ? 8 : 0}
         >
             {body}
-            {footer}
+            {pinned}
         </KeyboardAvoidingView>
     ) : (
         <>
             {body}
-            {footer}
+            {pinned}
         </>
     );
 

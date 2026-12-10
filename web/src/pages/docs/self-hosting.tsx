@@ -599,11 +599,8 @@ openssl s_client -connect turn.example.com:5349 \\
                                 <code>turnserver.conf</code>, remove{" "}
                                 <code>no-udp</code>,<code> no-tcp</code>,{" "}
                                 <code>tls-listening-port</code>,
-                                <code> cert</code>, <code>pkey</code>,{" "}
-                                <code>no-tlsv1</code>, and{" "}
-                                <code>no-tlsv1_1</code>. Add <code>no-tls</code>{" "}
-                                and keep
-                                <code> no-dtls</code>. Leave authentication and
+                                <code> cert</code>, and <code>pkey</code>. Add{" "}
+                                <code>no-tls</code>. Leave authentication and
                                 peer restrictions enabled.
                             </p>
                             <p>

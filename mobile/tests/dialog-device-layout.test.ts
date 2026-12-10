@@ -74,6 +74,10 @@ jest.mock("react-native-actions-sheet", () => {
 jest.mock("react-native-gesture-handler", () => ({
     GestureHandlerRootView: "GestureHandlerRootView",
 }));
+jest.mock("@/components/snackbar", () => ({
+    SnackbarHost: () => null,
+    useSnackbarLayer: () => false,
+}));
 jest.mock("react-native-safe-area-context", () => ({
     useSafeAreaInsets: () => ({ top: 42, bottom: 24, left: 0, right: 0 }),
 }));

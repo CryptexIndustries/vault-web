@@ -6,6 +6,7 @@ export {
     refreshOnlineServicesSessionTokens,
     createRefreshInFlightRunner,
     createForcedReauthGate,
+    isDeviceKeyOutdatedError,
     type OnlineServicesSessionTokens,
     type OnlineServicesAuthApi,
 } from "@cryptex-industries/vault-core/online-services-session/protocol";

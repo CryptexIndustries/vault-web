@@ -35,6 +35,8 @@ type IosCredentialsModule = {
     requestProviderEnabled(): Promise<boolean | null>;
     getAutoCopyTotp(): Promise<boolean>;
     setAutoCopyTotp(enabled: boolean): Promise<void>;
+    getGeneratorSettings(): Promise<string | null>;
+    setGeneratorSettings(json: string): Promise<void>;
     /** False before iOS 17, which has no direct link to the setting. */
     openProviderSettings(): Promise<boolean>;
 };

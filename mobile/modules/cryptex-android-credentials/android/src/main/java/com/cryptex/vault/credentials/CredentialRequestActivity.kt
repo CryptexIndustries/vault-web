@@ -2,11 +2,14 @@ package com.cryptex.vault.credentials
 
 import android.app.Activity
 import android.app.ActivityManager
+import android.app.Application
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.credentials.provider.PendingIntentHandler
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal const val EXTRA_RELAY_HANDLE = "cryptex.internal.relayHandle"
 
@@ -20,9 +23,10 @@ internal fun Intent.hasProviderCredentialRequest(): Boolean =
  * delivered from wherever the request UI completes.
  */
 object CredentialRequestBridge {
-  @Volatile var resultActivity: Activity? = null
+  @Volatile var resultActivity: CredentialRequestActivity? = null
   @Volatile var requestIntent: Intent? = null
   @Volatile var launchHandle: String? = null
+  @Volatile var onRelayCancelled: ((requestId: String) -> Unit)? = null
 
   fun accepts(intent: Intent): Boolean =
     resultActivity != null && requestIntent != null &&
@@ -48,16 +52,71 @@ object CredentialRequestBridge {
  * handles the request and completes through [CredentialRequestBridge].
  */
 class CredentialRequestActivity : Activity() {
+  private val answered = AtomicBoolean(false)
+  private var appTookOver = false
+  private val appResumeWatcher = object : Application.ActivityLifecycleCallbacks {
+    override fun onActivityResumed(activity: Activity) {
+      if (activity !is CredentialRequestActivity) appTookOver = true
+    }
+    override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+    override fun onActivityStarted(activity: Activity) = Unit
+    override fun onActivityPaused(activity: Activity) = Unit
+    override fun onActivityStopped(activity: Activity) = Unit
+    override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+    override fun onActivityDestroyed(activity: Activity) = Unit
+  }
+
+  /** Only one answer reaches the caller: the module's result or this relay's own cancel. */
+  internal fun claimAnswer() = answered.compareAndSet(false, true)
+
   override fun onCreate(savedInstanceState: Bundle?) {
     window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
     super.onCreate(savedInstanceState)
-    handleRequest()
+    application.registerActivityLifecycleCallbacks(appResumeWatcher)
+    // Config changes don't recreate the relay, so a saved state means process death and nothing
+    // can answer the request any more.
+    if (savedInstanceState != null) cancelAbandonedRequest() else handleRequest()
   }
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)
     handleRequest()
+  }
+
+  // The relay gets focus for a moment right after each handoff, before Cryptex Vault comes up.
+  // It only counts as the user returning once Cryptex Vault has resumed since the handoff.
+  // Android 10+ keeps the caller's window resumed in split screen, so focus is the signal there.
+  override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+    super.onTopResumedActivityChanged(isTopResumedActivity)
+    if (isTopResumedActivity && appTookOver) cancelAbandonedRequest()
+  }
+
+  override fun onResume() {
+    super.onResume()
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && appTookOver) cancelAbandonedRequest()
+  }
+
+  /**
+   * The relay is invisible and takes every touch, so a request the user left open (Back, the app
+   * icon or Recents from Cryptex Vault) is cancelled rather than left over the caller.
+   */
+  private fun cancelAbandonedRequest() {
+    if (!claimAnswer()) return
+    val autofillId = PendingCredentialRequests.requestId(intent)
+    autofillId?.let(PendingCredentialRequests::clear)
+    if (CredentialRequestBridge.resultActivity === this) {
+      CredentialRequestBridge.clear()
+      CredentialRequestBridge.onRelayCancelled?.invoke(autofillId ?: providerRequestId(intent))
+    }
+    setResult(RESULT_CANCELED)
+    finish()
+  }
+
+  private fun cancel() {
+    if (!claimAnswer()) return
+    setResult(RESULT_CANCELED)
+    finish()
   }
 
   /**
@@ -73,18 +132,18 @@ class CredentialRequestActivity : Activity() {
       PendingCredentialRequests.clear(autofillRequest.id)
       intent.replaceExtras(Bundle())
       intent.data = null
-      setResult(RESULT_CANCELED)
-      finish()
+      cancel()
       return
     }
     if (autofillRequest == null && !hasProviderRequest) {
-      setResult(RESULT_CANCELED)
-      finish()
+      cancel()
       return
     }
     val launch = packageManager.getLaunchIntentForPackage(packageName)
-      ?: return
-    if (!launch.isOwnedByPackage(packageName)) return
+    if (launch == null || !launch.isOwnedByPackage(packageName)) {
+      cancel()
+      return
+    }
     if (autofillRequest != null) {
       launch.action = Intent.ACTION_VIEW
     }
@@ -93,7 +152,7 @@ class CredentialRequestActivity : Activity() {
     launch.putExtra(EXTRA_RELAY_HANDLE, handle)
     if (autofillRequest != null) {
       launch.putPendingRequestHandle(
-        intent.getStringExtra(EXTRA_PENDING_REQUEST_HANDLE) ?: return,
+        intent.getStringExtra(EXTRA_PENDING_REQUEST_HANDLE) ?: return cancel(),
       )
       PendingCredentialRequests.markDelivered(autofillRequest.id)
     } else {
@@ -103,6 +162,7 @@ class CredentialRequestActivity : Activity() {
     CredentialRequestBridge.resultActivity = this
     CredentialRequestBridge.requestIntent = intent
     CredentialRequestBridge.launchHandle = handle
+    appTookOver = false
     val mainTask = getSystemService(ActivityManager::class.java).appTasks.firstOrNull { task ->
       task.taskInfo.baseActivity == launch.component ||
         task.taskInfo.baseIntent.component == launch.component
@@ -119,6 +179,7 @@ class CredentialRequestActivity : Activity() {
   }
 
   override fun onDestroy() {
+    application.unregisterActivityLifecycleCallbacks(appResumeWatcher)
     if (CredentialRequestBridge.resultActivity === this) {
       CredentialRequestBridge.clear()
     }

@@ -73,6 +73,8 @@ type AndroidCredentialsModule = {
     isCredentialProviderAvailable(): boolean;
     openCredentialProviderSettings(): boolean;
     getPendingRequest(): PendingAndroidCredentialRequest | null;
+    getRequestSecondsLeft(): number;
+    takeExpiredRequest(): boolean;
     setProviderCredentials(
         credentials: AndroidProviderCredential[],
         timeoutMinutes: number,
@@ -151,6 +153,8 @@ export const androidCredentials = {
     openCredentialProviderSettings: () =>
         native?.openCredentialProviderSettings() ?? false,
     getPendingRequest: () => native?.getPendingRequest() ?? null,
+    getRequestSecondsLeft: () => native?.getRequestSecondsLeft() ?? 0,
+    takeExpiredRequest: () => native?.takeExpiredRequest() ?? false,
     setProviderCredentials: (
         credentials: AndroidProviderCredential[],
         timeoutMinutes: number,

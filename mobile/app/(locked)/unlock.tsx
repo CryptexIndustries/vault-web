@@ -15,7 +15,9 @@ export default function UnlockScreen() {
                     ? params.returnTo[0]
                     : params.returnTo
             }
-            restoredGuidance={params.restored === "1"}
+            restoredVaultId={
+                params.restored ? Number(params.restored) : undefined
+            }
         />
     );
 }

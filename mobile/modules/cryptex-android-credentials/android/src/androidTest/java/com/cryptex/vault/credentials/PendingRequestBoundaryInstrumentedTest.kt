@@ -1,6 +1,5 @@
 package com.cryptex.vault.credentials
 
-import android.app.Activity
 import android.content.Intent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -67,7 +66,7 @@ class PendingRequestBoundaryInstrumentedTest {
   @Test
   fun providerBridgeRejectsAHostIntentWithoutItsPrivateHandle() {
     InstrumentationRegistry.getInstrumentation().runOnMainSync {
-      CredentialRequestBridge.resultActivity = Activity()
+      CredentialRequestBridge.resultActivity = CredentialRequestActivity()
     }
     CredentialRequestBridge.requestIntent = Intent()
     CredentialRequestBridge.launchHandle = "trusted-relay"

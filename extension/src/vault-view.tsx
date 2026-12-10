@@ -14,6 +14,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import {
     Copy,
     ChevronDown,
+    Dices,
     ExternalLink,
     Eye,
     EyeOff,
@@ -57,12 +58,10 @@ import {
     CreateDirectoryRequest,
     CredentialDraft,
     DeleteDirectoryRequest,
-    EncryptedEnvelope,
     GetActivePageOriginResponse,
     GetCredentialDraftResponse,
     LiteCredential,
     MessageType,
-    PlaintextEnvelope,
     SaveCredentialDraftRequest,
     SyncSetLastSyncRequest,
     UpdateDirectoryRequest,
@@ -130,6 +129,7 @@ import {
 } from "./components/popup-credential-list";
 import { SSHKeyEditor } from "./components/ssh-key-editor";
 import { PopupPasswordGeneratorDialog } from "./components/popup-password-generator-dialog";
+import { extensionGeneratorSettings } from "./utils/generator-settings";
 import { PopupBackupDialog } from "./components/popup-backup-dialog";
 import { LogInspectorDialog } from "@/components/dialog/log-inspector";
 import { createExtensionLogSource } from "./utils/extension-log-source";
@@ -146,6 +146,7 @@ import { syncLog, uiLog, vaultLog } from "./utils/ext-logging";
 import {
     createPopupEnvelope,
     sendEncryptedEnvelopeToSW,
+    sendEnvelope,
 } from "./utils/sw-envelope-client";
 import { credentialMatchesSearch } from "./utils/credential-search";
 
@@ -1032,8 +1033,7 @@ const VaultView: React.FC<VaultViewProps> = ({
             serverPublicKey,
         );
 
-        const res: EncryptedEnvelope | PlaintextEnvelope =
-            await chrome.runtime.sendMessage(envelope);
+        const res = await sendEnvelope(envelope);
         if (isEncryptedEnvelope(res)) {
             const decryptedPayload = await decryptResponseEnvelope<
                 | { ok: true; credential: LiteCredential }
@@ -1150,8 +1150,7 @@ const VaultView: React.FC<VaultViewProps> = ({
             serverPublicKey,
         );
 
-        const res: EncryptedEnvelope | PlaintextEnvelope =
-            await chrome.runtime.sendMessage(envelope);
+        const res = await sendEnvelope(envelope);
 
         if (isEncryptedEnvelope(res)) {
             const decryptedPayload = await decryptResponseEnvelope<
@@ -1270,8 +1269,7 @@ const VaultView: React.FC<VaultViewProps> = ({
             serverPublicKey,
         );
 
-        const res: EncryptedEnvelope | PlaintextEnvelope =
-            await chrome.runtime.sendMessage(envelope);
+        const res = await sendEnvelope(envelope);
         if (isEncryptedEnvelope(res)) {
             const decryptedPayload = await decryptResponseEnvelope<
                 { ok: true } | { ok: false; error: string }
@@ -1310,8 +1308,7 @@ const VaultView: React.FC<VaultViewProps> = ({
             null,
             serverPublicKey,
         );
-        const response: EncryptedEnvelope | PlaintextEnvelope =
-            await chrome.runtime.sendMessage(envelope);
+        const response = await sendEnvelope(envelope);
         if (!isEncryptedEnvelope(response)) return;
         const decrypted = await decryptResponseEnvelope<
             | { ok: true; directories: VaultUtilTypes.Directory[] }
@@ -1331,8 +1328,7 @@ const VaultView: React.FC<VaultViewProps> = ({
             serverPublicKey,
         );
 
-        const res: EncryptedEnvelope | PlaintextEnvelope =
-            await chrome.runtime.sendMessage(envelope);
+        const res = await sendEnvelope(envelope);
 
         if (isEncryptedEnvelope(res)) {
             const decryptedPayload = await decryptResponseEnvelope<
@@ -1568,8 +1564,7 @@ const VaultView: React.FC<VaultViewProps> = ({
             serverPublicKey,
         );
 
-        const res: EncryptedEnvelope | PlaintextEnvelope =
-            await chrome.runtime.sendMessage(envelope);
+        const res = await sendEnvelope(envelope);
 
         if (isEncryptedEnvelope(res)) {
             const decryptedPayload = await decryptResponseEnvelope<
@@ -1626,8 +1621,7 @@ const VaultView: React.FC<VaultViewProps> = ({
                 serverPublicKey,
             );
 
-            const res: EncryptedEnvelope | PlaintextEnvelope =
-                await chrome.runtime.sendMessage(envelope);
+            const res = await sendEnvelope(envelope);
 
             if (isEncryptedEnvelope(res)) {
                 const decryptedPayload = await decryptResponseEnvelope<{
@@ -1739,15 +1733,13 @@ const VaultView: React.FC<VaultViewProps> = ({
     const _requestCredential = async (id: string) => {
         if (!serverPublicKey) return err("NO_PUBLIC_KEY_AVAILABLE");
 
-        const envelope: EncryptedEnvelope | PlaintextEnvelope =
-            await createPopupEnvelope(
-                MessageType.GetCredential,
-                { id: id },
-                serverPublicKey,
-            );
+        const envelope = await createPopupEnvelope(
+            MessageType.GetCredential,
+            { id: id },
+            serverPublicKey,
+        );
 
-        const res: EncryptedEnvelope | PlaintextEnvelope =
-            await chrome.runtime.sendMessage(envelope);
+        const res = await sendEnvelope(envelope);
 
         if (isEncryptedEnvelope(res)) {
             const decryptedPayload = await decryptResponseEnvelope<
@@ -2256,11 +2248,9 @@ const VaultView: React.FC<VaultViewProps> = ({
         }
     };
 
-    const handleOpenUrl = (cred: VaultCredential) => {
-        if (!cred.URL) return;
-        const fullUrl = cred.URL.startsWith("http")
-            ? cred.URL
-            : `https://${cred.URL}`;
+    const handleOpenUrl = (url: string) => {
+        if (!url) return;
+        const fullUrl = url.startsWith("http") ? url : `https://${url}`;
         window.open(fullUrl, "_blank", "noopener,noreferrer");
     };
 
@@ -2524,7 +2514,7 @@ const VaultView: React.FC<VaultViewProps> = ({
                                 }
                                 className="items-start py-2"
                             >
-                                <Key className="mt-0.5 text-primary" />
+                                <Dices className="mt-0.5 text-primary" />
                                 <span className="min-w-0">
                                     <span className="block font-medium">
                                         Password generator
@@ -2792,9 +2782,11 @@ const VaultView: React.FC<VaultViewProps> = ({
                         </DropdownMenu>
                     </div>
 
+                    {/* Chromium repaints the list on every scroll unless it has
+                        its own opaque background. */}
                     <div
                         ref={setListScrollParent}
-                        className="min-h-0 flex-1 overflow-y-auto"
+                        className="min-h-0 flex-1 overflow-y-auto bg-background"
                     >
                         {currentSiteHost &&
                         currentSiteCredentials.length > 0 ? (
@@ -3319,7 +3311,33 @@ const VaultView: React.FC<VaultViewProps> = ({
                                                                 "border-destructive",
                                                         )}
                                                     />
-                                                    <div className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-0.5">
+                                                    <div className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-2">
+                                                        <TooltipProvider>
+                                                            <Tooltip>
+                                                                <TooltipTrigger
+                                                                    asChild
+                                                                >
+                                                                    <Button
+                                                                        type="button"
+                                                                        variant="ghost"
+                                                                        size="icon"
+                                                                        aria-label="Generate password"
+                                                                        className="h-7 w-7"
+                                                                        onClick={() =>
+                                                                            setShowPasswordGenerator(
+                                                                                true,
+                                                                            )
+                                                                        }
+                                                                    >
+                                                                        <Dices className="h-3 w-3 text-muted-foreground" />
+                                                                    </Button>
+                                                                </TooltipTrigger>
+                                                                <TooltipContent>
+                                                                    Generate
+                                                                    password
+                                                                </TooltipContent>
+                                                            </Tooltip>
+                                                        </TooltipProvider>
                                                         <TooltipProvider>
                                                             <Tooltip>
                                                                 <TooltipTrigger
@@ -3352,32 +3370,6 @@ const VaultView: React.FC<VaultViewProps> = ({
                                                                     {showFormPassword
                                                                         ? "Hide"
                                                                         : "Show"}
-                                                                </TooltipContent>
-                                                            </Tooltip>
-                                                        </TooltipProvider>
-                                                        <TooltipProvider>
-                                                            <Tooltip>
-                                                                <TooltipTrigger
-                                                                    asChild
-                                                                >
-                                                                    <Button
-                                                                        type="button"
-                                                                        variant="ghost"
-                                                                        size="icon"
-                                                                        aria-label="Generate password"
-                                                                        className="h-7 w-7"
-                                                                        onClick={() =>
-                                                                            setShowPasswordGenerator(
-                                                                                true,
-                                                                            )
-                                                                        }
-                                                                    >
-                                                                        <RefreshCw className="h-3 w-3 text-muted-foreground" />
-                                                                    </Button>
-                                                                </TooltipTrigger>
-                                                                <TooltipContent>
-                                                                    Generate
-                                                                    password
                                                                 </TooltipContent>
                                                             </Tooltip>
                                                         </TooltipProvider>
@@ -3955,6 +3947,7 @@ const VaultView: React.FC<VaultViewProps> = ({
                 open={showPasswordGenerator}
                 onOpenChange={setShowPasswordGenerator}
                 onPasswordSelect={handleGeneratedPasswordSelect}
+                settingsStore={extensionGeneratorSettings}
             />
             <PopupBackupDialog
                 open={showBackupCenter}

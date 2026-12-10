@@ -1,10 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
-import { User } from "lucide-react";
+import {
+    Cloud,
+    DatabaseBackup,
+    Link2,
+    RadioTower,
+    SquareTerminal,
+    User,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
     Popover,
     PopoverAnchor,
+    PopoverArrow,
     PopoverContent,
 } from "@/components/ui/popover";
 
@@ -25,22 +33,28 @@ const CTA_COPY: Record<
     signup: {
         title: "Optional Online Services",
         description:
-            "Create an account to subscribe to managed P2P infrastructure and encrypted backups. Local vault use does not require an account.",
+            "Create an account to subscribe. Your local vault works without one.",
         action: "Sign up",
     },
     signin: {
         title: "Optional Online Services",
-        description:
-            "Sign in to manage your Online Services subscription, synchronization infrastructure and encrypted backups.",
+        description: "Sign in to manage your subscription and its services.",
         action: "Sign in",
     },
     upgrade: {
-        title: "Managed sync and backups",
+        title: "Online Services",
         description:
-            "Subscribe for managed P2P infrastructure and encrypted backups. Both devices must still be online to synchronize.",
+            "Subscribe to add these services. Both devices must still be online to synchronize.",
         action: "Upgrade",
     },
 };
+
+const CTA_BENEFITS = [
+    { icon: RadioTower, label: "Managed sync infrastructure" },
+    { icon: DatabaseBackup, label: "Managed encrypted backups" },
+    { icon: Link2, label: "One-time share links" },
+    { icon: SquareTerminal, label: "Hosted SSH agent relay" },
+];
 
 interface SubscriptionCtaPopoverProps {
     enabled: boolean;
@@ -174,22 +188,41 @@ export function SubscriptionCtaPopover({
             <PopoverContent
                 side={isMobile ? "top" : "right"}
                 align={isMobile ? "center" : "start"}
-                sideOffset={8}
-                className="w-72 p-3"
+                sideOffset={isMobile ? 0 : 8}
+                collisionPadding={16}
+                className="w-64 rounded-lg border-primary/30 bg-secondary shadow-2xl shadow-black/50 lg:w-72"
                 onOpenAutoFocus={(event) => event.preventDefault()}
             >
-                <div className="space-y-2">
-                    <div>
-                        <p className="text-sm font-medium">{copy.title}</p>
-                        <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                            {copy.description}
-                        </p>
+                <div className="space-y-4">
+                    <div className="flex gap-3">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary">
+                            <Cloud className="h-5 w-5" />
+                        </span>
+                        <div>
+                            <p className="text-sm font-semibold">
+                                {copy.title}
+                            </p>
+                            <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                                {copy.description}
+                            </p>
+                        </div>
                     </div>
+                    <ul className="space-y-2.5 border-t border-primary/20 pt-4">
+                        {CTA_BENEFITS.map(({ icon: Icon, label }) => (
+                            <li
+                                key={label}
+                                className="flex items-center gap-2.5 text-xs"
+                            >
+                                <Icon className="h-4 w-4 text-primary" />
+                                {label}
+                            </li>
+                        ))}
+                    </ul>
                     <div className="flex items-center gap-2">
                         <Button
                             type="button"
                             size="sm"
-                            className="h-8 text-xs"
+                            className="flex-1"
                             onClick={handleAccountAction}
                         >
                             {copy.action}
@@ -198,13 +231,16 @@ export function SubscriptionCtaPopover({
                             type="button"
                             variant="ghost"
                             size="sm"
-                            className="h-8 text-xs"
+                            className="text-muted-foreground hover:bg-muted"
                             onClick={dismiss}
                         >
                             Not now
                         </Button>
                     </div>
                 </div>
+                <PopoverArrow asChild>
+                    <div className="h-3 w-3 -translate-y-1/2 rotate-45 border-b border-r border-primary/30 bg-secondary" />
+                </PopoverArrow>
             </PopoverContent>
         </Popover>
     );

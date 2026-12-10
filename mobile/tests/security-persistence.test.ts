@@ -46,6 +46,10 @@ jest.mock("react-native-mmkv", () => ({
     },
 }));
 
+jest.mock("react-native-quick-base64", () => ({
+    toByteArray: (b64: string) =>
+        Uint8Array.from(atob(b64), (char) => char.charCodeAt(0)),
+}));
 jest.mock("expo-secure-store", () => ({
     WHEN_UNLOCKED_THIS_DEVICE_ONLY: "WHEN_UNLOCKED_THIS_DEVICE_ONLY",
     deleteItemAsync: jest.fn(async (key: string) => {
@@ -313,6 +317,32 @@ describe("local vault storage contract", () => {
         ]);
         expect(listed[0]?.Blob?.Envelope).toEqual(metadata.Blob?.Envelope);
         expect(mockMmkvData.get("vaults:ids")).toBe("[1,2,3]");
+    });
+
+    it("lists good vaults next to damaged ones and keeps the damaged data", async () => {
+        const { metadata } = await createConfiguredVault();
+        const bytes = VaultProto.VaultMetadata.encode(metadata).finish();
+        await saveVault(undefined, bytes.slice(0, bytes.length / 2));
+        await saveVault(undefined, new Uint8Array());
+        await saveVault(undefined, new Uint8Array());
+        mockMmkvData.set("vault:data:4", "!!!!");
+        await saveVault(undefined, bytes);
+        const before = new Map(mockMmkvData);
+
+        const listed = await listVaults();
+        expect(
+            listed.map(({ DBIndex, Name, Blob }) => [DBIndex, Name, !!Blob]),
+        ).toEqual([
+            [1, metadata.Name, true],
+            [2, metadata.Name, false],
+            [3, "", false],
+            [4, "", false],
+            [5, metadata.Name, true],
+        ]);
+        await expect(listed[1]!.save(null, new Uint8Array())).rejects.toThrow(
+            "Cannot save, vault blob is null",
+        );
+        expect(mockMmkvData).toEqual(before);
     });
 });
 

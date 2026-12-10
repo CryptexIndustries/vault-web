@@ -28,7 +28,7 @@ services:
             retries: 3
 
     caddy:
-        image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+        image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
         environment:
             VAULT_DOMAIN: ${VAULT_DOMAIN:?Set VAULT_DOMAIN in .env}
             SIGNAL_DOMAIN: ${SIGNAL_DOMAIN:?Set SIGNAL_DOMAIN in .env}
@@ -117,7 +117,7 @@ services:
         logging: *logging
 
     coturn:
-        image: coturn/coturn:4.6.3@sha256:71c3c990283385567f11794ee692e3a47b66fd9b0bb39e42afbe776e331dd888
+        image: coturn/coturn:4.19.2@sha256:ccdbc51e6f072130b0fc9eebda21f8d026d0a25581746c52557e887818011a3f
         user: "${TURN_UID:?Set TURN_UID to id -u}:${TURN_GID:?Set TURN_GID to id -g}"
         # Linux host networking avoids Docker NAT across the relay port range.
         network_mode: host

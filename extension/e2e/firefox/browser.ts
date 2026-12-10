@@ -535,6 +535,10 @@ export class FirefoxPage {
         return sleep(ms);
     }
 
+    async close() {
+        await this.bidi.send("browsingContext.close", { context: this.id });
+    }
+
     waitForEvent(event: string) {
         this.prepare(event);
         return waitForEvent(this.events, event);

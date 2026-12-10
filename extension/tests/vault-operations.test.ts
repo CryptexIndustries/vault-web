@@ -15,6 +15,7 @@ jest.mock("../src/utils/session-utils", () => ({
     createEncryptedEnvelope: jest.fn(async () => ({})),
     isEncryptedEnvelope: jest.fn(() => true),
     decryptResponseEnvelope: jest.fn(),
+    discardSessionKey: jest.fn(),
 }));
 
 import {
@@ -167,7 +168,7 @@ describe("sync save acknowledgement", () => {
     });
 
     it("rejects a plaintext response", async () => {
-        jest.mocked(isEncryptedEnvelope).mockReturnValueOnce(false);
+        jest.mocked(isEncryptedEnvelope).mockReturnValue(false);
         await expect(ops().updateItems([], [], [], [])).rejects.toThrow(
             "encrypted",
         );

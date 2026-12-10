@@ -4,12 +4,12 @@ import Foundation
 /// AutofillCoreTests/Fixtures/generator-vectors.json in their tests, so
 /// change them together.
 enum PasswordGenerator {
-    enum Kind: String, Decodable {
+    enum Kind: String, Codable {
         case random
         case memorable
     }
 
-    enum Separator: String, Decodable {
+    enum Separator: String, Codable {
         case space
         case dash
         case underscore
@@ -17,7 +17,12 @@ enum PasswordGenerator {
     }
 
     /// The generator dialog's starting options.
-    struct Options: Equatable {
+    struct Options: Codable, Equatable {
+        enum CodingKeys: String, CodingKey {
+            case kind = "type"
+            case length, includeUppercase, includeLowercase, includeNumbers, includeSymbols, wordSeparator
+        }
+
         var kind = Kind.random
         var length = 16
         var includeUppercase = true
@@ -25,6 +30,19 @@ enum PasswordGenerator {
         var includeNumbers = true
         var includeSymbols = false
         var wordSeparator = Separator.space
+    }
+
+    /// GeneratorSettings in mobile/src/utils/generator-settings.ts.
+    struct Settings: Codable, Equatable {
+        var type = Kind.random
+        var random = Options()
+        var memorable = Options(kind: .memorable, length: 4)
+
+        /// The selected kind's options.
+        var options: Options {
+            get { type == .random ? random : memorable }
+            set { if type == .random { random = newValue } else { memorable = newValue } }
+        }
     }
 
     private static let lowercase = Array("abcdefghijklmnopqrstuvwxyz")

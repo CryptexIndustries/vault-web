@@ -838,22 +838,23 @@ async function showPendingSavePromptWhenReady(): Promise<void> {
 }
 
 /**
- * For same-document submits (SPA / fetch login), show after a short
+ * For same-document submits (SPA / fetch login), await the stash and a short
  * defer. Skip when the tab is navigating away so we don't flash on
  * the dying page. The next document's bootstrap will mount instead.
  */
-function scheduleSavePromptOnSamePage(): void {
+async function scheduleSavePromptOnSamePage(
+    stashed: Promise<unknown>,
+): Promise<void> {
     let pageHiding = false;
     const onPageHide = () => {
         pageHiding = true;
     };
     window.addEventListener("pagehide", onPageHide, { once: true });
 
-    window.setTimeout(() => {
-        window.removeEventListener("pagehide", onPageHide);
-        if (pageHiding || document.visibilityState === "hidden") return;
-        showPendingSavePromptInTopFrame();
-    }, SAVE_SHOW_DEFER_MS);
+    await Promise.allSettled([stashed, sleep(SAVE_SHOW_DEFER_MS)]);
+    window.removeEventListener("pagehide", onPageHide);
+    if (pageHiding || document.visibilityState === "hidden") return;
+    showPendingSavePromptInTopFrame();
 }
 
 /**
@@ -866,8 +867,9 @@ function showPendingSavePromptInTopFrame(): void {
 }
 
 function promptSaveCredential(payload: SaveCredentialPromptRequest): void {
-    void sendEncryptedEnvelopeToSW(MessageType.SaveCredentialPrompt, payload);
-    scheduleSavePromptOnSamePage();
+    void scheduleSavePromptOnSamePage(
+        sendEncryptedEnvelopeToSW(MessageType.SaveCredentialPrompt, payload),
+    );
 }
 
 function postPasskeyGetResult(result: Omit<PasskeyGetResult, "source">): void {

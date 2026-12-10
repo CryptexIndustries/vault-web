@@ -26,7 +26,7 @@ import {
     resolveShareServer,
 } from "@cryptex-industries/vault-core/vault-utils/share-service";
 
-import { Snackbar, useSnackbar } from "@/components/snackbar";
+import { useSnackbar } from "@/components/snackbar";
 import { InlineNotice } from "@/components/inline-notice";
 import { SegmentedControl } from "@/components/segmented-control";
 import { Switch } from "@/components/ui/switch";
@@ -180,7 +180,7 @@ export default function ShareScreen() {
     // Whether the created link needs a passphrase, whatever the form shows now.
     const [linkPassphrase, setLinkPassphrase] = useState(false);
     const [copied, setCopied] = useState(false);
-    const { feedback, show, dismiss } = useSnackbar("share");
+    const { show, dismiss } = useSnackbar("share");
 
     // Re-check when returning from the share server screen.
     useFocusEffect(
@@ -305,11 +305,6 @@ export default function ShareScreen() {
                 title={title}
                 footer={
                     <View style={{ gap: 10 }}>
-                        <Snackbar
-                            feedback={feedback}
-                            onDismiss={dismiss}
-                            floating={false}
-                        />
                         <Button
                             onPress={() =>
                                 void Share.share({ message: link }).catch(() =>
@@ -370,19 +365,12 @@ export default function ShareScreen() {
             title={title}
             footer={
                 server === "ready" ? (
-                    <View style={{ gap: 10 }}>
-                        <Snackbar
-                            feedback={feedback}
-                            onDismiss={dismiss}
-                            floating={false}
-                        />
-                        <Button
-                            disabled={creating || !payload}
-                            onPress={() => void create()}
-                        >
-                            {creating ? t`Creating…` : t`Create link`}
-                        </Button>
-                    </View>
+                    <Button
+                        disabled={creating || !payload}
+                        onPress={() => void create()}
+                    >
+                        {creating ? t`Creating…` : t`Create link`}
+                    </Button>
                 ) : null
             }
         >

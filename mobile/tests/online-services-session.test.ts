@@ -36,6 +36,16 @@ jest.mock("@trpc/client", () => ({
 jest.mock("@/utils/trpc", () => ({
     trpc: { v1: { user: { configuration: { query: jest.fn() } } } },
 }));
+jest.mock("@/utils/vault-mutations", () => ({
+    persistVaultMutation: jest.fn(),
+}));
+jest.mock(
+    "@cryptex-industries/vault-core/vault-utils/device-signing-key",
+    () => ({
+        saveMlDsaSeed: async (device: { privateKeyJWK: string }) =>
+            device.privateKeyJWK,
+    }),
+);
 jest.mock("@/utils/vault-session", () => ({
     getVaultSessionGeneration: jest.fn(() => 1),
 }));
@@ -52,6 +62,7 @@ jest.mock("@cryptex-industries/vault-core/vault-utils/vault", () => ({
 jest.mock(
     "@cryptex-industries/vault-core/online-services-session/protocol",
     () => ({
+        isDeviceKeyOutdatedError: () => false,
         performOnlineServicesDeviceSigningKeyAuth: jest.fn(),
         refreshOnlineServicesSessionTokens: jest.fn(),
         shouldRefreshOnlineServicesSession: (expires: number) =>

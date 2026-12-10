@@ -55,8 +55,7 @@ jest.mock("../src/env", () => ({
 jest.mock(
     "@cryptex-industries/vault-core/vault-utils/device-signing-key",
     () => ({
-        parseJwkFromString: jest.fn(() => ({ kty: "EC" })),
-        signChallenge: jest.fn(async () => "signed-challenge"),
+        signDeviceChallenge: jest.fn(),
     }),
 );
 
@@ -116,16 +115,10 @@ import {
     getOnlineServicesSession,
     setOnlineServicesSession,
 } from "../src/utils/online-services-session-storage";
-import {
-    parseJwkFromString,
-    signChallenge,
-} from "@cryptex-industries/vault-core/vault-utils/device-signing-key";
+import { signDeviceChallenge } from "@cryptex-industries/vault-core/vault-utils/device-signing-key";
 
-const mockParseJwkFromString = parseJwkFromString as jest.MockedFunction<
-    typeof parseJwkFromString
->;
-const mockSignChallenge = signChallenge as jest.MockedFunction<
-    typeof signChallenge
+const mockSignDeviceChallenge = signDeviceChallenge as jest.MockedFunction<
+    typeof signDeviceChallenge
 >;
 
 function tokens(suffix: string): SessionTokens {
@@ -167,8 +160,9 @@ describe("service-worker online-services auth lifecycle", () => {
         });
         verifyMutate.mockResolvedValue(tokens("verified"));
         logoutMutate.mockResolvedValue({ success: true });
-        mockParseJwkFromString.mockReturnValue({ kty: "EC" });
-        mockSignChallenge.mockResolvedValue("signed-challenge");
+        mockSignDeviceChallenge.mockResolvedValue({
+            signature: "signed-challenge",
+        });
     });
 
     it("establishes a session through challenge/verify and stores all credentials", async () => {
@@ -180,8 +174,10 @@ describe("service-worker online-services auth lifecycle", () => {
         ).resolves.toEqual({ ok: true });
 
         expect(challengeMutate).toHaveBeenCalledWith({ deviceId: "device_1" });
-        expect(mockParseJwkFromString).toHaveBeenCalledWith("private_jwk_1");
-        expect(mockSignChallenge).toHaveBeenCalledTimes(1);
+        expect(mockSignDeviceChallenge).toHaveBeenCalledTimes(1);
+        expect(mockSignDeviceChallenge.mock.lastCall?.[0]).toBe(
+            "private_jwk_1",
+        );
         expect(verifyMutate).toHaveBeenCalledWith({
             challengeId: "challenge_1",
             signature: "signed-challenge",
@@ -315,7 +311,7 @@ describe("service-worker online-services auth lifecycle", () => {
         expect(challengeMutate).toHaveBeenCalledWith({
             deviceId: "device_unlocked",
         });
-        expect(mockParseJwkFromString).toHaveBeenCalledWith(
+        expect(mockSignDeviceChallenge.mock.lastCall?.[0]).toBe(
             "private_jwk_unlocked",
         );
         await expect(getOnlineServicesSession()).resolves.toMatchObject({

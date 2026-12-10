@@ -113,6 +113,24 @@ function passkeyFailureCode(stage: string, error: unknown) {
         : `PASSKEY_${stage.toUpperCase()}_FAILED`;
 }
 
+function passkeyFailureMessage(
+    code: string,
+    operation: "Create" | "Use",
+    appName: string,
+    rpId: string,
+) {
+    switch (code) {
+        case "PASSKEY_REQUEST_EXPIRED":
+            return requestExpired();
+        case "PASSKEY_ASSET_LINK_NOT_FOUND":
+            return operation === "Create"
+                ? t`${appName}'s app doesn't allow other password managers to create passkeys. You can try creating it on ${rpId} in your browser.`
+                : t`The ${appName} app doesn't allow other password managers to use passkeys. You can try signing in on ${rpId} in your browser.`;
+        default:
+            return null;
+    }
+}
+
 async function verifyPasskeyUser(
     operation: "Create" | "Use",
     relyingParty: string,
@@ -155,6 +173,7 @@ export default function CredentialRequestScreen() {
     const [expanded, setExpanded] = useState(false);
     const [busy, setBusy] = useState(false);
     const [requestError, setRequestError] = useState("");
+    const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
     const [associationError, setAssociationError] = useState("");
     const [saveFailureOpen, setSaveFailureOpen] = useState(false);
     const [saveFailureCode, setSaveFailureCode] = useState<VaultMutationError>(
@@ -234,6 +253,21 @@ export default function CredentialRequestScreen() {
         requestSessionRef.current = null;
         requestHadUnlockedSessionRef.current = false;
     }, [request, unlocked]);
+
+    useEffect(() => {
+        if (
+            request?.kind !== "provider-passkey-create" &&
+            request?.kind !== "provider-passkey-get"
+        ) {
+            setSecondsLeft(null);
+            return;
+        }
+        const tick = () =>
+            setSecondsLeft(androidCredentials.getRequestSecondsLeft());
+        tick();
+        const timer = setInterval(tick, 1000);
+        return () => clearInterval(timer);
+    }, [request]);
 
     const requestGuard = useCallback((): string | null => {
         if (
@@ -607,9 +641,10 @@ export default function CredentialRequestScreen() {
                 passkeyLog.info("Passkey assertion completed");
                 returnToVault();
             } catch (error) {
+                const code = passkeyFailureCode(stage, error);
                 passkeyLog.error("Passkey assertion failed", {
                     stage,
-                    code: passkeyFailureCode(stage, error),
+                    code,
                     errorType:
                         error instanceof Error ? error.name : typeof error,
                 });
@@ -621,7 +656,14 @@ export default function CredentialRequestScreen() {
                     returnToVault();
                     return;
                 }
-                setRequestError(t`Could not complete this passkey request.`);
+                setRequestError(
+                    passkeyFailureMessage(
+                        code,
+                        "Use",
+                        passkeyRequest.rpId,
+                        passkeyRequest.rpId,
+                    ) ?? t`Could not complete this passkey request.`,
+                );
                 setBusy(false);
             }
         },
@@ -736,7 +778,11 @@ export default function CredentialRequestScreen() {
                 },
             );
             if (result.isErr())
-                throw new Error(serializedGate ?? "PASSKEY_SAVE_FAILED");
+                throw new Error(
+                    serializedGate
+                        ? "PASSKEY_REQUEST_EXPIRED"
+                        : "PASSKEY_SAVE_FAILED",
+                );
             stage = "complete_android_request";
             if (
                 operationGuard(operation) ||
@@ -757,9 +803,10 @@ export default function CredentialRequestScreen() {
             passkeyLog.info("Passkey creation completed");
             returnToVault();
         } catch (error) {
+            const code = passkeyFailureCode(stage, error);
             passkeyLog.error("Passkey creation failed", {
                 stage,
-                code: passkeyFailureCode(stage, error),
+                code,
                 errorType: error instanceof Error ? error.name : typeof error,
             });
             if (
@@ -770,7 +817,14 @@ export default function CredentialRequestScreen() {
                 returnToVault();
                 return;
             }
-            setRequestError(t`Could not create and save this passkey.`);
+            setRequestError(
+                passkeyFailureMessage(
+                    code,
+                    "Create",
+                    passkeyRequest.rp?.name ?? rpId,
+                    rpId,
+                ) ?? t`Could not create and save this passkey.`,
+            );
             setBusy(false);
         }
     };
@@ -884,6 +938,19 @@ export default function CredentialRequestScreen() {
         saveCandidates.length,
         view,
     ]);
+
+    const countdown =
+        secondsLeft === null
+            ? ""
+            : `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`;
+    const timeLeft =
+        secondsLeft === null || requestError ? null : secondsLeft > 0 ? (
+            <UnlockedText style={{ color: colors.muted, fontSize: 13 }}>
+                {t`This request expires in ${countdown}`}
+            </UnlockedText>
+        ) : (
+            <InlineNotice tone="error" message={requestExpired()} />
+        );
 
     if (!unlocked) {
         return (
@@ -1000,6 +1067,7 @@ export default function CredentialRequestScreen() {
                             </UnlockedText>
                         ) : null}
                     </View>
+                    {timeLeft}
                     {requestError ? (
                         <InlineNotice tone="error" message={requestError} />
                     ) : null}
@@ -1102,6 +1170,7 @@ export default function CredentialRequestScreen() {
                             message={t`No passkeys match this request.`}
                         />
                     )}
+                    {timeLeft}
                     {requestError ? (
                         <InlineNotice tone="error" message={requestError} />
                     ) : null}

@@ -415,7 +415,6 @@ export function SecurityReportScreen({
                 maxToRenderPerBatch={8}
                 windowSize={5}
                 keyboardShouldPersistTaps="handled"
-                keyboardDismissMode="on-drag"
                 contentContainerStyle={{
                     paddingHorizontal: 20,
                     paddingTop: 24,

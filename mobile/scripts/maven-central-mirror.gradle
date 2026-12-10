@@ -1,0 +1,27 @@
+// CI copies this into Gradle's init.d. Maven Central rate-limits the IP addresses CI machines
+// share, and Gradle then fails without asking the next repository. Use Google's mirror instead.
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+// The plugin portal redirects requests for Maven Central's files back there.
+def replaced = ['https://repo.maven.apache.org/', 'https://repo1.maven.org/', 'https://plugins.gradle.org/']
+def useMirror = { RepositoryHandler repositories ->
+    repositories.withType(MavenArtifactRepository).configureEach { repository ->
+        if (replaced.any { repository.url.toString().startsWith(it) }) repository.url = mirror
+    }
+}
+
+beforeSettings { settings ->
+    def plugins = settings.pluginManagement.repositories
+    plugins.maven {
+        url = mirror
+        // verification-metadata.xml pins the portal's copy, which differs from Maven Central's.
+        content { excludeGroup 'org.jetbrains.kotlin.jvm' }
+    }
+    plugins.google()
+    plugins.gradlePluginPortal()
+    useMirror(settings.dependencyResolutionManagement.repositories)
+}
+
+allprojects {
+    useMirror(buildscript.repositories)
+    useMirror(repositories)
+}

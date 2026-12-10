@@ -6,7 +6,7 @@
 # /app/web/node_modules is a named volume seeded from this image; the CMD re-runs
 # pnpm install at start so the bind-mounted manifests stay in sync without a rebuild.
 
-FROM node:24.22.2-alpine3.23@sha256:9b69af715c7f9d038150b54ccccbaeffa9064bbc93e2904c29591ca097316af1
+FROM node:24.23.0-alpine3.23@sha256:5628fc5dfc8988bba1d56977ef27a39c4d42e3f33f6cf59c207e19e1379c8b35
 
 RUN apk add --no-cache libc6-compat curl \
     && corepack enable pnpm

@@ -40,6 +40,10 @@ import { S3Error } from "@cryptex-industries/vault-core/vault-utils/s3-client";
 import { getSyncVersionVectors } from "@cryptex-industries/vault-core/sync-operations";
 import { KeyDerivationConfig_Argon2ID } from "@cryptex-industries/vault-core/vault-utils/encryption";
 import {
+    hasMlDsaSeed,
+    withMlDsaSeed,
+} from "@cryptex-industries/vault-core/vault-utils/device-signing-key";
+import {
     type VaultWriteKind,
     vaultWriteCoordinator,
 } from "@cryptex-industries/vault-core/vault-utils/vault-write-coordinator";
@@ -66,6 +70,7 @@ import {
     handleGetPendingSavePrompt,
     handleOpenPopup,
     handleSaveCredentialPrompt,
+    PENDING_SAVE_KEY,
     toLiteCredential,
     toSearchableLiteCredential,
 } from "./background/autofill-router";
@@ -589,6 +594,7 @@ const VAULT_WRITE_MESSAGE_TYPES: Partial<Record<MessageType, VaultWriteKind>> =
         [MessageType.UpdateDirectory]: "directory.rename",
         [MessageType.DeleteDirectory]: "directory.delete",
         [MessageType.SyncUpdateItems]: "synchronization.apply",
+        [MessageType.SyncSetLastSync]: "synchronization.apply",
         [MessageType.UpdateShareLinks]: "share.update",
         [MessageType.SaveShareSettings]: "share.settings",
         [MessageType.SaveBackupDestinations]: "backup.destinations",
@@ -661,6 +667,20 @@ async function processMessageUncoordinated(
 
                 if (metadata.DBIndex == null) {
                     return { ok: false, error: "METADATA_INDEX_NULL" };
+                }
+
+                // Sign-in uses the seed as soon as the key has one, so drop a
+                // seed that can't be saved.
+                const account = vault.OnlineServices;
+                if (
+                    account?.PrivateKeyJWK &&
+                    !hasMlDsaSeed(account.PrivateKeyJWK)
+                ) {
+                    const savedKey = account.PrivateKeyJWK;
+                    account.PrivateKeyJWK = withMlDsaSeed(savedKey);
+                    await metadata.save(vault, dek).catch(() => {
+                        account.PrivateKeyJWK = savedKey;
+                    });
                 }
 
                 await setSessionDEK(metadata.DBIndex, dek);
@@ -1553,15 +1573,15 @@ async function processMessageUncoordinated(
             }
 
             case MessageType.SaveCredentialPrompt: {
-                return await handleSaveCredentialPrompt(payload);
+                return await handleSaveCredentialPrompt(payload, sender);
             }
 
             case MessageType.GetPendingSavePrompt: {
-                return await handleGetPendingSavePrompt();
+                return await handleGetPendingSavePrompt(sender);
             }
 
             case MessageType.ConsumePendingSavePrompt: {
-                return await handleConsumePendingSavePrompt();
+                return await handleConsumePendingSavePrompt(payload, sender);
             }
 
             case MessageType.GetCredentialDraft: {
@@ -2246,7 +2266,10 @@ async function clearSessionStorage(): Promise<void> {
     }
     await clearAllVaultKeyMaterial();
     await backupBlobStore.clear();
-    await chrome.storage.session.clear();
+    // updatePendingSaves() writes back what it read, so it can't run during this.
+    await navigator.locks.request(PENDING_SAVE_KEY, () =>
+        chrome.storage.session.clear(),
+    );
     sessionVaultRead = null;
 }
 

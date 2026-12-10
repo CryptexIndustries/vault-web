@@ -82,8 +82,9 @@ jest.mock("@trpc/client", () => ({
 jest.mock(
     "@cryptex-industries/vault-core/vault-utils/device-signing-key",
     () => ({
-        parseJwkFromString: jest.fn(),
-        signChallenge: jest.fn(),
+        saveMlDsaSeed: async (device: { privateKeyJWK: string }) =>
+            device.privateKeyJWK,
+        signDeviceChallenge: jest.fn(),
     }),
 );
 
@@ -93,13 +94,11 @@ import {
     ensureFreshOnlineServicesSession,
     establishPremiumSession,
     forceOnlineServicesSessionReauthentication,
+    logoutOnlineServicesSession,
     refreshOnlineServicesSession,
     syncOnlineServicesRemoteConfiguration,
 } from "../../src/app_lib/auth-session";
-import {
-    parseJwkFromString,
-    signChallenge,
-} from "@cryptex-industries/vault-core/vault-utils/device-signing-key";
+import { signDeviceChallenge } from "@cryptex-industries/vault-core/vault-utils/device-signing-key";
 import {
     OnlineServices,
     Vault,
@@ -126,11 +125,8 @@ jest.mock("../../src/utils/trpc", () => ({
     },
 }));
 
-const mockParseJwkFromString = parseJwkFromString as jest.MockedFunction<
-    typeof parseJwkFromString
->;
-const mockSignChallenge = signChallenge as jest.MockedFunction<
-    typeof signChallenge
+const mockSignDeviceChallenge = signDeviceChallenge as jest.MockedFunction<
+    typeof signDeviceChallenge
 >;
 
 describe("auth-session freshness checks", () => {
@@ -176,8 +172,7 @@ describe("auth-session freshness checks", () => {
             expiresAt: Date.now() + 15 * 60_000,
             refreshExpiresAt: Date.now() + 7 * 24 * 60 * 60_000,
         });
-        mockParseJwkFromString.mockReturnValue({ kty: "EC" } as JsonWebKey);
-        mockSignChallenge.mockResolvedValue("signature_1");
+        mockSignDeviceChallenge.mockResolvedValue({ signature: "signature_1" });
 
         const vault = new Vault();
         Vault.bindOnlineServices(
@@ -238,8 +233,7 @@ describe("auth-session freshness checks", () => {
             expiresAt: Date.now() + 15 * 60_000,
             refreshExpiresAt: Date.now() + 7 * 24 * 60 * 60_000,
         });
-        mockParseJwkFromString.mockReturnValue({ kty: "EC" } as JsonWebKey);
-        mockSignChallenge.mockResolvedValue("signature_2");
+        mockSignDeviceChallenge.mockResolvedValue({ signature: "signature_2" });
 
         const vault = new Vault();
         Vault.bindOnlineServices(
@@ -286,8 +280,9 @@ describe("auth-session freshness checks", () => {
             expiresAt: Date.now() + 15 * 60_000,
             refreshExpiresAt: Date.now() + 7 * 24 * 60 * 60_000,
         });
-        mockParseJwkFromString.mockReturnValue({ kty: "EC" } as JsonWebKey);
-        mockSignChallenge.mockResolvedValue("forced_signature");
+        mockSignDeviceChallenge.mockResolvedValue({
+            signature: "forced_signature",
+        });
 
         const vault = new Vault();
         Vault.bindOnlineServices(
@@ -458,8 +453,7 @@ describe("auth-session freshness checks", () => {
             expiresAt: Date.now() + 15 * 60_000,
             refreshExpiresAt: Date.now() + 7 * 24 * 60 * 60_000,
         });
-        mockParseJwkFromString.mockReturnValue({ kty: "EC" } as JsonWebKey);
-        mockSignChallenge.mockResolvedValue("signature_1");
+        mockSignDeviceChallenge.mockResolvedValue({ signature: "signature_1" });
 
         const vault = new Vault();
         Vault.bindOnlineServices(
@@ -634,8 +628,7 @@ describe("establishPremiumSession", () => {
             status: "DISCONNECTED",
             statusDescription: "Disconnected",
         });
-        mockParseJwkFromString.mockReturnValue({ kty: "EC" } as JsonWebKey);
-        mockSignChallenge.mockResolvedValue("signed_sig");
+        mockSignDeviceChallenge.mockResolvedValue({ signature: "signed_sig" });
     });
 
     it("runs the full challenge-response flow on success", async () => {
@@ -657,8 +650,7 @@ describe("establishPremiumSession", () => {
         });
 
         expect(challengeMutate).toHaveBeenCalledWith({ deviceId: "device_1" });
-        expect(mockParseJwkFromString).toHaveBeenCalledWith("private_jwk");
-        expect(mockSignChallenge).toHaveBeenCalled();
+        expect(mockSignDeviceChallenge.mock.lastCall?.[0]).toBe("private_jwk");
         expect(verifyMutate).toHaveBeenCalledWith({
             challengeId: "ch_1",
             signature: "signed_sig",
@@ -754,6 +746,36 @@ describe("establishPremiumSession", () => {
             deviceId: "new_device",
             sessionToken: "new_token",
         });
+    });
+
+    it("stays signed out when a sign-in during a logout finishes after it", async () => {
+        challengeMutate.mockResolvedValue({
+            challengeId: "ch_1",
+            challenge: btoa("challenge-bytes"),
+            expiresAt: Date.now() + 60_000,
+        });
+        verifyMutate.mockResolvedValue({
+            sessionToken: "late_token",
+            refreshToken: "late_refresh",
+            expiresAt: Date.now() + 15 * 60_000,
+            refreshExpiresAt: Date.now() + 7 * 24 * 60 * 60_000,
+        });
+        setOnlineServicesData({
+            deviceId: "device_1",
+            sessionToken: "old_token",
+            sessionExpiresAt: Date.now() + 15 * 60_000,
+            remoteData: null,
+        });
+
+        const logout = logoutOnlineServicesSession();
+        const signIn = establishPremiumSession({
+            deviceId: "device_1",
+            privateKeyJWK: "private_jwk",
+        });
+        await logout;
+        await signIn;
+
+        expect(onlineServicesStore.get(onlineServicesDataAtom)).toBeNull();
     });
 });
 

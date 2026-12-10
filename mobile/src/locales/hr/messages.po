@@ -91,6 +91,10 @@ msgstr "{0, plural, one {Ista lozinka koristi se za # račun} few {Ista lozinka 
 msgid "{0, plural, one {Saved # AutoFill passkey to your vault.} other {Saved # AutoFill passkeys to your vault.}}"
 msgstr "{0, plural, one {U trezor je spremljen # pristupni ključ iz automatskog popunjavanja.} few {U trezor su spremljena # pristupna ključa iz automatskog popunjavanja.} other {U trezor je spremljeno # pristupnih ključeva iz automatskog popunjavanja.}}"
 
+#: app/credential-request.tsx
+msgid "{appName}'s app doesn't allow other password managers to create passkeys. You can try creating it on {rpId} in your browser."
+msgstr "Aplikacija {appName} ne dopušta drugim upraviteljima lozinki izradu pristupnih ključeva. Možeš ga pokušati izraditi na {rpId} u pregledniku."
+
 #: app/(app)/devices/agents/[id].tsx
 msgid "{approverName} (this device)"
 msgstr "{approverName} (ovaj uređaj)"
@@ -714,10 +718,6 @@ msgstr "Račun je oporavljen"
 msgid "Account recovery"
 msgstr "Oporavak računa"
 
-#: app/(app)/account/auth/recover.tsx
-msgid "Account recovery in progress"
-msgstr "Oporavak računa je u tijeku"
-
 #: app/(app)/account/recovery-kit.tsx
 msgid "Account Recovery Kit"
 msgstr "Komplet za oporavak računa"
@@ -737,10 +737,6 @@ msgstr "Uloga uređaja"
 #: src/components/account/account-controller.tsx
 msgid "Account setup could not be saved."
 msgstr "Postavljanje računa nije moguće spremiti."
-
-#: app/(app)/account/security.tsx
-msgid "Account update in progress"
-msgstr "Ažuriranje računa je u tijeku"
 
 #: app/(app)/settings/security/action.tsx
 msgid "Acknowledge that you saved the generated secret before leaving."
@@ -1437,8 +1433,7 @@ msgstr "Sigurnosna kopija spremna za vraćanje"
 msgid "Backup ready. Tap to replace"
 msgstr "Sigurnosna kopija je spremna. Dodirni za zamjenu"
 
-#: src/components/vault-manager/restore-tab.tsx
-#: src/components/vault-manager/unlock-tab.tsx
+#: src/components/vault-manager/index.tsx
 msgid "Backup restored. Unlock it to continue."
 msgstr "Sigurnosna kopija je vraćena. Otključaj trezor za nastavak."
 
@@ -1541,17 +1536,9 @@ msgstr "Biometrijsko otključavanje je otkazano ili nije dostupno."
 msgid "Biometric unlock failed."
 msgstr "Biometrijsko otključavanje nije uspjelo."
 
-#: app/(app)/settings/security/index.tsx
-msgid "Biometrics"
-msgstr "Biometrija"
-
 #: src/components/vault-manager/unlock-tab.tsx
 msgid "Biometrics available. Enable in Settings after unlock."
 msgstr "Biometrija je dostupna. Uključi je u postavkama nakon otključavanja."
-
-#: app/(app)/settings/security/index.tsx
-msgid "Biometrics unavailable"
-msgstr "Biometrija nije dostupna"
 
 #: src/components/vault-import/import-messages.ts
 msgid "Bitdefender SecurePass exports don't include the files themselves."
@@ -3163,6 +3150,10 @@ msgstr "Vlastiti poslužitelji"
 msgid "Custom signaling"
 msgstr "Vlastita signalizacija"
 
+#: src/components/vault-manager/unlock-tab.tsx
+msgid "Damaged, can't be unlocked"
+msgstr "Oštećen, nije ga moguće otključati"
+
 #: app/(app)/(tabs)/settings.tsx
 msgid "Data & recovery"
 msgstr "Podaci i oporavak"
@@ -3979,12 +3970,6 @@ msgstr "Unesi kôd za oporavak trezora."
 #: src/components/devices/device-removal-content.tsx
 msgid "Entire device"
 msgstr "Cijeli uređaj"
-
-#: app/(app)/(tabs)/vault/[id].tsx
-#: src/components/vault/vault-home.tsx
-#: src/utils/open-credential-url.ts
-msgid "Error"
-msgstr "Pogreška"
 
 #: app/(app)/devices/link-send.tsx
 msgid "Error while setting up private connection."
@@ -4960,10 +4945,6 @@ msgstr "Neispravni podaci paketa."
 #: src/components/vault/ssh-key-form.tsx
 msgid "Invalid SSH key."
 msgstr "Nevažeći SSH ključ."
-
-#: src/utils/open-credential-url.ts
-msgid "Invalid URL"
-msgstr "Nevaljan URL"
 
 #: src/components/account/account-security.tsx
 msgid "Invalidate the old kit and save a new one"
@@ -6891,10 +6872,6 @@ msgstr "Plaćanje je otkazano"
 msgid "Payment canceled. Nothing was charged."
 msgstr "Plaćanje je otkazano. Ništa nije naplaćeno."
 
-#: src/components/account/subscription-signup.tsx
-msgid "Payment in progress"
-msgstr "Plaćanje je u tijeku"
-
 #: src/components/account/payment-status.tsx
 msgid "Payment not completed"
 msgstr "Plaćanje nije dovršeno"
@@ -6930,6 +6907,10 @@ msgstr "Trajno izbrisati trezor „{vaultName}“ s ovog uređaja?"
 #: app/(app)/settings/backup-center/managed.tsx
 msgid "Permanently delete every managed backup for this vault?"
 msgstr "Trajno izbrisati sve upravljane sigurnosne kopije ovog trezora?"
+
+#: src/components/vault-manager/unlock-tab.tsx
+msgid "Permanently delete this damaged vault from this device?"
+msgstr "Trajno izbrisati ovaj oštećeni trezor s ovog uređaja?"
 
 #: app/(app)/settings/backup-center/managed.tsx
 msgid "Permanently delete this encrypted backup?"
@@ -8078,10 +8059,6 @@ msgstr "Spremi ove podatke prije otvaranja trezora."
 msgid "Save this phrase separately"
 msgstr "Spremi ovu frazu zasebno"
 
-#: app/(app)/settings/security/action.tsx
-msgid "Save this secret first"
-msgstr "Najprije spremi ovu tajnu"
-
 #: src/components/vault/ssh-key-details.tsx
 msgid "Save unencrypted file"
 msgstr "Spremi nešifriranu datoteku"
@@ -8098,7 +8075,6 @@ msgstr "Spremi kodove za potvrdu uz ovu stavku."
 msgid "Save your new code"
 msgstr "Spremi novi kôd"
 
-#: app/(app)/account/recovery-kit.tsx
 #: src/components/account/recovery-kit-dialog.tsx
 #: src/components/account/subscription-signup.tsx
 msgid "Save your Recovery Kit"
@@ -8392,6 +8368,10 @@ msgstr "Odaberi ID u nastavku i kopiraj ga ručno."
 msgid "Select vault {itemName}"
 msgstr "Odaberi trezor {itemName}"
 
+#: src/components/vault-manager/unlock-tab.tsx
+msgid "Select vault {itemName}, damaged"
+msgstr "Odaberi trezor {itemName}, oštećen"
+
 #: app/(app)/(tabs)/vault/[id].tsx
 msgid "Select where this item belongs."
 msgstr "Odaberi kamo pripada ova stavka."
@@ -8400,6 +8380,10 @@ msgstr "Odaberi kamo pripada ova stavka."
 #: src/components/devices/device-detail-presentation.tsx
 msgid "Selected"
 msgstr "Odabrano"
+
+#: src/components/vault-manager/unlock-tab.tsx
+msgid "Selected vault {selectedName}, damaged. Choose another vault"
+msgstr "Odabrani trezor: {selectedName}, oštećen. Odaberi drugi trezor"
 
 #: src/components/vault-manager/unlock-tab.tsx
 msgid "Selected vault {selectedName}. Choose another vault"
@@ -9097,6 +9081,10 @@ msgstr "Tim kodom za oporavak nije moguće otključati ovaj trezor. Provjeri ga 
 msgid "That's too much for one share link. Leave out some fields."
 msgstr "To je previše za jednu dijeljenu poveznicu. Izostavi neka polja."
 
+#: app/credential-request.tsx
+msgid "The {appName} app doesn't allow other password managers to use passkeys. You can try signing in on {rpId} in your browser."
+msgstr "Aplikacija {appName} ne dopušta drugim upraviteljima lozinki korištenje pristupnih ključeva. Možeš se pokušati prijaviti na {rpId} u pregledniku."
+
 #: src/components/vault-import/import-messages.ts
 msgid "The 1PUX archive is missing export.attributes."
 msgstr "U 1PUX arhivi nedostaje export.attributes."
@@ -9556,7 +9544,13 @@ msgstr "Ova veza"
 msgid "This connection is no longer available. Close these details and select another connection."
 msgstr "Ova veza više nije dostupna. Zatvori ove pojedinosti i odaberi drugu vezu."
 
+#: src/app_lib/auth-session.ts
+msgid "This copy of your vault can't sign in to Online Services anymore. Link it again from another device, or disconnect this device and recover your account."
+msgstr "Ova kopija trezora više se ne može prijaviti u uslugu Online Services. Ponovno je poveži s drugog uređaja ili odspoji ovaj uređaj i oporavi račun."
+
+#: app/_layout.tsx
 #: app/credential-request.tsx
+#: src/components/vault-manager/unlock-tab.tsx
 msgid "This credential request expired. Return to the app or browser and try again."
 msgstr "Ovaj zahtjev za pristupne podatke je istekao. Vrati se u aplikaciju ili preglednik i pokušaj ponovno."
 
@@ -9903,6 +9897,10 @@ msgstr "Kad spremiš, ključ se uklanja iz ove stavke. Time se ne isključuje po
 msgid "This request came through agent forwarding on {via}. A server you're logged in to is asking to use your key."
 msgstr "Ovaj zahtjev stigao je prosljeđivanjem agenta preko računala {via}. Poslužitelj na kojem imaš otvorenu sesiju traži korištenje tvog ključa."
 
+#: app/credential-request.tsx
+msgid "This request expires in {countdown}"
+msgstr "Zahtjev istječe za {countdown}"
+
 #: app/(app)/agent-request.tsx
 msgid "This request is being approved already."
 msgstr "Ovaj se zahtjev već odobrava."
@@ -10028,6 +10026,14 @@ msgstr "Ovaj trezor koristi WebAuthn PRF. Otključaj ga na računalu ili upotrij
 #: src/components/account/account-controller.tsx
 msgid "This vault will forget its saved Online Services access. Your local vault and online account will remain. To reconnect this vault, you’ll need your Recovery Kit or an invitation from a linked device."
 msgstr "Ovaj trezor zaboravit će spremljeni pristup usluzi Online Services. Lokalni trezor i račun za Online Services ostaju. Za ponovno povezivanje ovog trezora trebat će ti komplet za oporavak ili pozivnica s povezanog uređaja."
+
+#: src/components/vault-manager/unlock-tab.tsx
+msgid "This vault's data on this device is damaged. Your master password and recovery code can't open it.\n"
+"\n"
+"To get it back, use Restore if you have a backup, or Use invitation if it's on another device. Then you can delete the damaged copy."
+msgstr "Podaci ovog trezora na ovom uređaju su oštećeni. Nije ga moguće otvoriti glavnom lozinkom ni kodom za oporavak.\n"
+"\n"
+"Da ga vratiš, odaberi Vrati ako imaš sigurnosnu kopiju ili Upotrijebi pozivnicu ako je na drugom uređaju. Zatim možeš izbrisati oštećeni trezor."
 
 #: src/components/vault/credential-form.tsx
 msgid "This website"
@@ -10323,6 +10329,10 @@ msgstr "Stavka bez naziva"
 #: src/components/devices/use-device-topology.ts
 msgid "Unnamed linked device"
 msgstr "Povezani uređaj bez naziva"
+
+#: src/components/vault-manager/unlock-tab.tsx
+msgid "Unreadable name"
+msgstr "Nečitljiv naziv"
 
 #: app/(app)/(tabs)/vault/search.tsx
 #: app/(app)/settings/security-report/index.tsx

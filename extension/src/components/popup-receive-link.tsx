@@ -5,11 +5,11 @@ import {
     AlertCircle,
     Camera,
     CheckCircle2,
+    Dices,
     FileText,
     Loader2,
     Lock,
     QrCode,
-    RefreshCw,
     Settings2,
     Upload,
     X,
@@ -1088,7 +1088,7 @@ const PopupReceiveLink: React.FC<PopupReceiveLinkProps> = ({ onComplete }) => {
                             actions={[
                                 {
                                     label: "Generate passphrase",
-                                    icon: <RefreshCw className="h-3.5 w-3.5" />,
+                                    icon: <Dices className="h-4 w-4" />,
                                     onClick: () =>
                                         setIsPasswordGeneratorOpen(true),
                                     className: "hover:text-primary",
@@ -1122,7 +1122,7 @@ const PopupReceiveLink: React.FC<PopupReceiveLinkProps> = ({ onComplete }) => {
                             actions={[
                                 {
                                     label: "Generate passphrase",
-                                    icon: <RefreshCw className="h-3.5 w-3.5" />,
+                                    icon: <Dices className="h-4 w-4" />,
                                     onClick: () =>
                                         setIsPasswordGeneratorOpen(true),
                                     className: "hover:text-primary",

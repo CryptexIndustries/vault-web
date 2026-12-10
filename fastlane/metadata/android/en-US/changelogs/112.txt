@@ -1,0 +1,13 @@
+New
+- Online Services sign-in also uses a post-quantum key.
+- The password generator remembers your settings.
+- If biometric unlock is on, the app asks for biometrics when the vault locks.
+
+Changed
+- Confirmations and errors use the app's own sheets and messages.
+- The keyboard stays open while you scroll.
+
+Fixed
+- Passkey requests no longer run out of time while you unlock.
+- Navigation buttons no longer cover the unlock screen's tabs.
+- A damaged vault no longer hides your other vaults.

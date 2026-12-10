@@ -3,7 +3,7 @@ import { View } from "react-native";
 import { router } from "expo-router";
 import { useLingui } from "@lingui/react/macro";
 
-import { Snackbar, useSnackbar } from "@/components/snackbar";
+import { useSnackbar } from "@/components/snackbar";
 import { InlineNotice } from "@/components/inline-notice";
 import {
     UnlockedButton as Button,
@@ -23,7 +23,7 @@ export default function ShareServerScreen() {
     const [token, setToken] = useState("");
     const [error, setError] = useState("");
     const [saving, setSaving] = useState(false);
-    const { feedback, show, dismiss } = useSnackbar("share-server");
+    const { show } = useSnackbar("share-server");
 
     useEffect(() => {
         const settings = getUnlockedVault().ShareSettings;
@@ -71,16 +71,9 @@ export default function ShareServerScreen() {
         <UnlockedTaskScreen
             title={t`Share server`}
             footer={
-                <View style={{ gap: 10 }}>
-                    <Snackbar
-                        feedback={feedback}
-                        onDismiss={dismiss}
-                        floating={false}
-                    />
-                    <Button disabled={saving} onPress={() => void save()}>
-                        {saving ? t`Saving…` : t`Save`}
-                    </Button>
-                </View>
+                <Button disabled={saving} onPress={() => void save()}>
+                    {saving ? t`Saving…` : t`Save`}
+                </Button>
             }
         >
             <View style={{ gap: 18 }}>

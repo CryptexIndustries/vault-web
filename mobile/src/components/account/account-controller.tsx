@@ -19,15 +19,15 @@ import {
 } from "@/app_lib/auth-session";
 import {
     generateKeyPair,
-    parseJwkFromString,
     privateKeyJwkToString,
     publicKeyJwkToString,
-    signChallenge,
+    signDeviceChallenge,
 } from "@cryptex-industries/vault-core/vault-utils/device-signing-key";
 import {
     OnlineServices,
     Vault,
 } from "@cryptex-industries/vault-core/vault-utils/vault";
+import { signMlDsaNatively } from "@/crypto/ml-dsa";
 import {
     onlineServicesAuthConnectionStatusAtom,
     onlineServicesAuthenticationStatus,
@@ -110,6 +110,7 @@ async function rollbackFailedRegistrationBinding(options: {
     deleteUser: (input: {
         challengeId: string;
         signature: string;
+        pqSignature?: string;
     }) => Promise<boolean>;
 }): Promise<void> {
     if (!isSameActiveVaultSession(options.generation)) return;
@@ -121,14 +122,17 @@ async function rollbackFailedRegistrationBinding(options: {
         if (!isSameActiveVaultSession(options.generation)) return;
         const challenge = await options.deleteChallenge();
         if (!isSameActiveVaultSession(options.generation)) return;
-        const signature = await signChallenge(
-            parseJwkFromString(options.privateKeyJWK),
+        const { signature, pqSignature } = await signDeviceChallenge(
+            options.privateKeyJWK,
             Uint8Array.fromBase64(challenge.challenge),
+            "delete",
+            signMlDsaNatively,
         );
         if (!isSameActiveVaultSession(options.generation)) return;
         await options.deleteUser({
             challengeId: challenge.challengeId,
             signature,
+            pqSignature,
         });
     } catch (error) {
         onlineServicesLog.error(
@@ -264,12 +268,14 @@ function useCreateAccountController(humanCheckDialog: boolean) {
                     return;
                 }
                 assertCurrent();
-                const { publicKey, privateKey } = await generateKeyPair();
+                const { publicKey, pqPublicKey, privateKey } =
+                    await generateKeyPair();
                 assertCurrent();
                 const publicKeyJWK = publicKeyJwkToString(publicKey);
                 const privateKeyJWK = privateKeyJwkToString(privateKey);
                 const { deviceId, userId } = await registerMut.mutateAsync({
                     publicKeyJWK,
+                    pqPublicKey,
                     captchaToken,
                 });
                 captchaToken = null;
@@ -517,7 +523,8 @@ function useCreateAccountController(humanCheckDialog: boolean) {
             assertAccountVaultSession(generation);
             onStage("recovering");
             step = "key generation";
-            const { publicKey, privateKey } = await generateKeyPair();
+            const { publicKey, pqPublicKey, privateKey } =
+                await generateKeyPair();
             assertAccountVaultSession(generation);
             const publicKeyJWK = publicKeyJwkToString(publicKey);
             const privateKeyJWK = privateKeyJwkToString(privateKey);
@@ -529,6 +536,7 @@ function useCreateAccountController(humanCheckDialog: boolean) {
                 userId,
                 recoveryPhrase: normalizedPhrase,
                 newPublicKeyJWK: publicKeyJWK,
+                pqPublicKey,
                 captchaToken,
             });
             onlineServicesLog.info("Account recovery accepted");
@@ -758,14 +766,17 @@ function useCreateAccountController(humanCheckDialog: boolean) {
             assertAccountVaultSession(generation);
             const challenge = await deleteChallengeMut.mutateAsync();
             assertAccountVaultSession(generation);
-            const signature = await signChallenge(
-                parseJwkFromString(vault.OnlineServices.PrivateKeyJWK),
+            const { signature, pqSignature } = await signDeviceChallenge(
+                vault.OnlineServices.PrivateKeyJWK,
                 Uint8Array.fromBase64(challenge.challenge),
+                "delete",
+                signMlDsaNatively,
             );
             assertAccountVaultSession(generation);
             await deleteUserMut.mutateAsync({
                 challengeId: challenge.challengeId,
                 signature,
+                pqSignature,
             });
             assertAccountVaultSession(generation);
             const persisted = await persistAccountMutation((currentVault) => {

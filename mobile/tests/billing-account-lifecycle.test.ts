@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, jest } from "@jest/globals";
-import { createElement } from "react";
+import { createElement, Fragment } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { AppState } from "react-native";
 import { getDefaultStore } from "jotai";
@@ -9,6 +9,7 @@ import {
     onlineServicesStore,
 } from "@/utils/atoms";
 import { router } from "expo-router";
+import { SnackbarHost } from "@/components/snackbar";
 import { trpcReact } from "@/utils/trpc";
 import {
     establishOnlineServicesSession,
@@ -30,6 +31,7 @@ import AccountScreen from "../app/(app)/(tabs)/account";
 
 jest.mock("react-native", () => ({
     useWindowDimensions: () => ({ fontScale: 1 }),
+    Keyboard: { addListener: () => ({ remove: () => undefined }) },
     View: "View",
     Pressable: "Pressable",
     Platform: { OS: "android" },
@@ -44,6 +46,9 @@ jest.mock("react-native", () => ({
             return { remove: () => mockListeners.delete(callback) };
         },
     },
+}));
+jest.mock("react-native-safe-area-context", () => ({
+    useSafeAreaInsets: () => ({ bottom: 0 }),
 }));
 jest.mock("lucide-react-native", () => ({
     Shield: "Shield",
@@ -232,9 +237,15 @@ function deferred<T>() {
     return { promise, resolve };
 }
 async function render() {
+    const tree = createElement(
+        Fragment,
+        null,
+        createElement(AccountScreen),
+        createElement(SnackbarHost),
+    );
     await act(async () => {
-        if (renderer) renderer.update(createElement(AccountScreen));
-        else renderer = create(createElement(AccountScreen));
+        if (renderer) renderer.update(tree);
+        else renderer = create(tree);
     });
 }
 function panel() {

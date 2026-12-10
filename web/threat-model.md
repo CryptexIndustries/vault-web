@@ -159,8 +159,8 @@ Signaling and TURN can observe metadata and disrupt availability. Users must pro
 
 ### Online Services authentication
 
-- The client generates an ECDSA P-256 device-signing JWK pair and stores its private key inside the encrypted vault. This is separate from browser WebAuthn.
-- Authentication obtains a challenge, signs it locally, submits the signature, and receives a JWT. It does not send the master password or private key.
+- The client generates an ECDSA P-256 device-signing JWK pair and an ML-DSA-65 seed, and stores the private key and seed inside the encrypted vault. This is separate from browser WebAuthn.
+- Authentication obtains a challenge, signs it locally with both keys, submits the signatures, and receives a JWT. It does not send the master password or private keys.
 - Session refresh begins within 60 seconds of token expiry. Forced reauthentication has a 30-second cooldown.
 - Web session state resides in memory/Jotai state.
 

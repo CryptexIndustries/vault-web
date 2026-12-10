@@ -50,7 +50,7 @@ on:
         type: choice
         options: [preprod, production]
       distribution:
-        description: fdroid builds the F-Droid APKs, only arm64-v8a and x86_64 for preprod; play builds the Google Play APK and AAB; app-store builds and signs the production iOS app without uploading it
+        description: fdroid builds the F-Droid APKs, only arm64-v8a and x86_64 for preprod, which publishes them to the mobile-preprod pre-release; play builds the Google Play APK and AAB; app-store builds and signs the production iOS app without uploading it
         required: true
         default: fdroid
         type: choice
@@ -141,11 +141,12 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Retry Gradle downloads
+      - name: Configure Gradle downloads
         # Gradle home properties reach every Gradle JVM, and the release build
         # scripts drop GRADLE_OPTS. Waits start at 2 s and double, about 4 minutes in all.
         run: |
-          mkdir -p ~/.gradle
+          mkdir -p ~/.gradle/init.d
+          cp mobile/scripts/maven-central-mirror.gradle ~/.gradle/init.d/
           printf '%s\n' \
             systemProp.org.gradle.internal.repository.max.tentatives=8 \
             systemProp.org.gradle.internal.repository.initial.backoff=2000 \
@@ -184,7 +185,8 @@ jobs:
 
       - name: Build test-only E2E APK
         env:
-          GRADLE_OPTS: '-Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=2048m -Dfile.encoding=UTF-8"'
+          # Only the info level logs why a download failed.
+          GRADLE_OPTS: '-Dorg.gradle.logging.level=info -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=2048m -Dfile.encoding=UTF-8"'
           ORG_GRADLE_PROJECT_reactNativeArchitectures: x86_64
           EXPO_PUBLIC_CLOUD_ENABLED: "false"
           EXPO_PUBLIC_APP_URL: "http://10.0.2.2:43110"
@@ -253,6 +255,7 @@ jobs:
     environment: ${{ github.event_name == 'workflow_dispatch' && inputs.profile == 'preprod' && 'Mobile - Preproduction' || 'Mobile - Production' }}
     env:
       RELEASE_PROFILE: ${{ github.event_name == 'workflow_dispatch' && inputs.profile || 'production' }}
+      CRYPTEX_ANDROID_VERSION_CODE: ${{ github.event_name == 'workflow_dispatch' && inputs.profile == 'preprod' && github.run_number || '' }}
     steps:
       - name: Checkout release source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -390,6 +393,73 @@ jobs:
           export RELEASE_OUTRO="The APKs are signed with the Cryptex Vault production key. Each APK's JSON file records its source commit and signing certificate. Checksums are in \`SHA256SUMS\`."
           "$GITHUB_WORKSPACE/scripts/draft-release.sh" "Mobile ${version}" "$GITHUB_WORKSPACE/mobile/CHANGELOG.md" "${assets[@]}" SHA256SUMS
 
+  fdroid_preprod_release:
+    name: publish preprod F-Droid APKs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    needs: fdroid_sign
+    # The preprod F-Droid repository streams its APKs from this one pre-release.
+    # Its server hardcodes the tag and APK names, so renaming either needs a
+    # change there too. The tag never moves, so preprod runs add no tags.
+    if: github.event_name == 'workflow_dispatch' && inputs.profile == 'preprod' && inputs.distribution == 'fdroid'
+    # Queue instead of cancelling a pending run when a third one starts.
+    concurrency:
+      group: mobile-preprod-release
+      queue: max
+    permissions:
+      contents: write
+    steps:
+      - name: Download signed preprod F-Droid APKs
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: mobile-fdroid-preprod-release-${{ github.run_id }}
+          path: ${{ runner.temp }}/mobile-release
+
+      - name: Upload the APKs to the mobile-preprod pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          apks=("$RUNNER_TEMP"/mobile-release/cryptex-vault-preprod-fdroid-[0-9]*.apk)
+          if [ "${#apks[@]}" != 2 ]; then
+            echo "Expected the arm64-v8a and x86_64 APKs, found ${#apks[@]}." >&2
+            exit 1
+          fi
+          # The tag goes on the default branch: GITHUB_TOKEN can't create one on
+          # a commit whose workflow files differ from it.
+          gh release view mobile-preprod > /dev/null 2>&1 ||
+            gh release create mobile-preprod --prerelease --title "Mobile preprod" --notes ""
+          # A failed upload can leave an empty asset behind.
+          gh release view mobile-preprod --json assets --jq '.assets[] | select(.state != "uploaded") | .name' |
+            while read -r name; do gh release delete-asset mobile-preprod "$name" --yes; done
+          uploaded() { gh release view mobile-preprod --json assets --jq '.assets[].name'; }
+          # Version codes are the run number times ten plus the ABI slot. A run
+          # is complete once both of its APKs are uploaded.
+          run_of() { sed -n 's/^cryptex-vault-preprod-fdroid-\([0-9]*\)[0-9]\.apk$/\1/p' <<< "$1"; }
+          complete() { run_of "$1" | sort -n | uniq -c | awk '$1 == 2 { print $2 }'; }
+          names=$(uploaded)
+          newest=$(complete "$names" | tail -1)
+          if [ "${newest:-0}" -gt "$GITHUB_RUN_NUMBER" ]; then
+            echo "Run $newest already published newer APKs."
+            exit 0
+          fi
+          # A rerun keeps the APKs already uploaded, since the repository index
+          # may list their checksums.
+          for apk in "${apks[@]}"; do
+            grep -qx "${apk##*/}" <<< "$names" || gh release upload mobile-preprod "$apk"
+          done
+          # Keep the previous complete run too, since the repository index lists
+          # it until its next update.
+          names=$(uploaded)
+          keep=$(complete "$names" | tail -2)
+          while read -r name; do
+            grep -qx "$(run_of "$name")" <<< "$keep" || gh release delete-asset mobile-preprod "$name" --yes
+          done <<< "$names"
+          # The website's download page links to a release search for "Android",
+          # so these notes leave that word out.
+          gh release edit mobile-preprod --notes "Preprod builds of the Cryptex Vault mobile app. They use the preprod servers and the preprod signing key. The newest APKs come from ${GITHUB_REF_NAME} at ${GITHUB_SHA}, built in [run ${GITHUB_RUN_NUMBER}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})."
+
   google_play:
     name: build Google Play APK and AAB
     needs: check
@@ -517,6 +587,8 @@ jobs:
           CRYPTEX_ASC_API_ISSUER_ID: ${{ secrets.CRYPTEX_ASC_API_ISSUER_ID }}
           CRYPTEX_ASC_API_KEY: ${{ secrets.CRYPTEX_ASC_API_KEY }}
           UPLOAD: ${{ github.event_name == 'push' && '--upload' || '' }}
+          # React Native's pods download from here instead of Maven Central, which rate-limits CI.
+          ENTERPRISE_REPOSITORY: https://maven-central.storage-download.googleapis.com/maven2
         run: pnpm mobile:build -- --platform ios --build-number "$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" $UPLOAD
 
       - name: Upload the signed dry run IPA

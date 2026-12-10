@@ -35,7 +35,7 @@ import {
     revokeShareLink,
 } from "@cryptex-industries/vault-core/vault-utils/share-service";
 
-import { Snackbar, useSnackbar } from "@/components/snackbar";
+import { useSnackbar } from "@/components/snackbar";
 import { InlineNotice } from "@/components/inline-notice";
 import { Dialog, DialogHeader } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -270,7 +270,7 @@ export default function SharedLinksScreen() {
 
     const [refreshing, setRefreshing] = useState(false);
     const [busyId, setBusyId] = useState<string | null>(null);
-    const { feedback, show, dismiss } = useSnackbar("shared-links");
+    const { show } = useSnackbar("shared-links");
     const confirm = useUnlockedConfirmation();
 
     const refresh = useCallback(async () => {
@@ -453,7 +453,6 @@ export default function SharedLinksScreen() {
                 initialNumToRender={14}
                 windowSize={7}
                 keyboardShouldPersistTaps="handled"
-                keyboardDismissMode="on-drag"
                 ListEmptyComponent={
                     rows.length === 0 ? (
                         <View style={{ gap: 14, paddingTop: 12 }}>
@@ -475,8 +474,6 @@ export default function SharedLinksScreen() {
                     )
                 }
             />
-
-            <Snackbar feedback={feedback} onDismiss={dismiss} />
 
             <Dialog
                 open={filterOpen}

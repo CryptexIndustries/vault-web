@@ -29,6 +29,7 @@ struct IdentityLoginRecord: Record {
 public final class CryptexIosCredentialsModule: Module {
     /// Read by the AutoFill extension from the same App Group.
     private static let autoCopyTotpKey = "autofill.autoCopyTotp"
+    private static let generatorSettingsKey = "autofill.generatorSettings"
     private static let appGroup = Bundle.main.object(forInfoDictionaryKey: "AppGroup") as? String
     /// Held while the app rotates a vault's data key (src/utils/ios-autofill-inbox.ts).
     private var inboxLock: FileLock?
@@ -96,6 +97,14 @@ public final class CryptexIosCredentialsModule: Module {
 
         AsyncFunction("setAutoCopyTotp") { (enabled: Bool) in
             Self.appGroup.flatMap(UserDefaults.init(suiteName:))?.set(enabled, forKey: Self.autoCopyTotpKey)
+        }
+
+        AsyncFunction("getGeneratorSettings") { () -> String? in
+            Self.appGroup.flatMap(UserDefaults.init(suiteName:))?.string(forKey: Self.generatorSettingsKey)
+        }
+
+        AsyncFunction("setGeneratorSettings") { (json: String) in
+            Self.appGroup.flatMap(UserDefaults.init(suiteName:))?.set(json, forKey: Self.generatorSettingsKey)
         }
     }
 }

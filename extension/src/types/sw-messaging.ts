@@ -404,6 +404,8 @@ export interface PendingSavePrompt {
     username: string;
     password: string;
     passkey?: PasskeyData;
+    /** Tab that stashed the prompt. Set by the service worker. */
+    tabId?: number;
     /** Epoch millis when the prompt was stashed. Used to enforce a TTL. */
     stashedAt: number;
 }

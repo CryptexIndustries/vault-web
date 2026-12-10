@@ -1,11 +1,14 @@
 import { createTRPCClient } from "@trpc/client";
 import { t } from "@lingui/core/macro";
 import type { VersionedRouter } from "@cryptex-industries/api-contract";
+import { saveMlDsaSeed } from "@cryptex-industries/vault-core/vault-utils/device-signing-key";
 import { Vault } from "@cryptex-industries/vault-core/vault-utils/vault";
 import {
+    isDeviceKeyOutdatedError,
     performOnlineServicesDeviceSigningKeyAuth,
     refreshOnlineServicesSessionTokens,
     shouldRefreshOnlineServicesSession,
+    type OnlineServicesAuthApi,
     type OnlineServicesSessionTokens,
 } from "@cryptex-industries/vault-core/online-services-session/protocol";
 import {
@@ -22,6 +25,8 @@ import {
 import { getVaultSessionGeneration } from "@/utils/vault-session";
 import { isCloudServicesEnabled } from "@/utils/online-services-api-url";
 import { onlineServicesLinks } from "@/utils/online-services-transport";
+import { persistVaultMutation } from "@/utils/vault-mutations";
+import { signMlDsaNatively } from "@/crypto/ml-dsa";
 import { stopManagedBackup } from "./managed-backup-hooks";
 
 let generation = 0;
@@ -65,16 +70,13 @@ export function hasOnlineServicesSession(): boolean {
 const authClient = createTRPCClient<VersionedRouter>({
     links: onlineServicesLinks({}),
 });
-const authApi = {
+const authApi: OnlineServicesAuthApi = {
     challenge: (deviceId: string) =>
         authClient.v1.auth.challenge.mutate({ deviceId }),
-    verify: (input: {
-        deviceId: string;
-        challengeId: string;
-        signature: string;
-    }) => authClient.v1.auth.verify.mutate(input),
+    verify: (input) => authClient.v1.auth.verify.mutate(input),
     refresh: (refreshToken: string) =>
         authClient.v1.auth.refresh.mutate({ refreshToken }),
+    mlDsaSigner: signMlDsaNatively,
 };
 
 function isCurrent(epoch: number, vaultGeneration: number) {
@@ -120,7 +122,13 @@ export function establishOnlineServicesSession(options: {
         try {
             const tokens = await performOnlineServicesDeviceSigningKeyAuth(
                 authApi,
-                options,
+                {
+                    ...options,
+                    privateKeyJWK: await saveMlDsaSeed(
+                        options,
+                        persistVaultMutation,
+                    ),
+                },
             );
             if (!isCurrent(epoch, vaultGeneration))
                 throw new Error(t`Online Services session changed.`);
@@ -135,7 +143,12 @@ export function establishOnlineServicesSession(options: {
                 },
                 tokens,
             );
-        } catch (error) {
+        } catch (cause) {
+            const error = isDeviceKeyOutdatedError(cause)
+                ? new Error(
+                      t`This copy of your vault can't sign in to Online Services anymore. Link it again from another device, or disconnect this device and recover your account.`,
+                  )
+                : cause;
             if (isCurrent(epoch, vaultGeneration)) {
                 setStatus(
                     onlineServicesAuthenticationStatus.failed(

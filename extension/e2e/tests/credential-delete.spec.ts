@@ -40,7 +40,9 @@ test("confirms credential deletion with the standard warning dialog in popup mod
         name: "Password Generator",
     });
     await expect(generator).toBeVisible();
-    await generator.getByRole("button", { name: "Advanced Options" }).click();
+    await expect(
+        generator.getByRole("switch", { name: "Symbols" }),
+    ).toBeInViewport();
 
     const generatorBox = await generator.boundingBox();
     expect(generatorBox).not.toBeNull();

@@ -345,7 +345,6 @@ export default function VaultSearchScreen() {
                     }
                     windowSize={7}
                     keyboardShouldPersistTaps="handled"
-                    keyboardDismissMode="on-drag"
                     showsVerticalScrollIndicator={false}
                     contentContainerStyle={{
                         flexGrow: 1,

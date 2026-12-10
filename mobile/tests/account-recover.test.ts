@@ -6,7 +6,9 @@ import { router } from "expo-router";
 import AccountRecoverScreen from "../app/(app)/account/auth/recover";
 import type { RecoveryOutcome } from "@/components/account/types";
 
-jest.mock("react-native", () => ({ Alert: { alert: jest.fn() } }));
+jest.mock("@/components/unlocked/unlocked-snackbar", () => ({
+    useUnlockedSnackbar: () => jest.fn(),
+}));
 jest.mock("expo-router", () => ({
     router: { dismissTo: jest.fn(), replace: jest.fn() },
 }));

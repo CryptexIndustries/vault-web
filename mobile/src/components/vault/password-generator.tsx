@@ -24,6 +24,11 @@ import {
     generatePassword,
     type GeneratorOptions,
 } from "@/utils/password-generation";
+import {
+    loadGeneratorSettings,
+    saveGeneratorSettings,
+    type GeneratorSettings,
+} from "@/utils/generator-settings";
 
 const DEFAULT_OPTIONS: GeneratorOptions = {
     type: "random",
@@ -35,6 +40,12 @@ const DEFAULT_OPTIONS: GeneratorOptions = {
     wordSeparator: "space",
 };
 
+const DEFAULT_SETTINGS: GeneratorSettings = {
+    type: "random",
+    random: DEFAULT_OPTIONS,
+    memorable: { ...DEFAULT_OPTIONS, type: "memorable", length: 4 },
+};
+
 const MIN_LENGTH = 4;
 const MAX_LENGTH = 128;
 
@@ -43,6 +54,8 @@ type PasswordGeneratorDialogProps = {
     onOpenChange: (open: boolean) => void;
     onPasswordSelect?: (password: string) => void;
     placement?: "center" | "bottom";
+    /** Keeps the settings on this device. Leave out for vault passwords. */
+    remember?: boolean;
 };
 
 /** Same layout as GeneratorSheet in mobile/targets/autofill/AddLoginView.swift. */
@@ -51,9 +64,11 @@ export function PasswordGeneratorDialog({
     onOpenChange,
     onPasswordSelect,
     placement = "center",
+    remember = false,
 }: PasswordGeneratorDialogProps) {
     const { t } = useLingui();
-    const [options, setOptions] = useState<GeneratorOptions>(DEFAULT_OPTIONS);
+    const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+    const options = settings[settings.type];
     const [password, setPassword] = useState("");
     const [noCharacterTypes, setNoCharacterTypes] = useState(false);
     const [copied, setCopied] = useState(false);
@@ -78,6 +93,22 @@ export function PasswordGeneratorDialog({
     }, [options]);
 
     useEffect(() => {
+        if (!open || !remember) return;
+        void loadGeneratorSettings().then((saved) => {
+            if (saved) setSettings(saved);
+        });
+    }, [open, remember]);
+
+    useEffect(() => {
+        if (!remember || !password) return;
+        const timer = setTimeout(
+            () => void saveGeneratorSettings(settings),
+            200,
+        );
+        return () => clearTimeout(timer);
+    }, [password, remember, settings]);
+
+    useEffect(() => {
         if (open) regenerate();
     }, [open, regenerate]);
 
@@ -91,6 +122,13 @@ export function PasswordGeneratorDialog({
     // Closing the sheet mid-hold skips onPressOut.
     useEffect(() => () => clearInterval(lengthRepeat.current), [open]);
 
+    const setOptions = (update: (prev: GeneratorOptions) => GeneratorOptions) =>
+        setSettings((prev) => {
+            const next = update(prev[prev.type]);
+            return next === prev[prev.type]
+                ? prev
+                : { ...prev, [prev.type]: next };
+        });
     const setOption = <K extends keyof GeneratorOptions>(
         key: K,
         value: GeneratorOptions[K],
@@ -260,13 +298,9 @@ export function PasswordGeneratorDialog({
                                 },
                             ]}
                             value={options.type}
-                            onChange={(type) => {
-                                setOptions((prev) => ({
-                                    ...prev,
-                                    type,
-                                    length: type === "memorable" ? 4 : 16,
-                                }));
-                            }}
+                            onChange={(type) =>
+                                setSettings((prev) => ({ ...prev, type }))
+                            }
                         />
                     </View>
 

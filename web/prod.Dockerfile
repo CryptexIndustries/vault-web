@@ -4,7 +4,7 @@
 # Public client settings are validated and served from the container environment
 # at runtime, so the same image can run locally or against Cryptex Online Services.
 
-FROM node:24.22.2-alpine3.23@sha256:9b69af715c7f9d038150b54ccccbaeffa9064bbc93e2904c29591ca097316af1 AS base
+FROM node:24.23.0-alpine3.23@sha256:5628fc5dfc8988bba1d56977ef27a39c4d42e3f33f6cf59c207e19e1379c8b35 AS base
 
 FROM base AS builder
 
@@ -58,6 +58,9 @@ RUN leaked_files="$(grep -R -F -l BUILD_ONLY_RUNTIME_CONFIG \
 FROM base AS runner
 
 WORKDIR /app
+
+# The pinned base image can lag behind Alpine's security fixes.
+RUN apk upgrade --no-cache
 
 RUN addgroup --system --gid 1001 nodejs \
     && adduser --system --uid 1001 nextjs

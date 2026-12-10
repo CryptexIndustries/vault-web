@@ -133,7 +133,22 @@ const html = String.raw`<!doctype html>
   </body>
 </html>`;
 
+// The form posts to another host, like a login that redirects after sign-in.
+const loginHtml = `<!doctype html>
+<title>Login fixture</title>
+<form method="post" action="http://localhost:${port}/">
+  <label>Email <input name="email" autocomplete="username" /></label>
+  <label>Password <input name="password" type="password" autocomplete="current-password" /></label>
+  <button>Sign in</button>
+</form>`;
+
 const server = createServer((request, response) => {
+    if (request.url === "/login") {
+        response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+        response.end(loginHtml);
+        return;
+    }
+
     if (request.url === "/" || request.url === "/health") {
         response.writeHead(200, {
             "content-type":

@@ -217,7 +217,7 @@ export const PopupCredentialList = memo(function PopupCredentialList({
             customScrollParent={scrollParent}
             data={credentials}
             computeItemKey={(_index, credential) => credential.id}
-            increaseViewportBy={400}
+            increaseViewportBy={3000}
             components={LIST_COMPONENTS}
             itemContent={(_index, credential) => (
                 <CredentialRow

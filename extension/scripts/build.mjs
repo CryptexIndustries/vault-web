@@ -32,6 +32,7 @@ try {
         "vite.config.ts",
         "vite.config.content.ts",
         "vite.config.passkey.ts",
+        "vite.config.http-crypto.ts",
     ]) {
         const result = spawnSync(
             "pnpm",

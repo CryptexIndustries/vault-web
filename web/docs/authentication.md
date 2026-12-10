@@ -69,7 +69,8 @@ the vault contains four values:
 - `DeviceId`: the server-issued ID for this device
 - `UserID`: the Online Services account ID
 - `PublicKeyJWK`: the public half of the device-signing key pair
-- `PrivateKeyJWK`: the private half, stored inside the encrypted vault
+- `PrivateKeyJWK`: the private half and the ML-DSA-65 seed, stored inside the
+  encrypted vault
 
 This binding is encrypted with the vault. It is what allows the dashboard to
 sign in again after the vault is unlocked without asking for an Online Services
@@ -136,6 +137,12 @@ by Web Crypto only when the browser needs to sign a challenge. The signing
 helper returns a base64url signature in Web Crypto's fixed-width IEEE P1363
 format.
 
+Each device also has an ML-DSA-65 key made from a random 32-byte seed. The seed
+is the `mlDsa65Seed` member of the private JWK, a string that older app versions
+save unchanged. New devices get one along with the P-256 key. A device without a
+seed saves one to the vault right before signing in. If that fails, it signs in
+with P-256 alone.
+
 ### Challenge-response
 
 The login exchange is deliberately split into two requests:
@@ -143,10 +150,17 @@ The login exchange is deliberately split into two requests:
 1. `v1.auth.challenge({ deviceId })` returns a `challengeId`, base64-encoded
    challenge bytes, and an expiry timestamp.
 2. The browser decodes the challenge bytes and signs the raw bytes with the
-   private JWK from the unlocked vault.
-3. `v1.auth.verify({ challengeId, signature, deviceId })` exchanges the
-   signature for an access `sessionToken`, a `refreshToken`, and the two
-   corresponding expiry timestamps.
+   private JWK from the unlocked vault. With ML-DSA-65 it signs
+   `cryptex-vault/device-auth/v1/login`, then a zero byte, then the challenge
+   bytes. Account deletion uses `delete` in place of `login`.
+3. `v1.auth.verify({ challengeId, signature, deviceId, pqPublicKey, pqSignature })`
+   exchanges the signatures for an access `sessionToken`, a `refreshToken`, and
+   the two corresponding expiry timestamps.
+
+A new device's ML-DSA public key is stored when the device is created. For an
+existing device, the server stores the first one it sends. From then on that
+device needs both signatures, and `verify` fails with `PRECONDITION_FAILED` if the
+ML-DSA one is missing or made with another key.
 
 The challenge ID and signature are not stored in the vault. A successful
 exchange produces only the temporary session state described above.
@@ -158,12 +172,12 @@ table describes data crossing the client boundary only.
 
 | Operation                                     | Access    | Browser sends                                    | Browser receives                                     |
 | --------------------------------------------- | --------- | ------------------------------------------------ | ---------------------------------------------------- |
-| `v1.auth.register`                            | Public    | Public JWK + captcha                             | New `deviceId` + `userId`                            |
+| `v1.auth.register`                            | Public    | Public keys + captcha                            | New `deviceId` + `userId`                            |
 | `v1.auth.challenge`                           | Public    | `deviceId`                                       | Challenge ID, bytes, expiry                          |
-| `v1.auth.verify`                              | Public    | Challenge ID + signature + `deviceId`            | Access/refresh tokens + expiries                     |
+| `v1.auth.verify`                              | Public    | Challenge ID + signatures + `deviceId`           | Access/refresh tokens + expiries                     |
 | `v1.auth.refresh`                             | Public    | Current refresh token                            | Rotated access/refresh tokens + expiries             |
 | `v1.auth.logout`                              | Protected | Optional current refresh token                   | Success                                              |
-| `v1.auth.recover`                             | Public    | User ID + 24 words + new public JWK + captcha    | New `deviceId`                                       |
+| `v1.auth.recover`                             | Public    | User ID + 24 words + new public keys + captcha   | New `deviceId`                                       |
 | `v1.user.configuration`                       | Protected | Bearer session token                             | Root status and account capability flags             |
 | `v1.backup.createRecoverySession`             | Public    | User ID + Recovery Kit + captcha + browser token | Recovery-session expiry                              |
 | `v1.backup.recoveryList` / `recoveryDownload` | Public    | Recovery-session token + cursor or snapshot ID   | Encrypted restore-point metadata or transfer details |
@@ -180,8 +194,8 @@ Registration is available from the Account dialog after a vault is unlocked.
 1. Open **Account** and choose **Create account**.
 2. Complete the captcha.
 3. Choose **Register & sign in**.
-4. The browser generates a P-256 key pair and sends only the public JWK and
-   captcha token to `v1.auth.register`.
+4. The browser generates a P-256 key pair and an ML-DSA-65 seed, and sends only
+   the public keys and captcha token to `v1.auth.register`.
 5. After receiving the new `deviceId` and `userId`, the browser stores the full
    binding, including the private JWK, in the current vault.
 6. The app establishes an Online Services session and loads account
@@ -205,7 +219,8 @@ When a vault is unlocked:
    binding's `DeviceId`.
 3. The browser decodes and signs the challenge locally with the binding's
    `PrivateKeyJWK`.
-4. The browser sends the challenge ID, signature, and device ID to `auth.verify`.
+4. The browser sends the challenge ID, both signatures, the ML-DSA public key, and
+   the device ID to `auth.verify`.
 5. The returned access and refresh session data is placed in
    `onlineServicesStore`.
 6. The app calls `user.configuration` and refreshes root status and available
@@ -281,8 +296,9 @@ session and device.
 Online Services device linking creates another account binding; it does not
 copy the current browser session to the peer.
 
-1. The sending device generates a new P-256 key pair for the peer.
-2. It sends only the new public JWK through `v1.device.link` and receives a
+1. The sending device generates a new P-256 key pair and ML-DSA-65 seed for the
+   peer.
+2. It sends only the new public keys through `v1.device.link` and receives a
    new server device ID and a sync relationship ID.
 3. The sender places the peer's private JWK and the new device ID in the
    encrypted linking package delivered to the peer.
@@ -444,6 +460,9 @@ with a Recovery Kit.
 
 - **Automatic sign-in fails**: unlock remains available; open **Account** to
   retry.
+- **This copy of the vault can't sign in anymore**: it came from a backup that
+  doesn't have the device's ML-DSA key. Link it again from another device, or
+  remove the local binding and recover the account.
 - **Recovery phrase is rejected**: verify the User ID and all 24 words, in
   order, then retry. A phrase from an older rotated kit is no longer valid.
 - **Session refresh fails**: the app tries a full sign-in from the unlocked

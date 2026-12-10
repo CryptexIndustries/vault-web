@@ -1,4 +1,9 @@
-import { View } from "react-native";
+import {
+    Platform,
+    TextInput,
+    View,
+    type GestureResponderEvent,
+} from "react-native";
 import {
     Clock,
     Copy,
@@ -39,10 +44,20 @@ import { isSSHKeyItem } from "@/utils/ssh-keys";
 import { parseTags } from "@/utils/credential-search";
 import { copySecretToClipboard, copyTextToClipboard } from "@/utils/clipboard";
 import { sshPublicKeyLine } from "@cryptex-industries/vault-core/vault-utils/ssh-key-info";
-import { openCredentialUrl } from "@/utils/open-credential-url";
+import { useOpenCredentialUrl } from "@/utils/open-credential-url";
 import { colors } from "@/theme";
 
 const MAX_VISIBLE_TAGS = 3;
+
+const scrollToFocus = (enabled: boolean) => (event: GestureResponderEvent) =>
+    event.currentTarget.setNativeProps({ scrollsChildToFocus: enabled });
+
+// Android scrolls long-pressed text into view, which moves it under the finger.
+export const detailScrollProps = {
+    onTouchStart: scrollToFocus(false),
+    onTouchEnd: scrollToFocus(true),
+    onTouchCancel: scrollToFocus(true),
+};
 
 type CredentialDetailPanelProps = {
     credential: VaultCredential | null;
@@ -92,6 +107,7 @@ export function CredentialDetailPanel({
     primaryActions = true,
 }: CredentialDetailPanelProps) {
     const { t } = useLingui();
+    const openCredentialUrl = useOpenCredentialUrl();
     if (!credential) {
         return (
             <View className="flex-1 items-center justify-center p-6">
@@ -367,6 +383,11 @@ export function CredentialDetailPanel({
                                 : t`Additional website ${number}`
                         }
                         value={rule.URL}
+                        onOpenUrl={
+                            normalizeAndroidAppUri(rule.URL)
+                                ? undefined
+                                : () => openCredentialUrl(rule.URL)
+                        }
                     />
                 );
             })}
@@ -418,9 +439,26 @@ export function CredentialDetailPanel({
                         {t`Notes`}
                     </Text>
                     <View className="rounded-lg border border-border bg-secondary/50 p-3">
-                        <Text className="text-sm leading-5 text-foreground">
-                            {credential.Notes}
-                        </Text>
+                        {Platform.OS === "ios" ? (
+                            // A selectable Text on iOS only copies all of it.
+                            <TextInput
+                                // Remounts on edit, or the old height stays.
+                                key={credential.Notes}
+                                readOnly
+                                multiline
+                                scrollEnabled={false}
+                                className="p-0 text-sm leading-5 text-foreground"
+                                maxFontSizeMultiplier={1.4}
+                                value={credential.Notes}
+                            />
+                        ) : (
+                            <Text
+                                selectable
+                                className="text-sm leading-5 text-foreground"
+                            >
+                                {credential.Notes}
+                            </Text>
+                        )}
                     </View>
                 </View>
             ) : null}

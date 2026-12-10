@@ -3,6 +3,8 @@ import {
     isOnlineServicesSessionIdentityTransitionActive,
     syncOnlineServicesRemoteConfiguration,
 } from "@/app_lib/auth-session";
+import { isDeviceKeyOutdatedError } from "@/app_lib/online-services-session/protocol";
+import { hasMlDsaSeed } from "@cryptex-industries/vault-core/vault-utils/device-signing-key";
 import {
     LinkedDevice,
     LinkedDevices,
@@ -1054,34 +1056,31 @@ export function VaultDashboard({
         void copySecretToClipboard(data.code, { toastId: "copy-otp" });
     }, []);
 
-    const handleOpenCredentialUrl = useCallback(
-        (credential: VaultCredential) => {
-            const urlString = normalizeCredentialUrl(credential.URL);
-            if (!urlString) {
-                toast.error("Credential URL is invalid.");
-                return;
-            }
+    const handleOpenCredentialUrl = useCallback((url: string) => {
+        const urlString = normalizeCredentialUrl(url);
+        if (!urlString) {
+            toast.error("Credential URL is invalid.");
+            return;
+        }
 
-            showWarningDialogFnRef.current?.(
-                `You are about to visit "${urlString}"`,
-                () => {
-                    window.open(urlString, "_blank", "noopener,noreferrer");
-                },
-                () => {
-                    // No-op
-                },
-                "Open URL",
-            );
-        },
-        [],
-    );
+        showWarningDialogFnRef.current?.(
+            `You are about to visit "${urlString}"`,
+            () => {
+                window.open(urlString, "_blank", "noopener,noreferrer");
+            },
+            () => {
+                // No-op
+            },
+            "Open URL",
+        );
+    }, []);
 
     const handleOpenSecurityFindingUrl = useCallback(
         (credentialId: string) => {
             const credential = vaultCredentials.find(
                 (item) => item.ID === credentialId && !item.Deleted,
             );
-            if (credential) handleOpenCredentialUrl(credential);
+            if (credential) handleOpenCredentialUrl(credential.URL);
         },
         [handleOpenCredentialUrl, vaultCredentials],
     );
@@ -1294,7 +1293,10 @@ export function VaultDashboard({
             );
         } else if (
             data?.sessionToken?.length &&
-            data.deviceId === vaultOs.DeviceId
+            data.deviceId === vaultOs.DeviceId &&
+            // Unlocking and linking sign in before the vault can save a seed,
+            // so a session without one signs in again to add it.
+            hasMlDsaSeed(vaultOs.PrivateKeyJWK)
         ) {
             // Already signed in as this device, e.g. right after a link.
             if (!data.remoteData) {
@@ -1324,7 +1326,9 @@ export function VaultDashboard({
                 },
             );
             toast.error(
-                "Could not sign in to Online Services. Open Account to retry.",
+                isDeviceKeyOutdatedError(e)
+                    ? "This copy of your vault can't sign in to Online Services anymore. Link it again from another device, or remove its local binding in Account and recover your account."
+                    : "Could not sign in to Online Services. Open Account to retry.",
             );
         }
 
@@ -1924,6 +1928,7 @@ export function VaultDashboard({
             <PasswordGeneratorDialog
                 open={isPasswordGeneratorOpen}
                 onOpenChange={setIsPasswordGeneratorOpen}
+                remember
             />
             <AccountDialog
                 open={isAccountDialogOpen}

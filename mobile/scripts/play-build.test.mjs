@@ -126,6 +126,20 @@ test("Play version codes take slot 0 of the F-Droid block of ten and grow with e
     );
 });
 
+test("preprod CI runs replace the base version code with their run number", () => {
+    const app = { version: "1.0.0", android: { versionCode: 3 } };
+    process.env.CRYPTEX_ANDROID_VERSION_CODE = "1234";
+    try {
+        assert.equal(
+            releaseVersion(app, { distribution: "fdroid", arch: "x86_64" })
+                .code,
+            12344,
+        );
+    } finally {
+        delete process.env.CRYPTEX_ANDROID_VERSION_CODE;
+    }
+});
+
 test("standard and F-Droid never receive Play public config while Play retains it and all release environments ignore ambient values", () => {
     for (const distribution of ["standard", "fdroid", "play"]) {
         const env = productionEnvironment(

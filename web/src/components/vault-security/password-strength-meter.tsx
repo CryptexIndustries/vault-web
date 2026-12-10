@@ -56,6 +56,7 @@ type Props = {
     compact?: boolean;
     /** When false, hides zxcvbn suggestion list (bar, label, warnings still shown). */
     showSuggestions?: boolean;
+    showWeakWarning?: boolean;
     className?: string;
 };
 
@@ -63,6 +64,7 @@ export function PasswordStrengthMeter({
     password,
     compact = false,
     showSuggestions = true,
+    showWeakWarning = true,
     className,
 }: Props) {
     const rate = useScorer(password);
@@ -123,7 +125,7 @@ export function PasswordStrengthMeter({
                 </span>
             </div>
 
-            {weak && (
+            {weak && showWeakWarning && (
                 <p
                     className={cn(
                         "text-destructive",

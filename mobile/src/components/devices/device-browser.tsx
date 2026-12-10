@@ -492,7 +492,6 @@ export function DeviceList({
             style={{ flex: 1 }}
             contentContainerStyle={{ paddingHorizontal: 14, flexGrow: 1 }}
             keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
             showsVerticalScrollIndicator={false}
             getItemLayout={(_, index) => ({
                 length: 84,

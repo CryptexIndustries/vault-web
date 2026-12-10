@@ -66,7 +66,8 @@ for the picker is read from Dexie locally; decryption is delegated to SW.
   and renders at most six results so large vaults do not expand the prompt.
 - `CreateCredential` persists a new item; `AttachPasskey` performs the narrow
   existing-login update without returning its password to the save UI.
-- `ConsumePendingSavePrompt` clears the stash and badge.
+- `ConsumePendingSavePrompt` clears that tab's prompt, and the badge once no
+  prompts are left.
 - Also embedded in `autofill-save.html` with `autofill-save` origin and frame
   bootstrap nonce.
 

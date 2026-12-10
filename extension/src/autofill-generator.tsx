@@ -1,7 +1,7 @@
 /**
  * Inline password generator iframe for registration/signup forms.
  *
- * Mounted by the content script when the user clicks the key icon on a
+ * Mounted by the content script when the user clicks the dice icon on a
  * password field. Reuses the vault's PasswordGeneratorPanel and sends
  * the chosen password back to the parent over a MessageChannel port.
  */
@@ -14,6 +14,7 @@ import "./autofill-generator.css";
 import { PasswordGeneratorPanel } from "@/components/ui/password-generator";
 import { Toaster } from "@/components/ui/sonner";
 import { uiLog } from "./utils/ext-logging";
+import { extensionGeneratorSettings } from "./utils/generator-settings";
 import {
     claimAutofillFrameBootstrap,
     isExpectedAutofillInit,
@@ -89,6 +90,7 @@ const App = () => {
                 onPasswordSelect={(password) =>
                     postToParent({ kind: "use", password })
                 }
+                settingsStore={extensionGeneratorSettings}
             />
             <Toaster position="top-center" />
         </div>

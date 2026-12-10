@@ -13,6 +13,11 @@ all_frames: true
 match_about_blank: false
 ```
 
+Plain `http:` pages have no `crypto.subtle`, which encrypted service worker
+messages need. The manifest loads a replacement there first,
+`assets/http-crypto.js` (`vite.config.http-crypto.ts`). In Firefox the panel
+iframes on those pages lack it too, so they import the same module.
+
 ## Runtime gating (`autofill-cs.ts`)
 
 Before bootstrap:
@@ -251,7 +256,11 @@ Sensitive paths:
 - `GetCredentialsForOrigin` derives the page URL from the content-script sender.
 - `GetCredentialSecret` / `GenerateTOTP` repeat the shared URL policy before
   releasing secrets.
-- `SaveCredentialPrompt` stashes the password in session storage for 5 minutes.
+- `SaveCredentialPrompt` stashes the password in session storage for 5 minutes,
+  one prompt per tab.
+- `GetPendingSavePrompt` gives a page only its own tab's prompt, even after a
+  redirect to another host. The toolbar popup gets the newest prompt from any
+  tab, including a closed one.
 - `GetState` reveals vault locked/unlocked state to the page.
 
 ## Save-on-submit flow

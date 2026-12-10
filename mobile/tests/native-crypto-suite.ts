@@ -18,8 +18,17 @@ import {
     sealAead,
     openAead,
 } from "@cryptex-industries/vault-core/vault-utils/sync-crypto";
-import { uint8ToBase64 } from "@cryptex-industries/vault-core/encoding";
+import {
+    base64UrlToUint8,
+    uint8ToBase64,
+} from "@cryptex-industries/vault-core/encoding";
+import {
+    signDeviceChallenge,
+    withMlDsaSeed,
+} from "@cryptex-industries/vault-core/vault-utils/device-signing-key";
+import { verifySyncBytes } from "@cryptex-industries/vault-core/vault-utils/sync-signing";
 import { createMobileEnvelopeCrypto } from "../src/crypto/envelope-crypto";
+import { signMlDsaNatively } from "../src/crypto/ml-dsa";
 import { createLinkedVaultEnvelope } from "../src/utils/linked-vault-envelope";
 import { testSodiumCompatibility } from "./sodium-compatibility";
 import { runNativeWebRTCTests } from "./native-webrtc-suite";
@@ -206,6 +215,34 @@ export async function runNativeCryptoTests() {
             utf8("public signature fixture"),
         ),
         "ECDSA verification failed",
+    );
+
+    // Native ML-DSA sign-in must match the JavaScript implementation.
+    const deviceKey = withMlDsaSeed(JSON.stringify(privateJwk));
+    const challenge = crypto.getRandomValues(new Uint8Array(32));
+    const fromNative = await signDeviceChallenge(
+        deviceKey,
+        challenge,
+        "login",
+        signMlDsaNatively,
+    );
+    const fromJs = await signDeviceChallenge(deviceKey, challenge, "login");
+    check(
+        fromNative.pqPublicKey &&
+            fromNative.pqSignature &&
+            fromNative.pqPublicKey === fromJs.pqPublicKey,
+        "Native ML-DSA key differs",
+    );
+    check(
+        await verifySyncBytes(
+            fromNative.pqPublicKey,
+            base64UrlToUint8(fromNative.pqSignature),
+            new Uint8Array([
+                ...utf8("cryptex-vault/device-auth/v1/login\0"),
+                ...challenge,
+            ]),
+        ),
+        "Native ML-DSA signature rejected",
     );
     await rejects(
         () => crypto.subtle.exportKey("jwk", privateKey),

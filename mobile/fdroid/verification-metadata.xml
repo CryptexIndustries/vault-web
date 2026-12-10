@@ -14021,12 +14021,12 @@
             <sha256 value="ee50893975d093189dd0bc8c93aeb09f712350de4e1af6f222f4fcbb6ac8f110" origin="Independently verified upstream SHA-256"/>
          </artifact>
       </component>
-      <component group="org.bouncycastle" name="bcutil-jdk15to18" version="1.81">
-         <artifact name="bcutil-jdk15to18-1.81.jar">
-            <sha256 value="82fc2c3bc17c06a6fc4e28b73adf1601a01b91a97f7b72c0cfbabaf8bf1f3fe7" origin="Independently verified upstream SHA-256"/>
+      <component group="org.bouncycastle" name="bcutil-jdk15to18" version="1.87">
+         <artifact name="bcutil-jdk15to18-1.87.jar">
+            <sha256 value="103a4bd0665d328ead3e52488f52e21a3ab01f0c0937c3c4ffdf8eefb8c93df3" origin="Independently verified upstream SHA-256"/>
          </artifact>
-         <artifact name="bcutil-jdk15to18-1.81.pom">
-            <sha256 value="825994193129a07364c9594d54e34474f423b1e9e541e994458ea2d28ff0d0cb" origin="Independently verified upstream SHA-256"/>
+         <artifact name="bcutil-jdk15to18-1.87.pom">
+            <sha256 value="468f6199d1eeda6713cd19a346b011598eb7037519f25a3a012d525bbc31696d" origin="Independently verified upstream SHA-256"/>
          </artifact>
       </component>
       <component group="org.jetbrains.kotlin" name="abi-tools" version="2.2.0">
@@ -14338,12 +14338,12 @@
             <sha256 value="ae11a3b11dcbac1b6403689e3fd8d82b2ceea55e82dbfc4bb32aededf8ccac8e" origin="Independently verified upstream SHA-256"/>
          </artifact>
       </component>
-      <component group="org.bouncycastle" name="bcprov-jdk15to18" version="1.81">
-         <artifact name="bcprov-jdk15to18-1.81.pom">
-            <sha256 value="0f7ff5b7cff58d0387d778fb9017399f4ea2e8abc3d8db76125f68d5f562f653" origin="Independently verified upstream SHA-256"/>
+      <component group="org.bouncycastle" name="bcprov-jdk15to18" version="1.87">
+         <artifact name="bcprov-jdk15to18-1.87.pom">
+            <sha256 value="5ca1abcf34ffe10825332d10fbf466b1ce93ba0311ea9db952fdf26085e1601b" origin="Independently verified upstream SHA-256"/>
          </artifact>
-         <artifact name="bcprov-jdk15to18-1.81.jar">
-            <sha256 value="0ef9c4d9536719aaa1c92a7c694d87981fa9d4d64dd9479cc322a08aebbc651e" origin="Independently verified upstream SHA-256"/>
+         <artifact name="bcprov-jdk15to18-1.87.jar">
+            <sha256 value="0f1ae1e90adbdf1804f53c5bd3b5e43085ae367c0bd82f1035911a810d9e796d" origin="Independently verified upstream SHA-256"/>
          </artifact>
       </component>
       <component group="org.tensorflow" name="tensorflow-lite-metadata" version="0.1.0-rc2">

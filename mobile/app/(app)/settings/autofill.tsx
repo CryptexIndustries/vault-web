@@ -1,7 +1,7 @@
 import { Dialog, DialogHeader } from "@/components/ui/dialog";
 import { UnlockedDialogTitle } from "@/components/unlocked/unlocked-ui";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, AppState, Platform, Pressable, View } from "react-native";
+import { AppState, Platform, Pressable, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useLingui } from "@lingui/react/macro";
 import {
@@ -24,6 +24,7 @@ import {
     type AndroidBrowserAutofillIntegration,
 } from "@/utils/android-credentials";
 import { iosCredentials } from "@/utils/ios-credentials";
+import { useUnlockedSnackbar } from "@/components/unlocked/unlocked-snackbar";
 import {
     getCachedAutoCopyTotp,
     loadAutoCopyTotp,
@@ -135,6 +136,7 @@ export default function AutofillSettingsScreen() {
 
 function IosAutofillSettings() {
     const { t } = useLingui();
+    const showSnackbar = useUnlockedSnackbar();
     const on = t({ message: "On", comment: "Setting status: enabled" });
     const off = t({ message: "Off", comment: "Setting status: disabled" });
     const [enabled, setEnabled] = useState(false);
@@ -165,8 +167,7 @@ function IosAutofillSettings() {
             if (turnedOn != null) return setEnabled(turnedOn);
         }
         if (await iosCredentials?.openProviderSettings()) return;
-        Alert.alert(
-            t`Password AutoFill`,
+        showSnackbar(
             t`In iOS Settings, open Passwords, then Password Options, and turn on Cryptex Vault.`,
         );
     };

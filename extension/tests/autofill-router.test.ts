@@ -1,16 +1,27 @@
 /**
  * @jest-environment node
  */
-import { describe, expect, it } from "@jest/globals";
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    jest,
+} from "@jest/globals";
 import {
     CredentialURLMatchMode,
     ItemType,
 } from "@cryptex-industries/vault-core/proto";
 
 import {
+    handleConsumePendingSavePrompt,
     handleGenerateTOTP,
     handleGetCredentialSecret,
+    handleGetPendingSavePrompt,
+    handleSaveCredentialPrompt,
     matchCredentialsForOrigin,
+    PENDING_SAVE_KEY,
     toLiteCredential,
     toSearchableLiteCredential,
     type AutofillRequestOrigin,
@@ -242,5 +253,121 @@ describe("SSH key items", () => {
         await expect(
             handleGenerateTOTP({ id: "ssh_1" }, vault, origin),
         ).resolves.toEqual({ ok: false, error: "NOT_FOUND" });
+    });
+});
+
+describe("pending save prompts", () => {
+    let session: Record<string, unknown>;
+    let badge: string;
+
+    const page = (tabId: number) =>
+        ({
+            url: "https://example.com/",
+            tab: { id: tabId },
+        }) as chrome.runtime.MessageSender;
+    const stash = (tabId: number, username: string) =>
+        handleSaveCredentialPrompt(
+            {
+                host: "example.com",
+                url: "https://example.com/",
+                username,
+                password: "secret",
+            },
+            page(tabId),
+        );
+    const pendingFor = async (sender: chrome.runtime.MessageSender) =>
+        (await handleGetPendingSavePrompt(sender)).prompt?.username;
+
+    beforeEach(() => {
+        session = {};
+        badge = "";
+        globalThis.chrome = {
+            runtime: {
+                getURL: (path: string) => `chrome-extension://id${path}`,
+            },
+            storage: {
+                session: {
+                    get: async () => ({ ...session }),
+                    set: async (values: object) => {
+                        Object.assign(session, values);
+                    },
+                },
+            },
+            action: {
+                setBadgeText: async ({ text }: { text: string }) => {
+                    badge = text;
+                },
+                setBadgeBackgroundColor: async () => {},
+            },
+        } as unknown as typeof chrome;
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+        delete (globalThis as { chrome?: typeof chrome }).chrome;
+    });
+
+    it("gives each tab only its own prompt", async () => {
+        await Promise.all([stash(1, "first"), stash(2, "second")]);
+
+        expect(await pendingFor(page(1))).toBe("first");
+        expect(await pendingFor(page(2))).toBe("second");
+        expect(await pendingFor(page(3))).toBeUndefined();
+    });
+
+    it("gives the popup the newest prompt", async () => {
+        const popup = {
+            ...page(9),
+            url: "chrome-extension://id/popup.html?view=tab",
+        };
+        await stash(1, "first");
+        await stash(2, "second");
+        expect(await pendingFor(popup)).toBe("second");
+
+        await handleConsumePendingSavePrompt({ tabId: 2 }, popup);
+        expect(await pendingFor(popup)).toBe("first");
+    });
+
+    it("clears only the sender's prompt, and the badge after the last one", async () => {
+        await stash(1, "first");
+        await stash(2, "second");
+
+        await handleConsumePendingSavePrompt({}, page(1));
+        expect(await pendingFor(page(2))).toBe("second");
+        expect(badge).toBe("+");
+
+        await handleConsumePendingSavePrompt({}, page(2));
+        expect(await pendingFor(page(2))).toBeUndefined();
+        expect(badge).toBe("");
+    });
+
+    it("doesn't restore a prompt when the vault locks during an update", async () => {
+        await stash(1, "first");
+        await stash(2, "second");
+
+        await Promise.all([
+            handleConsumePendingSavePrompt({}, page(1)),
+            navigator.locks.request(PENDING_SAVE_KEY, () => {
+                session = {};
+            }),
+        ]);
+        expect(session).toEqual({});
+    });
+
+    it("clears the badge when a panel is dismissed after the vault locks", async () => {
+        await stash(1, "first");
+        session = {};
+
+        await handleConsumePendingSavePrompt({}, page(1));
+        expect(badge).toBe("");
+    });
+
+    it("drops a prompt after five minutes", async () => {
+        await stash(1, "first");
+        jest.spyOn(Date, "now").mockReturnValue(Date.now() + 5 * 60_000 + 1);
+
+        expect(await pendingFor(page(1))).toBeUndefined();
+        expect(session.PENDING_SAVE).toEqual([]);
+        expect(badge).toBe("");
     });
 });

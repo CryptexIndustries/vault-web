@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, jest } from "@jest/globals";
 import { createElement } from "react";
+import { SnackbarHost } from "@/components/snackbar";
 import { randomUUID } from "node:crypto";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { Provider } from "jotai";
@@ -31,11 +32,14 @@ import {
 
 jest.mock("react-native", () => ({
     useWindowDimensions: () => ({ fontScale: 1 }),
+    Keyboard: { addListener: () => ({ remove: () => undefined }) },
     View: "View",
     Pressable: "Pressable",
     Platform: { OS: "android" },
     AccessibilityInfo: {},
-    Alert: { alert: jest.fn() },
+}));
+jest.mock("react-native-safe-area-context", () => ({
+    useSafeAreaInsets: () => ({ bottom: 0 }),
 }));
 jest.mock("lucide-react-native", () => ({ Check: "Check", X: "X" }));
 jest.mock("expo-router", () => ({
@@ -138,8 +142,10 @@ jest.mock(
         generateKeyPair: async () => ({ publicKey: {}, privateKey: {} }),
         publicKeyJwkToString: () => "test-public-key",
         privateKeyJwkToString: () => "test-private-key",
-        parseJwkFromString: () => ({}),
-        signChallenge: async () => "test-signature",
+        signDeviceChallenge: async () => ({
+            signature: "test-signature",
+            pqSignature: "test-pq-signature",
+        }),
     }),
 );
 jest.mock("@/utils/session-timeout", () => ({
@@ -345,6 +351,7 @@ async function renderSignup(
                         : null,
                 onPay: mockCheckout,
             }),
+            createElement(SnackbarHost),
         );
         if (renderer) renderer.update(tree);
         else renderer = create(tree);
@@ -863,6 +870,7 @@ it.each(["remote deletion", "persistence"])(
         expect(mockDeleteUser).toHaveBeenCalledWith({
             challengeId: "challenge-test",
             signature: "test-signature",
+            pqSignature: "test-pq-signature",
         });
         let next: ReturnType<typeof replaceVaultSession> | undefined;
         await act(async () => {
@@ -1163,6 +1171,7 @@ it("recovers and deletes the account binding when the originating vault session 
     expect(mockDeleteUser).toHaveBeenCalledWith({
         challengeId: "challenge-test",
         signature: "test-signature",
+        pqSignature: "test-pq-signature",
     });
     expect(vaultStore.get(unlockedVaultAtom).OnlineServices).toBeNull();
     expect(onlineServicesStore.get(onlineServicesDataAtom)).toBeNull();
@@ -1266,13 +1275,16 @@ it("holds the sheet while the store payment opens, then lets it close", async ()
         false,
     );
     expect(mockNavigationGuard).toBe(true);
-    const { Alert } =
-        jest.requireMock<typeof import("react-native")>("react-native");
-    mockLeave();
-    expect(Alert.alert).toHaveBeenCalledWith(
-        "Payment in progress",
-        "Finish or cancel the payment in Google Play first.",
-    );
+    await act(async () => mockLeave());
+    expect(
+        renderer!.root
+            .findAllByType("Text" as never)
+            .some(
+                (node) =>
+                    node.props.children ===
+                    "Finish or cancel the payment in Google Play first.",
+            ),
+    ).toBe(true);
     await renderSignup(true, { state: "confirming" });
     expect(renderer!.root.findByType("Dialog" as never).props.dismissible).toBe(
         true,

@@ -81,7 +81,11 @@ export {
 export type { AccountDialogProps } from "./types";
 
 type AccountVaultMutation = (currentVault: Vault) => Vault | Promise<Vault>;
-type RegistrationKeyPair = { publicKey: string; privateKey: string };
+type RegistrationKeyPair = {
+    publicKey: string;
+    pqPublicKey: string;
+    privateKey: string;
+};
 type PendingRegistration = {
     deviceId: string;
     userId: string;
@@ -389,9 +393,11 @@ export function AccountDialog({
             // retry if the first request succeeded but its response was lost.
             let keys = registrationKeyPairRef.current;
             if (!keys) {
-                const { publicKey, privateKey } = await generateKeyPair();
+                const { publicKey, pqPublicKey, privateKey } =
+                    await generateKeyPair();
                 keys = {
                     publicKey: publicKeyJwkToString(publicKey),
+                    pqPublicKey,
                     privateKey: privateKeyJwkToString(privateKey),
                 };
                 registrationKeyPairRef.current = keys;
@@ -400,6 +406,7 @@ export function AccountDialog({
             const { deviceId: serverDeviceId, userId } =
                 await registerMut.mutateAsync({
                     publicKeyJWK: keys.publicKey,
+                    pqPublicKey: keys.pqPublicKey,
                     captchaToken,
                 });
             registrationGateRef.current.markRegistered();
@@ -459,7 +466,8 @@ export function AccountDialog({
         setRecoverConfirmOpen(false);
         const normalizedPhrase = normalizedRecoverPhrase();
         try {
-            const { publicKey, privateKey } = await generateKeyPair();
+            const { publicKey, pqPublicKey, privateKey } =
+                await generateKeyPair();
             const pub = publicKeyJwkToString(publicKey);
             const priv = privateKeyJwkToString(privateKey);
 
@@ -467,6 +475,7 @@ export function AccountDialog({
                 userId: recoverUserId.trim(),
                 recoveryPhrase: normalizedPhrase,
                 newPublicKeyJWK: pub,
+                pqPublicKey,
                 captchaToken: recoverCaptcha,
             });
 

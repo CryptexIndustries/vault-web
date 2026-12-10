@@ -332,14 +332,15 @@ export async function decryptResponseEnvelope<T>(
     envelope: EncryptedEnvelope,
     requestId: string,
 ): Promise<DecryptedEnvelope<T>> {
+    const sessionKey = sessionKeyCache.get(requestId);
+    discardSessionKey(requestId);
+
     if (envelope.requestId !== requestId) {
         return {
             ok: false,
             error: err("RESPONSE_REQUEST_MISMATCH"),
         };
     }
-
-    const sessionKey = sessionKeyCache.get(requestId);
 
     if (!sessionKey) {
         return {
@@ -399,7 +400,5 @@ export async function decryptResponseEnvelope<T>(
             ok: false,
             error: err("ENVELOPE_DECRYPTION_FAILED_UNKNOWN: " + error),
         };
-    } finally {
-        sessionKeyCache.delete(envelope.requestId);
     }
 }

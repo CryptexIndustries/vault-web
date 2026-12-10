@@ -19,9 +19,8 @@ name: Android security lifecycle
       timeout: 60000
 - tapOn: Back
 - tapOn: Lock vault
-- assertVisible: Unlock vault
-- assertVisible: Selected vault E2E Vault.*
-- tapOn: Unlock with biometrics
+# The unlock screen asks for the fingerprint without a tap, and the biometric
+# runner supplies it within a second, so the unlock screen may already be gone.
 - extendedWaitUntil:
       visible: Search your vault
       timeout: 60000
@@ -44,4 +43,6 @@ name: Android security lifecycle
 - tapOn: Back
 - stopApp
 - launchApp
-- assertVisible: Unlock vault
+- extendedWaitUntil:
+      visible: Search your vault
+      timeout: 60000

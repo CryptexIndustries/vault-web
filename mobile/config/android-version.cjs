@@ -12,13 +12,17 @@ function selectedArchitectures(arch = "all") {
 
 function releaseVersion(app, { distribution = "standard", arch = "all" } = {}) {
     selectedArchitectures(arch);
+    // Preprod F-Droid CI runs pass their run number, so every run is an update.
+    const base = Number(
+        process.env.CRYPTEX_ANDROID_VERSION_CODE || app.android.versionCode,
+    );
     // F-Droid ABI APKs use slots 1-4 of each block of ten; Play uses slot 0.
     const code =
         distribution === "fdroid" && arch !== "all"
-            ? app.android.versionCode * 10 + architectures.indexOf(arch) + 1
+            ? base * 10 + architectures.indexOf(arch) + 1
             : distribution === "play"
-              ? app.android.versionCode * 10
-              : app.android.versionCode;
+              ? base * 10
+              : base;
     assert.ok(
         Number.isSafeInteger(code) && code > 0 && code <= 2100000000,
         "Invalid Android version code.",

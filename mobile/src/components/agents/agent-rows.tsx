@@ -366,7 +366,6 @@ export function KeyPickerList({
             initialNumToRender={12}
             windowSize={7}
             keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
             showsVerticalScrollIndicator={false}
             ListHeaderComponent={
                 <View>

@@ -35,7 +35,8 @@ submission = Path('/build/submission')
 commit = os.environ['SOURCE_COMMIT']
 assert re.fullmatch(r'[0-9a-f]{40}', commit), 'Expected the full source commit'
 app = json.loads((source / 'mobile/app.json').read_text())['expo']
-version, code = app['version'], app['android']['versionCode']
+version = app['version']
+code = int(os.environ.get('CRYPTEX_ANDROID_VERSION_CODE') or app['android']['versionCode'])
 ref = os.environ['RELEASE_REF'].removeprefix('refs/tags/')
 if ref.startswith('mobile-v'):
     assert ref == f'mobile-v{version}', 'Release tag and application version differ'
@@ -53,7 +54,7 @@ for index, build in enumerate(metadata['Builds']):
     if profile == 'preprod':
         build['output'] = f'mobile/dist/{base}-fdroid-{abis[index]}-unsigned.apk'
         for phase in ('prebuild', 'build'):
-            build[phase].insert(0, 'export CRYPTEX_APP_PROFILE=preprod')
+            build[phase].insert(0, f'export CRYPTEX_APP_PROFILE=preprod CRYPTEX_ANDROID_VERSION_CODE={code}')
 if profile == 'preprod':
     metadata['AutoName'] = 'Cryptex Vault Preprod'
 config_file = 'release-config.json' if profile == 'production' else 'prerelease-config.json'
@@ -118,11 +119,13 @@ PY
 sdkmanager --sdk_root="$ANDROID_HOME" 'ndk;27.1.12297006'
 cd /build/fdroid
 fdroid fetchsrclibs "$app_id:$version_code"
-# The same Gradle download retries as the smoke and Play jobs.
-mkdir -p /home/vagrant/.gradle
+# The same Gradle download settings as the smoke and Play jobs.
+mkdir -p /home/vagrant/.gradle/init.d
+cp /app/mobile/scripts/maven-central-mirror.gradle /home/vagrant/.gradle/init.d/
 printf '%s\n' \
   systemProp.org.gradle.internal.repository.max.tentatives=8 \
   systemProp.org.gradle.internal.repository.initial.backoff=2000 \
+  org.gradle.logging.level=info \
   >> /home/vagrant/.gradle/gradle.properties
 chown -R vagrant:vagrant /build "$fdroid_tools" "$ANDROID_HOME" /home/vagrant/.gradle
 sudo -H --user vagrant --preserve-env=PATH,PYTHONPATH,ANDROID_HOME \

@@ -5,13 +5,12 @@ import {
     useState,
     type ReactNode,
 } from "react";
-import { Alert } from "react-native";
 import { usePreventRemove } from "expo-router/react-navigation";
 import { useLingui } from "@lingui/react/macro";
 
 import { UnlockedDialogTitle as DialogTitle } from "@/components/unlocked/unlocked-ui";
 import { Dialog, DialogHeader } from "@/components/ui/dialog";
-import { Snackbar, useSnackbar } from "@/components/snackbar";
+import { useSnackbar } from "@/components/snackbar";
 import { getVaultSessionGeneration } from "@/utils/vault-session";
 import {
     type CheckoutTier,
@@ -64,11 +63,10 @@ function SubscriptionSignupSheet({
             mounted.current = false;
         };
     }, []);
-    const {
-        feedback: billingFeedback,
-        show: showFeedback,
-        dismiss: dismissFeedback,
-    } = useSnackbar(getVaultSessionGeneration(), open);
+    const { show: showFeedback, dismiss: dismissFeedback } = useSnackbar(
+        getVaultSessionGeneration(),
+        open,
+    );
     const checkoutTierRef = useRef<CheckoutTier>("premiumMonthly");
     const checkoutTrialRef = useRef(false);
     // Until the subscription loads, only an account created here counts as new.
@@ -84,15 +82,13 @@ function SubscriptionSignupSheet({
 
     usePreventRemove(open && (loading || savingKit || storeOpening), () => {
         if (storeOpening)
-            Alert.alert(
-                t`Payment in progress`,
+            showFeedback(
                 store === "app_store"
                     ? t`Finish or cancel the payment in the App Store first.`
                     : t`Finish or cancel the payment in Google Play first.`,
             );
         else
-            Alert.alert(
-                t`Save your Recovery Kit`,
+            showFeedback(
                 t`Complete account setup and save your kit before leaving.`,
             );
     });
@@ -141,15 +137,6 @@ function SubscriptionSignupSheet({
             onOpenChange={onOpenChange}
             dismissible={!loading && !savingKit && !storeOpening}
             placement="bottom"
-            footer={
-                open ? (
-                    <Snackbar
-                        feedback={billingFeedback}
-                        onDismiss={dismissFeedback}
-                        floating={false}
-                    />
-                ) : null
-            }
             scroll
             scrollResetKey={
                 paymentPanel

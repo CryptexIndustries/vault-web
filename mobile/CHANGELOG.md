@@ -2,6 +2,33 @@
 
 Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the Android & iOS tab of the changelog page show that version's section.
 
+## 0.9.0 - 2026-12-10
+
+### Changed
+
+- Signing in to Online Services also uses a post-quantum key (ML-DSA-65). Your devices switch over on their own.
+- The keyboard stays open while you scroll. Tap an empty area to close it.
+- Confirmations and errors appear in the app's own sheets and messages instead of system dialogs.
+- The password generator for logins remembers your settings on each device.
+- When biometric unlock is on, the app asks for your fingerprint or face on launch, after the vault locks and when you pick another vault. Otherwise the master password field is ready to type in.
+- Unlock screen errors, other than a wrong password or recovery code, appear as a message at the bottom of the screen instead of a box in the form.
+
+### Fixed
+
+- Additional website addresses on a login have their own open button, like the primary one.
+- You can select and copy text in an item's notes.
+- Messages no longer appear behind an open sheet or the keyboard.
+- The loading spinner in a sheet hides the form behind it completely. Before, the form's text showed through faintly.
+- Screen readers can close a dialog from the area around it.
+- On Android phones with navigation buttons, the buttons no longer cover the unlock screen's tabs, and the bar behind them no longer turns white.
+- Changing the length of a long generated password no longer freezes the app.
+- The password generator in iOS AutoFill no longer shows a hyphen that isn't in the password when a long one wraps.
+- Switching tabs on the unlock screen is faster, most noticeably with a large vault.
+- After you restore a backup, the unlock screen opens with that vault selected.
+- A damaged vault no longer hides your other vaults on the unlock screen, which marks it as damaged and explains how to get it back.
+- Passkey requests no longer run out of time while you unlock your vault. The request screen shows how long is left, and an expired request tells you to try again.
+- Leaving Cryptex Vault during a passkey or password request, with Back, Recents or the app icon, no longer leaves the browser or app unresponsive. Reopening Cryptex Vault from its icon keeps the request open.
+
 ## 0.8.0 - 2026-12-04
 
 ### Added

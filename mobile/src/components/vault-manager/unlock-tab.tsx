@@ -1,15 +1,17 @@
 import {
     useCallback,
     useEffect,
+    useEffectEvent,
     useRef,
     useState,
     type RefObject,
 } from "react";
-import { Alert, Platform, Pressable, View, type TextInput } from "react-native";
+import { Platform, Pressable, View, type TextInput } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { useSetAtom } from "jotai";
 import { useLingui } from "@lingui/react/macro";
 import {
+    AlertCircle,
     ChevronDown,
     Fingerprint,
     Inbox,
@@ -49,12 +51,14 @@ import type {
     VaultPendingUnlock,
     VaultRevealSecrets,
 } from "@cryptex-industries/vault-core/vault-utils/vault-unlock-types";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Text } from "@/components/ui/text";
 import { Icon } from "@/components/ui/icon";
 import { InlineNotice } from "@/components/inline-notice";
+import { showSnackbar } from "@/components/snackbar";
 import { EmptyState } from "@/components/empty-state";
 import {
     Dialog,
@@ -93,12 +97,11 @@ import {
     VaultEntryFieldError,
     VaultEntryTextButton,
 } from "@/components/vault-entry-ui";
-import { useScrollToNode } from "@/components/keyboard-scroll";
 
 type UnlockTabProps = {
-    onFeedback?: (message: string) => void;
+    onFeedback: (message: string) => void;
     returnTo?: string;
-    restoredGuidance?: boolean;
+    restoredVaultId?: number;
     onVaultDeleted?: () => void;
 };
 
@@ -110,7 +113,7 @@ type PendingRecovery = {
 export function UnlockTab({
     onFeedback,
     returnTo,
-    restoredGuidance = false,
+    restoredVaultId,
     onVaultDeleted,
 }: UnlockTabProps) {
     const { t } = useLingui();
@@ -124,7 +127,6 @@ export function UnlockTab({
     const [useRecovery, setUseRecovery] = useState(false);
     const [recoveryCode, setRecoveryCode] = useState("");
     const [loading, setLoading] = useState(false);
-    const [error, setError] = useState("");
     const [fieldErrors, setFieldErrors] = useState({
         passphrase: "",
         additionalKeyProtection: "",
@@ -133,13 +135,22 @@ export function UnlockTab({
         newPassword: "",
         confirmPassword: "",
     });
-    const [biometricOk, setBiometricOk] = useState(false);
-    const [secureDekEnrolled, setSecureDekEnrolled] = useState(false);
+    const [biometricOk, setBiometricOk] = useState<boolean | null>(null);
+    const [enrollment, setEnrollment] = useState<{
+        id: number;
+        enrolled: boolean;
+    } | null>(null);
+    // Set on mount (launch or lock) and on a vault pick or restore. The next
+    // finished check then prompts for biometrics or focuses the password.
+    const [autoUnlock, setAutoUnlock] = useState(true);
     const [manageOpen, setManageOpen] = useState(false);
+    const [deleteTarget, setDeleteTarget] = useState<{
+        id: number;
+        name: string;
+    } | null>(null);
     const [vaultPickerOpen, setVaultPickerOpen] = useState(false);
     const [managedName, setManagedName] = useState("");
     const [managedDescription, setManagedDescription] = useState("");
-    const [manageError, setManageError] = useState("");
 
     const [pendingRecovery, setPendingRecovery] =
         useState<PendingRecovery | null>(null);
@@ -161,11 +172,7 @@ export function UnlockTab({
     const managedNameRef = useRef<TextInput>(null);
     const newPasswordRef = useRef<TextInput>(null);
     const confirmPasswordRef = useRef<TextInput>(null);
-    const errorRef = useRef<View>(null);
-    const sheetErrorRef = useRef<View>(null);
-    const manageErrorRef = useRef<View>(null);
     const biometricAttemptRef = useRef(0);
-    const scrollToNode = useScrollToNode();
 
     useEffect(
         () => () => {
@@ -173,21 +180,6 @@ export function UnlockTab({
         },
         [],
     );
-
-    useEffect(() => {
-        if (!error) return;
-        requestAnimationFrame(() =>
-            scrollToNode(
-                pendingRecovery ? sheetErrorRef.current : errorRef.current,
-                48,
-            ),
-        );
-    }, [error, pendingRecovery, scrollToNode]);
-
-    useEffect(() => {
-        if (!manageError) return;
-        requestAnimationFrame(() => scrollToNode(manageErrorRef.current, 48));
-    }, [manageError, scrollToNode]);
 
     const setFieldError = (
         field: keyof typeof fieldErrors,
@@ -208,7 +200,7 @@ export function UnlockTab({
         const list = await listVaults();
         setVaults(list);
         if (list.length > 0 && selectedId == null) {
-            setSelectedId(list[0]?.DBIndex ?? null);
+            setSelectedId((current) => current ?? list[0]?.DBIndex ?? null);
         }
     }, [selectedId]);
 
@@ -219,19 +211,35 @@ export function UnlockTab({
         }, [refresh]),
     );
 
+    const selectVault = useCallback((id: number | null) => {
+        setSelectedId(id);
+        setAdditionalKeyProtection("");
+        setFieldErrors((current) => ({
+            ...current,
+            passphrase: "",
+            additionalKeyProtection: "",
+            recovery: "",
+        }));
+    }, []);
+
+    useEffect(() => {
+        if (restoredVaultId == null) return;
+        selectVault(restoredVaultId);
+        setAutoUnlock(true);
+    }, [restoredVaultId, selectVault]);
+
     useEffect(() => {
         biometricAttemptRef.current += 1;
         let current = true;
-        setSecureDekEnrolled(false);
         if (selectedId == null) {
             return;
         }
         void isSecureDekEnrolled(selectedId).then(
             (enrolled) => {
-                if (current) setSecureDekEnrolled(enrolled);
+                if (current) setEnrollment({ id: selectedId, enrolled });
             },
             () => {
-                if (current) setSecureDekEnrolled(false);
+                if (current) setEnrollment({ id: selectedId, enrolled: false });
             },
         );
         return () => {
@@ -240,10 +248,13 @@ export function UnlockTab({
     }, [selectedId]);
 
     const selected = vaults.find((v) => v.DBIndex === selectedId);
+    const secureDekEnrolled =
+        enrollment?.id === selectedId && enrollment.enrolled;
     const selectedMemLimit =
         selected?.Blob?.KDFConfigArgon2ID?.memLimit ??
         KeyDerivationConfig_Argon2ID.DEFAULT_MEM_LIMIT;
-    const highMemWarning = selectedMemLimit > 128;
+    const damaged = selected != null && !selected.Blob;
+    const highMemWarning = !damaged && selectedMemLimit > 128;
     const selectedRequiresPassphrase =
         !useRecovery &&
         isProtectionPhraseKind(selected?.Blob?.Envelope?.PrimaryProtectionKind);
@@ -255,7 +266,6 @@ export function UnlockTab({
         if (!selected) return;
         setManagedName(selected.Name);
         setManagedDescription(selected.Description);
-        setManageError("");
         clearFieldError("managedName");
         setManageOpen(true);
     };
@@ -270,7 +280,6 @@ export function UnlockTab({
             );
             return;
         }
-        setManageError("");
         const previousName = selected.Name;
         const previousDescription = selected.Description;
         try {
@@ -279,47 +288,41 @@ export function UnlockTab({
             await selected.save(null, new Uint8Array(0));
             setManageOpen(false);
             await refresh();
-            onFeedback?.(t`Vault details updated.`);
+            onFeedback(t`Vault details updated.`);
         } catch {
             selected.Name = previousName;
             selected.Description = previousDescription;
-            setManageError(t`Could not save these vault details. Try again.`);
+            onFeedback(t`Could not save these vault details. Try again.`);
         }
     };
 
-    const deleteSelectedVault = () => {
+    const confirmDelete = () => {
         if (selected?.DBIndex == null) return;
-        const id = selected.DBIndex;
-        const vaultName = selected.Name;
-        Alert.alert(
-            t`Delete vault`,
-            t`Permanently delete “${vaultName}” from this device?`,
-            [
-                { text: t`Cancel`, style: "cancel" },
-                {
-                    text: t`Delete`,
-                    style: "destructive",
-                    onPress: () => {
-                        void (async () => {
-                            await Promise.all([
-                                deleteVault(id),
-                                clearDeviceAdditionalKeyProtection(id),
-                                clearSecureDek(id),
-                                clearIosCredentialIdentities(id),
-                                clearIosAutofillInbox(id),
-                                clearPendingSecretFromClipboard(),
-                            ]);
-                            setSelectedId(null);
-                            setManageOpen(false);
-                            await refresh();
-                            onVaultDeleted?.();
-                            onFeedback?.(t`Vault removed from this device.`);
-                        })();
-                    },
-                },
-            ],
-        );
+        setDeleteTarget({ id: selected.DBIndex, name: selected.Name });
     };
+
+    const deleteSelectedVault = () => {
+        if (!deleteTarget) return;
+        const { id } = deleteTarget;
+        setDeleteTarget(null);
+        void (async () => {
+            await Promise.all([
+                deleteVault(id),
+                clearDeviceAdditionalKeyProtection(id),
+                clearSecureDek(id),
+                clearIosCredentialIdentities(id),
+                clearIosAutofillInbox(id),
+                clearPendingSecretFromClipboard(),
+            ]);
+            setSelectedId(null);
+            setManageOpen(false);
+            await refresh();
+            onVaultDeleted?.();
+            onFeedback(t`Vault removed from this device.`);
+        })();
+    };
+    // deleteTarget clears as the sheet starts closing, so keep the name on screen.
+    const vaultName = deleteTarget?.name ?? selected?.Name;
 
     const finalizeUnlock = (
         metadata: VaultMetadata,
@@ -341,13 +344,18 @@ export function UnlockTab({
             router.replace("/credential-request" as never);
             return;
         }
+        if (androidCredentials.takeExpiredRequest())
+            showSnackbar(
+                t`This credential request expired. Return to the app or browser and try again.`,
+            );
         router.replace((returnTo ?? "/(app)/(tabs)/vault") as never);
     };
 
     const handleUnlock = async () => {
-        setError("");
+        // A hardware keyboard can still reach the dimmed form.
+        if (damaged) return;
         if (!selected) {
-            setError(t`Select a vault.`);
+            onFeedback(t`Select a vault.`);
             return;
         }
         const next = {
@@ -377,7 +385,7 @@ export function UnlockTab({
             return;
         }
         if (!useRecovery && webauthnVault) {
-            setError(
+            onFeedback(
                 t`This vault uses WebAuthn PRF. Unlock from desktop, or use recovery code to set a new password.`,
             );
             return;
@@ -472,7 +480,6 @@ export function UnlockTab({
 
     const handleRecoveryRekey = async () => {
         if (!pendingRecovery) return;
-        setError("");
         const next = {
             newPassword: newPassword ? "" : t`Enter a new master password.`,
             confirmPassword: !confirmPassword
@@ -492,7 +499,7 @@ export function UnlockTab({
             return;
         }
         if (factorChoice === "webauthn") {
-            setError(t`WebAuthn PRF is not available on mobile yet.`);
+            onFeedback(t`WebAuthn PRF is not available on mobile yet.`);
             return;
         }
 
@@ -511,7 +518,7 @@ export function UnlockTab({
             });
             if (rekey.isErr()) {
                 const reason = rekey.error;
-                setError(t`Failed to set new password: ${reason}`);
+                onFeedback(t`Failed to set new password: ${reason}`);
                 return;
             }
 
@@ -543,7 +550,7 @@ export function UnlockTab({
                 },
             );
             if (unlock.isErr()) {
-                setError(t`Password set, but unlock failed. Try Unlock tab.`);
+                onFeedback(t`Password set, but unlock failed. Try Unlock tab.`);
                 setPendingRecovery(null);
                 await refresh();
                 return;
@@ -564,7 +571,7 @@ export function UnlockTab({
             setPendingRecovery(null);
             finalizeUnlock(metadata, unlock.value.vault, unlock.value.dek);
         } catch {
-            setError(t`Failed to set new credentials.`);
+            onFeedback(t`Failed to set new credentials.`);
         } finally {
             setLoading(false);
         }
@@ -585,7 +592,7 @@ export function UnlockTab({
         finalizeUnlock(metadata, vault, dek);
     };
 
-    const handleBiometric = async () => {
+    const handleBiometric = async (automatic = false) => {
         if (!selected?.DBIndex || !selected.Blob) return;
         const generation = getVaultSessionGeneration();
         const attempt = ++biometricAttemptRef.current;
@@ -593,16 +600,16 @@ export function UnlockTab({
             biometricAttemptRef.current === attempt &&
             getVaultSessionGeneration() === generation;
         setLoading(true);
-        setError("");
         try {
             const dek = await unlockWithSecureDek(selected.DBIndex);
             if (!isCurrentAttempt()) return;
             if (!dek) {
-                setError(t`Biometric unlock cancelled or unavailable.`);
+                if (!automatic)
+                    onFeedback(t`Biometric unlock cancelled or unavailable.`);
                 return;
             }
             if (!isEnvelopeBlob(selected.Blob) || !selected.Blob.HeaderIV) {
-                setError(t`Vault format does not support biometric unlock.`);
+                onFeedback(t`Vault format does not support biometric unlock.`);
                 return;
             }
             const plainRes = await decryptWithDEK(
@@ -612,7 +619,7 @@ export function UnlockTab({
             );
             if (!isCurrentAttempt()) return;
             if (plainRes.isErr()) {
-                setError(t`Could not decrypt vault with stored key.`);
+                onFeedback(t`Could not decrypt vault with stored key.`);
                 return;
             }
             const vaultRaw = VaultUtilTypes.Vault.decode(plainRes.value);
@@ -645,18 +652,34 @@ export function UnlockTab({
                     await selected.save(vault, dek);
                 } catch {
                     if (!isCurrentAttempt()) return;
-                    setError(t`Unlocked, but failed to persist sync keys.`);
+                    onFeedback(t`Unlocked, but failed to persist sync keys.`);
                     return;
                 }
             }
             if (!isCurrentAttempt()) return;
             finalizeUnlock(selected, vault, dek);
         } catch {
-            if (isCurrentAttempt()) setError(t`Biometric unlock failed.`);
+            if (isCurrentAttempt()) onFeedback(t`Biometric unlock failed.`);
         } finally {
             if (biometricAttemptRef.current === attempt) setLoading(false);
         }
     };
+
+    const runAutoUnlock = useEffectEvent(() => {
+        if (damaged || useRecovery || loading) return;
+        if (biometricOk && secureDekEnrolled) void handleBiometric(true);
+        else requestAnimationFrame(() => passphraseRef.current?.focus());
+    });
+    const autoUnlockReady =
+        autoUnlock &&
+        selected != null &&
+        biometricOk != null &&
+        enrollment?.id === selectedId;
+    useEffect(() => {
+        if (!autoUnlockReady) return;
+        setAutoUnlock(false);
+        runAutoUnlock();
+    }, [autoUnlockReady]);
 
     if (vaults.length === 0) {
         return (
@@ -668,23 +691,57 @@ export function UnlockTab({
         );
     }
 
-    const selectedName = selected?.Name ?? "";
+    const selectedName = selected?.Name || t`Unreadable name`;
+    const unreadableName = (
+        <Badge variant="outline" className="self-start">
+            <Text>{t`Unreadable name`}</Text>
+        </Badge>
+    );
+    const deleteDialog = (
+        <Dialog
+            open={deleteTarget != null}
+            onOpenChange={(open) => !open && setDeleteTarget(null)}
+            placement="bottom"
+        >
+            <DialogHeader>
+                <DialogTitle>{t`Delete vault`}</DialogTitle>
+                <DialogDescription>
+                    {vaultName
+                        ? t`Permanently delete “${vaultName}” from this device?`
+                        : t`Permanently delete this damaged vault from this device?`}
+                </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+                <Button
+                    className="h-[54px] min-h-[54px]"
+                    variant="outline"
+                    onPress={() => setDeleteTarget(null)}
+                >
+                    {t`Cancel`}
+                </Button>
+                <Button
+                    className="h-[54px] min-h-[54px]"
+                    variant="destructive"
+                    onPress={deleteSelectedVault}
+                >
+                    {t`Delete`}
+                </Button>
+            </DialogFooter>
+        </Dialog>
+    );
 
     return (
         <View>
-            {restoredGuidance ? (
-                <InlineNotice
-                    className="mb-4"
-                    tone="success"
-                    message={t`Backup restored. Unlock it to continue.`}
-                />
-            ) : null}
             <Text className="mb-2.5 font-semibold text-[11px] uppercase tracking-[1.5px] text-muted-foreground">
                 {t`On this device`}
             </Text>
             <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={t`Selected vault ${selectedName}. Choose another vault`}
+                accessibilityLabel={
+                    damaged
+                        ? t`Selected vault ${selectedName}, damaged. Choose another vault`
+                        : t`Selected vault ${selectedName}. Choose another vault`
+                }
                 disabled={loading}
                 onPress={() => {
                     if (!loading) setVaultPickerOpen(true);
@@ -692,17 +749,33 @@ export function UnlockTab({
                 className="mb-5 min-h-[86px] flex-row items-center gap-[13px] rounded-md border border-l-[3px] border-border border-l-primary px-[18px] py-4"
             >
                 <View className="h-12 w-12 items-center justify-center rounded-md bg-background">
-                    <Icon as={LockKeyhole} size={22} className="text-primary" />
+                    <Icon
+                        as={damaged ? AlertCircle : LockKeyhole}
+                        size={22}
+                        className={
+                            damaged ? "text-destructive" : "text-primary"
+                        }
+                    />
                 </View>
                 <View className="flex-1">
-                    <Text className="font-semibold text-base text-foreground">
-                        {selected?.Name}
-                    </Text>
+                    {damaged && !selected.Name ? (
+                        unreadableName
+                    ) : (
+                        <Text className="font-semibold text-base text-foreground">
+                            {selected?.Name}
+                        </Text>
+                    )}
                     <Text
-                        className="mt-0.5 text-xs text-muted-foreground"
+                        className={cn(
+                            "mt-0.5 text-xs text-muted-foreground",
+                            damaged && "text-destructive",
+                        )}
                         numberOfLines={1}
                     >
-                        {selected?.Description || t`Encrypted on this device`}
+                        {damaged
+                            ? t`Damaged, can't be unlocked`
+                            : selected?.Description ||
+                              t`Encrypted on this device`}
                     </Text>
                 </View>
                 <Icon
@@ -712,8 +785,32 @@ export function UnlockTab({
                 />
             </Pressable>
 
-            <View>
+            {damaged ? (
+                // TODO: Move this vault state warning off InlineNotice.
+                <>
+                    <InlineNotice
+                        className="mb-5"
+                        tone="warning"
+                        message={t`This vault's data on this device is damaged. Your master password and recovery code can't open it.\n\nTo get it back, use Restore if you have a backup, or Use invitation if it's on another device. Then you can delete the damaged copy.`}
+                        action={{
+                            label: t`Delete vault`,
+                            onPress: confirmDelete,
+                        }}
+                    />
+                    {deleteDialog}
+                </>
+            ) : null}
+
+            <View
+                className={cn(damaged && "opacity-40")}
+                pointerEvents={damaged ? "none" : "auto"}
+                accessibilityElementsHidden={damaged}
+                importantForAccessibility={
+                    damaged ? "no-hide-descendants" : "auto"
+                }
+            >
                 {highMemWarning ? (
+                    // TODO: Move this vault state warning off InlineNotice.
                     <InlineNotice
                         className="mb-4"
                         tone="warning"
@@ -721,6 +818,7 @@ export function UnlockTab({
                     />
                 ) : null}
                 {webauthnVault ? (
+                    // TODO: Move this vault state warning off InlineNotice.
                     <InlineNotice
                         className="mb-4"
                         tone="warning"
@@ -802,7 +900,7 @@ export function UnlockTab({
                                     autoCapitalize="none"
                                     autoCorrect={false}
                                     placeholder={
-                                        restoredGuidance
+                                        restoredVaultId != null
                                             ? t`Enter the phrase saved with this vault`
                                             : t`Enter the saved protection phrase`
                                     }
@@ -818,12 +916,6 @@ export function UnlockTab({
                         ) : null}
                     </>
                 )}
-
-                {error ? (
-                    <View ref={errorRef} collapsable={false}>
-                        <InlineNotice tone="error" message={error} />
-                    </View>
-                ) : null}
 
                 <VaultEntryAction
                     className="mt-1"
@@ -860,7 +952,6 @@ export function UnlockTab({
                         onPress={() => {
                             const next = !useRecovery;
                             setUseRecovery(next);
-                            setError("");
                             setRecoveryCode("");
                             setFieldErrors((current) => ({
                                 ...current,
@@ -900,7 +991,7 @@ export function UnlockTab({
                 </DialogHeader>
                 <View className="gap-2">
                     {vaults.map((item) => {
-                        const itemName = item.Name;
+                        const itemName = item.Name || t`Unreadable name`;
                         return (
                             <Pressable
                                 key={String(item.DBIndex ?? item.Name)}
@@ -908,23 +999,20 @@ export function UnlockTab({
                                 accessibilityState={{
                                     selected: selectedId === item.DBIndex,
                                 }}
-                                accessibilityLabel={t`Select vault ${itemName}`}
+                                accessibilityLabel={
+                                    item.Blob
+                                        ? t`Select vault ${itemName}`
+                                        : t`Select vault ${itemName}, damaged`
+                                }
                                 disabled={loading}
                                 onPress={() => {
                                     if (loading) return;
                                     biometricAttemptRef.current += 1;
                                     const nextSelectedId = item.DBIndex ?? null;
                                     if (nextSelectedId !== selectedId) {
-                                        setSecureDekEnrolled(false);
+                                        setAutoUnlock(true);
                                     }
-                                    setSelectedId(nextSelectedId);
-                                    setAdditionalKeyProtection("");
-                                    setFieldErrors((current) => ({
-                                        ...current,
-                                        passphrase: "",
-                                        additionalKeyProtection: "",
-                                        recovery: "",
-                                    }));
+                                    selectVault(nextSelectedId);
                                     setVaultPickerOpen(false);
                                 }}
                                 className={cn(
@@ -934,15 +1022,24 @@ export function UnlockTab({
                                         : "border-border bg-transparent",
                                 )}
                             >
-                                <Text className="font-medium text-foreground">
-                                    {item.Name}
-                                </Text>
+                                {item.Name ? (
+                                    <Text className="font-medium text-foreground">
+                                        {item.Name}
+                                    </Text>
+                                ) : (
+                                    unreadableName
+                                )}
                                 <Text
-                                    className="text-xs text-muted-foreground"
+                                    className={cn(
+                                        "text-xs text-muted-foreground",
+                                        !item.Blob && "text-destructive",
+                                    )}
                                     numberOfLines={1}
                                 >
-                                    {item.Description ||
-                                        t`Encrypted on this device`}
+                                    {item.Blob
+                                        ? item.Description ||
+                                          t`Encrypted on this device`
+                                        : t`Damaged, can't be unlocked`}
                                 </Text>
                             </Pressable>
                         );
@@ -952,7 +1049,7 @@ export function UnlockTab({
                     <Button
                         className="h-[54px] min-h-[54px]"
                         variant="outline"
-                        disabled={!selected}
+                        disabled={!selected?.Blob}
                         onPress={() => {
                             setVaultPickerOpen(false);
                             openManager();
@@ -989,7 +1086,6 @@ export function UnlockTab({
                             onChangeText={(value) => {
                                 setManagedName(value);
                                 clearFieldError("managedName");
-                                setManageError("");
                             }}
                             invalid={!!fieldErrors.managedName}
                             accessibilityLabel={t`Edit vault name`}
@@ -1008,24 +1104,12 @@ export function UnlockTab({
                         </Label>
                         <Input
                             value={managedDescription}
-                            onChangeText={(value) => {
-                                setManagedDescription(value);
-                                setManageError("");
-                            }}
+                            onChangeText={setManagedDescription}
                             accessibilityLabel={t`Edit vault description`}
                             className="h-[54px] min-h-[54px] rounded-md border-border bg-transparent px-3.5"
                         />
                     </View>
                 </View>
-                {manageError ? (
-                    <View ref={manageErrorRef} collapsable={false}>
-                        <InlineNotice
-                            autoScroll
-                            tone="error"
-                            message={manageError}
-                        />
-                    </View>
-                ) : null}
                 <DialogFooter>
                     <VaultEntryAction
                         showArrow={false}
@@ -1039,11 +1123,13 @@ export function UnlockTab({
                     <Button
                         className="h-[54px] min-h-[54px]"
                         variant="destructive"
-                        onPress={deleteSelectedVault}
+                        onPress={confirmDelete}
                     >
                         {t`Delete vault`}
                     </Button>
                 </DialogFooter>
+                {/* Nested so iOS presents it above Vault details instead of queueing it. */}
+                {deleteDialog}
             </Dialog>
 
             <Dialog
@@ -1177,15 +1263,6 @@ export function UnlockTab({
                             value={factorChoice}
                             onChange={setFactorChoice}
                         />
-                        {error ? (
-                            <View ref={sheetErrorRef} collapsable={false}>
-                                <InlineNotice
-                                    autoScroll
-                                    tone="error"
-                                    message={error}
-                                />
-                            </View>
-                        ) : null}
                         <DialogFooter>
                             <VaultEntryAction
                                 loading={loading}

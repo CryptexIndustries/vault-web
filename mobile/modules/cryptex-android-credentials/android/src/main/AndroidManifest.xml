@@ -59,6 +59,7 @@
 
         <activity
             android:name="com.cryptex.vault.credentials.CredentialRequestActivity"
+            android:configChanges="assetsPaths|colorMode|density|fontScale|fontWeightAdjustment|grammaticalGender|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
             android:exported="false"
             android:excludeFromRecents="true"
             android:launchMode="singleTop"

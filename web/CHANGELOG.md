@@ -2,6 +2,20 @@
 
 Each `web-vX.Y.Z` release and the Web app tab of the changelog page show that version's section.
 
+## 1.15.0 - 2026-12-10
+
+### Changed
+
+- The Online Services prompt in the sidebar has a new look and lists share links and the SSH agent relay alongside sync and backups.
+- The password generator has a simpler layout that shows every option and the password's strength.
+- The password generator for logins remembers your settings on each device.
+- Signing in to Online Services also uses a post-quantum key (ML-DSA-65). Your devices switch over on their own.
+
+### Fixed
+
+- Additional website addresses on a login have their own open button, like the primary one.
+- Self-hosting: the Caddy, coturn and web images include current security fixes. Copy the new `caddy` and `coturn` image lines from `compose.yaml`, then pull and recreate those containers.
+
 ## 1.14.0 - 2026-12-04
 
 ### Added

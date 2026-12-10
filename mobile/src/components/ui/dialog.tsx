@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 import { vaultLog } from "@/utils/logging";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { KeyboardScrollProvider } from "@/components/keyboard-scroll";
+import { SnackbarHost, useSnackbarLayer } from "@/components/snackbar";
 import { colors, isTabletViewport, layout } from "@/theme";
 
 import { Text, type TextProps } from "./text";
@@ -191,6 +192,19 @@ function Dialog({
     const insideModal = React.useContext(InsideModalContext);
     const nativeModal = placement === "center" || modal;
     const waitsForModals = Platform.OS === "ios" && nativeModal && !insideModal;
+    // A queued modal isn't on screen yet, so it must not take the snackbar.
+    const [queuedShown, setQueuedShown] = React.useState(false);
+    const showQueued = (show: () => void) =>
+        showModal(presentations, () => {
+            setQueuedShown(true);
+            show();
+        });
+    React.useEffect(() => {
+        if (!open) setQueuedShown(false);
+    }, [open]);
+    const showsSnackbar = useSnackbarLayer(
+        open && (!waitsForModals || queuedShown),
+    );
     const [centerShown, setCenterShown] = React.useState(false);
     const centerVisible = open && (centerShown || !waitsForModals);
     const centerOnScreen = React.useRef(false);
@@ -278,9 +292,7 @@ function Dialog({
                 closingDeviceModal.current = false;
                 if (!deviceModalVisible) {
                     const show = () => setDeviceModalVisible(true);
-                    return waitsForModals
-                        ? showModal(presentations, show)
-                        : show();
+                    return waitsForModals ? showQueued(show) : show();
                 }
                 if (deviceModalReady.current && sheet && !sheet.isOpen()) {
                     prepareDeviceSheet(() => sheet.show());
@@ -300,7 +312,7 @@ function Dialog({
         if (!sheet) return;
         if (open && !sheet.isOpen()) {
             const show = () => sheet.show();
-            return waitsForModals ? showModal(presentations, show) : show();
+            return waitsForModals ? showQueued(show) : show();
         } else if (!open && sheet.isOpen()) {
             closingSheet.current = true;
             sheet.hide();
@@ -317,7 +329,7 @@ function Dialog({
 
     React.useEffect(() => {
         if (placement !== "center" || !waitsForModals) return;
-        if (open) return showModal(presentations, () => setCenterShown(true));
+        if (open) return showQueued(() => setCenterShown(true));
         setCenterShown(false);
         // Only a modal that reached the screen reports its dismissal.
         if (centerOnScreen.current) awaitDismissal(presentations);
@@ -391,6 +403,16 @@ function Dialog({
             {footer}
         </View>
     ) : null;
+    const snackbar = showsSnackbar ? <SnackbarHost inDialog /> : null;
+    // A screen reader otherwise activates the backdrop by tapping its centre,
+    // which lands on the dialog.
+    const closeOnActivate =
+        Platform.OS === "ios"
+            ? { onAccessibilityTap: () => handleOpenChange(false) }
+            : {
+                  accessibilityActions: [{ name: "activate" }],
+                  onAccessibilityAction: () => handleOpenChange(false),
+              };
 
     const content = (
         <InsideModalContext.Provider value={nativeModal}>
@@ -436,7 +458,6 @@ function Dialog({
             ref={scrollRef}
             style={fullHeight ? { flex: 1 } : { flexShrink: 1 }}
             keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="interactive"
             // The sheet turns scrolling off mid-drag to take over a pull at
             // the top. Android then never releases its overscroll stretch,
             // and the next tap only catches it instead of reaching the content.
@@ -521,6 +542,7 @@ function Dialog({
                             ? {
                                   accessibilityRole: "button",
                                   accessibilityLabel: t`Close dialog`,
+                                  ...closeOnActivate,
                               }
                             : {
                                   accessible: false,
@@ -546,7 +568,8 @@ function Dialog({
                     <View
                         role="dialog"
                         accessibilityViewIsModal
-                        className="max-h-full"
+                        // Leaves room for the drag handle.
+                        className="shrink"
                         style={[
                             loading ? { minHeight: 220 } : undefined,
                             deviceSheet || footer
@@ -583,7 +606,7 @@ function Dialog({
                                     StyleSheet.absoluteFill,
                                     {
                                         zIndex: 1,
-                                        backgroundColor: "rgba(24,29,43,0.94)",
+                                        backgroundColor: colors.background,
                                         alignItems: "center",
                                         justifyContent: "center",
                                         gap: 14,
@@ -605,6 +628,7 @@ function Dialog({
                                 </Text>
                             </View>
                         ) : null}
+                        {snackbar}
                     </View>
                 </ActionSheet>
             ) : (
@@ -625,6 +649,7 @@ function Dialog({
                                 <Pressable
                                     className="absolute inset-0"
                                     onPress={() => handleOpenChange(false)}
+                                    {...closeOnActivate}
                                     accessibilityRole="button"
                                     accessibilityLabel={t`Close dialog`}
                                 />
@@ -649,6 +674,7 @@ function Dialog({
                                     centerBody
                                 )}
                                 {fixedFooter}
+                                {snackbar}
                             </View>
                         </View>
                     </KeyboardAvoidingView>

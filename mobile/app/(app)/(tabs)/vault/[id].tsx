@@ -1,4 +1,5 @@
 import { useUnlockedConfirmation } from "@/components/unlocked/confirmation-sheet";
+import { useUnlockedSnackbar } from "@/components/unlocked/unlocked-snackbar";
 import {
     UnlockedDialogTitle as DialogTitle,
     UnlockedButton as Button,
@@ -6,7 +7,7 @@ import {
     UnlockedText as Text,
 } from "@/components/unlocked/unlocked-ui";
 import { useMemo, useState } from "react";
-import { Alert, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useAtomValue } from "jotai";
 import { useLingui } from "@lingui/react/macro";
@@ -22,7 +23,10 @@ import { ItemType } from "@cryptex-industries/vault-core/proto";
 import { unlockedVaultAtom, vaultCredentialsAtom } from "@/utils/atoms";
 import { persistVaultMutation } from "@/utils/vault-mutations";
 import { useBreakpoint } from "@/hooks/use-breakpoint";
-import { CredentialDetailPanel } from "@/components/vault/credential-detail-panel";
+import {
+    CredentialDetailPanel,
+    detailScrollProps,
+} from "@/components/vault/credential-detail-panel";
 import { VaultHomeScreen } from "@/components/vault/vault-home";
 import {
     Dialog,
@@ -36,6 +40,7 @@ import { colors } from "@/theme";
 export default function CredentialDetailScreen() {
     const { t } = useLingui();
     const confirm = useUnlockedConfirmation();
+    const showSnackbar = useUnlockedSnackbar();
     const { id, returnTo } = useLocalSearchParams<{
         id: string;
         returnTo?: string;
@@ -87,11 +92,8 @@ export default function CredentialDetailScreen() {
                             return { vault: updated, result: true };
                         },
                     );
-                    if (result.isOk()) {
-                        goBack();
-                    } else {
-                        Alert.alert(t`Error`, t`Failed to delete credential.`);
-                    }
+                    if (result.isOk()) goBack();
+                    else showSnackbar(t`Failed to delete credential.`);
                 })();
             },
         });
@@ -116,11 +118,8 @@ export default function CredentialDetailScreen() {
                 return { vault: updated, result: undefined };
             },
         );
-        if (result.isErr()) {
-            Alert.alert(t`Error`, t`Failed to move item.`);
-            return;
-        }
         setMoveOpen(false);
+        if (result.isErr()) showSnackbar(t`Failed to move item.`);
     };
 
     if (!credential) {
@@ -140,6 +139,7 @@ export default function CredentialDetailScreen() {
         <UnlockedTaskScreen
             title={t`Item details`}
             onBack={goBack}
+            scrollProps={detailScrollProps}
             actions={
                 <View style={{ flexDirection: "row", alignItems: "center" }}>
                     <Pressable

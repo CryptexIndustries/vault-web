@@ -142,8 +142,10 @@ jest.mock(
         generateKeyPair: async () => ({ publicKey: {}, privateKey: {} }),
         publicKeyJwkToString: () => "test-public-key",
         privateKeyJwkToString: () => "test-private-key",
-        parseJwkFromString: () => ({}),
-        signChallenge: async () => "test-signature",
+        signDeviceChallenge: async () => ({
+            signature: "test-signature",
+            pqSignature: "test-pq-signature",
+        }),
     }),
 );
 jest.mock("@/utils/session-timeout", () => ({
@@ -868,6 +870,7 @@ it.each(["remote deletion", "persistence"])(
         expect(mockDeleteUser).toHaveBeenCalledWith({
             challengeId: "challenge-test",
             signature: "test-signature",
+            pqSignature: "test-pq-signature",
         });
         let next: ReturnType<typeof replaceVaultSession> | undefined;
         await act(async () => {
@@ -1168,6 +1171,7 @@ it("recovers and deletes the account binding when the originating vault session 
     expect(mockDeleteUser).toHaveBeenCalledWith({
         challengeId: "challenge-test",
         signature: "test-signature",
+        pqSignature: "test-pq-signature",
     });
     expect(vaultStore.get(unlockedVaultAtom).OnlineServices).toBeNull();
     expect(onlineServicesStore.get(onlineServicesDataAtom)).toBeNull();

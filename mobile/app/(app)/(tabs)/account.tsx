@@ -288,10 +288,15 @@ export default function AccountScreen() {
         const promise: Promise<void> = Promise.resolve().then(async () => {
             try {
                 if (Vault.isOnlineServicesBound(vault) && !hasSession) {
-                    await establishOnlineServicesSession({
-                        deviceId: vault.OnlineServices.DeviceId,
-                        privateKeyJWK: vault.OnlineServices.PrivateKeyJWK,
-                    });
+                    try {
+                        await establishOnlineServicesSession({
+                            deviceId: vault.OnlineServices.DeviceId,
+                            privateKeyJWK: vault.OnlineServices.PrivateKeyJWK,
+                        });
+                    } catch {
+                        // The reconnect notice shows why sign-in failed.
+                        return;
+                    }
                 }
                 if (!isCurrent()) return;
                 await syncOnlineServicesRemoteConfiguration();
@@ -884,7 +889,9 @@ export default function AccountScreen() {
                             message={
                                 busy
                                     ? t`Reconnecting to Online Services…`
-                                    : t`Online Services needs reconnection.`
+                                    : authStatus.status === "FAILED"
+                                      ? authStatus.statusDescription
+                                      : t`Online Services needs reconnection.`
                             }
                         />
                         <Button

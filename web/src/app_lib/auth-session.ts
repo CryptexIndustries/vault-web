@@ -14,13 +14,16 @@ import {
     vaultStore,
 } from "@/utils/atoms";
 import { Vault } from "@cryptex-industries/vault-core/vault-utils/vault";
+import { saveMlDsaSeed } from "@cryptex-industries/vault-core/vault-utils/device-signing-key";
 import { getOnlineServicesTrpcUrl } from "@/utils/online-services-api-url";
+import { persistVaultMutation } from "@/utils/vault-mutations";
 import {
     createForcedReauthGate,
     createRefreshInFlightRunner,
     performOnlineServicesDeviceSigningKeyAuth,
     refreshOnlineServicesSessionTokens,
     shouldRefreshOnlineServicesSession,
+    type OnlineServicesAuthApi,
     type OnlineServicesSessionTokens,
 } from "./online-services-session/protocol";
 
@@ -95,14 +98,10 @@ function applySessionTokens(
     };
 }
 
-const webOnlineServicesAuthApi = {
+const webOnlineServicesAuthApi: OnlineServicesAuthApi = {
     challenge: (deviceId: string) =>
         authSessionClient.v1.auth.challenge.mutate({ deviceId }),
-    verify: (input: {
-        challengeId: string;
-        signature: string;
-        deviceId: string;
-    }) => authSessionClient.v1.auth.verify.mutate(input),
+    verify: (input) => authSessionClient.v1.auth.verify.mutate(input),
     refresh: (refreshToken: string) =>
         authSessionClient.v1.auth.refresh.mutate({ refreshToken }),
 };
@@ -255,6 +254,10 @@ export async function logoutOnlineServicesSession(): Promise<void> {
         }
     }
 
+    // A sign-in still running, even one that began during the request above,
+    // must not sign a locked vault back in.
+    establishGeneration += 1;
+    pendingEstablish = null;
     setOnlineServicesData(null);
     onlineServicesStore.set(
         onlineServicesAuthConnectionStatusAtom,
@@ -293,9 +296,15 @@ async function signInAsDevice(
     try {
         const verified = await performOnlineServicesDeviceSigningKeyAuth(
             webOnlineServicesAuthApi,
-            options,
+            {
+                ...options,
+                privateKeyJWK: await saveMlDsaSeed(
+                    options,
+                    persistVaultMutation,
+                ),
+            },
         );
-        // A later sign-in as another device, such as a link switching accounts, takes precedence.
+        // A logout or a later sign-in as another device, such as a link switching accounts, takes precedence.
         if (generation !== establishGeneration) return;
 
         const prev = onlineServicesStore.get(onlineServicesDataAtom);

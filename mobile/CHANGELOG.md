@@ -6,6 +6,7 @@ Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the
 
 ### Changed
 
+- Signing in to Online Services also uses a post-quantum key (ML-DSA-65). Your devices switch over on their own.
 - The keyboard stays open while you scroll. Tap an empty area to close it.
 - Confirmations and errors appear in the app's own sheets and messages instead of system dialogs.
 - The password generator for logins remembers your settings on each device.

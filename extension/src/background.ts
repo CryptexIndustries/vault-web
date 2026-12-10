@@ -40,6 +40,10 @@ import { S3Error } from "@cryptex-industries/vault-core/vault-utils/s3-client";
 import { getSyncVersionVectors } from "@cryptex-industries/vault-core/sync-operations";
 import { KeyDerivationConfig_Argon2ID } from "@cryptex-industries/vault-core/vault-utils/encryption";
 import {
+    hasMlDsaSeed,
+    withMlDsaSeed,
+} from "@cryptex-industries/vault-core/vault-utils/device-signing-key";
+import {
     type VaultWriteKind,
     vaultWriteCoordinator,
 } from "@cryptex-industries/vault-core/vault-utils/vault-write-coordinator";
@@ -662,6 +666,20 @@ async function processMessageUncoordinated(
 
                 if (metadata.DBIndex == null) {
                     return { ok: false, error: "METADATA_INDEX_NULL" };
+                }
+
+                // Sign-in uses the seed as soon as the key has one, so drop a
+                // seed that can't be saved.
+                const account = vault.OnlineServices;
+                if (
+                    account?.PrivateKeyJWK &&
+                    !hasMlDsaSeed(account.PrivateKeyJWK)
+                ) {
+                    const savedKey = account.PrivateKeyJWK;
+                    account.PrivateKeyJWK = withMlDsaSeed(savedKey);
+                    await metadata.save(vault, dek).catch(() => {
+                        account.PrivateKeyJWK = savedKey;
+                    });
                 }
 
                 await setSessionDEK(metadata.DBIndex, dek);

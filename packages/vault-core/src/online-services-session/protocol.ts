@@ -1,6 +1,6 @@
 import {
-    parseJwkFromString,
-    signChallenge,
+    signDeviceChallenge,
+    type MlDsaSigner,
 } from "../vault-utils/device-signing-key";
 import { base64ToUint8 } from "../encoding";
 
@@ -22,9 +22,13 @@ export type OnlineServicesAuthApi = {
     verify(input: {
         challengeId: string;
         signature: string;
+        pqPublicKey?: string;
+        pqSignature?: string;
         deviceId: string;
     }): Promise<OnlineServicesSessionTokens>;
     refresh(refreshToken: string): Promise<OnlineServicesSessionTokens>;
+    /** Replaces the JavaScript ML-DSA implementation. */
+    mlDsaSigner?: MlDsaSigner;
 };
 
 export function shouldRefreshOnlineServicesSession(
@@ -40,16 +44,29 @@ export async function performOnlineServicesDeviceSigningKeyAuth(
 ): Promise<OnlineServicesSessionTokens> {
     const challenge = await api.challenge(args.deviceId);
     const challengeBytes = base64ToUint8(challenge.challenge);
-    const signature = await signChallenge(
-        parseJwkFromString(args.privateKeyJWK),
+    const signatures = await signDeviceChallenge(
+        args.privateKeyJWK,
         challengeBytes,
+        "login",
+        api.mlDsaSigner,
     );
 
     return api.verify({
         challengeId: challenge.challengeId,
-        signature,
+        ...signatures,
         deviceId: args.deviceId,
     });
+}
+
+/**
+ * auth.verify fails this way only when it needs an ML-DSA signature this copy
+ * of the vault can't make, for example after restoring a backup without the seed.
+ */
+export function isDeviceKeyOutdatedError(error: unknown): boolean {
+    return (
+        (error as { data?: { code?: string } } | null)?.data?.code ===
+        "PRECONDITION_FAILED"
+    );
 }
 
 export async function refreshOnlineServicesSessionTokens(

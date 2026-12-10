@@ -8,6 +8,7 @@ Each `extension-vX.Y.Z` release and the Extension tab of the changelog page show
 
 - The password generator has a simpler layout that shows every option and the password's strength.
 - The password generator for logins remembers your settings on each device.
+- Signing in to Online Services also uses a post-quantum key (ML-DSA-65). Your devices switch over on their own.
 
 ### Fixed
 

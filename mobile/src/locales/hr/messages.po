@@ -9536,6 +9536,10 @@ msgstr "Ova veza"
 msgid "This connection is no longer available. Close these details and select another connection."
 msgstr "Ova veza više nije dostupna. Zatvori ove pojedinosti i odaberi drugu vezu."
 
+#: src/app_lib/auth-session.ts
+msgid "This copy of your vault can't sign in to Online Services anymore. Link it again from another device, or disconnect this device and recover your account."
+msgstr "Ova kopija trezora više se ne može prijaviti u uslugu Online Services. Ponovno je poveži s drugog uređaja ili odspoji ovaj uređaj i oporavi račun."
+
 #: app/credential-request.tsx
 msgid "This credential request expired. Return to the app or browser and try again."
 msgstr "Ovaj zahtjev za pristupne podatke je istekao. Vrati se u aplikaciju ili preglednik i pokušaj ponovno."

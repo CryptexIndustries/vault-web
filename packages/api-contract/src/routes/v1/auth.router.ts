@@ -5,6 +5,10 @@ export const authRouterRegister = publicProcedure
     .input(
         z.object({
             publicKeyJWK: z.string().min(10).max(1024),
+            pqPublicKey: z
+                .string()
+                .regex(/^[A-Za-z0-9_-]{2602}[AEIMQUYcgkosw048]$/)
+                .optional(),
             captchaToken: z.string(),
         }),
     )
@@ -32,6 +36,14 @@ export const authRouterVerify = publicProcedure
             challengeId: z.string().min(1).max(64),
             signature: z.string().min(1).max(128),
             deviceId: z.string().min(1).max(128),
+            pqPublicKey: z
+                .string()
+                .regex(/^[A-Za-z0-9_-]{2602}[AEIMQUYcgkosw048]$/)
+                .optional(),
+            pqSignature: z
+                .string()
+                .regex(/^[A-Za-z0-9_-]{4412}$/)
+                .optional(),
         }),
     )
     .output(
@@ -77,6 +89,10 @@ export const authRouterRecover = publicProcedure
             userId: z.string().min(1).max(128),
             recoveryPhrase: z.string().min(1).max(512),
             newPublicKeyJWK: z.string().min(10).max(1024),
+            pqPublicKey: z
+                .string()
+                .regex(/^[A-Za-z0-9_-]{2602}[AEIMQUYcgkosw048]$/)
+                .optional(),
             captchaToken: z.string(),
         }),
     )

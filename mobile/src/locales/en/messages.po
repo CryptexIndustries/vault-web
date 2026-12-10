@@ -9536,6 +9536,10 @@ msgstr "This connection"
 msgid "This connection is no longer available. Close these details and select another connection."
 msgstr "This connection is no longer available. Close these details and select another connection."
 
+#: src/app_lib/auth-session.ts
+msgid "This copy of your vault can't sign in to Online Services anymore. Link it again from another device, or disconnect this device and recover your account."
+msgstr "This copy of your vault can't sign in to Online Services anymore. Link it again from another device, or disconnect this device and recover your account."
+
 #: app/credential-request.tsx
 msgid "This credential request expired. Return to the app or browser and try again."
 msgstr "This credential request expired. Return to the app or browser and try again."

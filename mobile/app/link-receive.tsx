@@ -61,6 +61,7 @@ import { readPickedImportFile } from "@/utils/mobile-import-picker";
 import { ensureSecretTempFilesReady } from "@/utils/secret-temp-files";
 import {
     clearOnlineServicesSession,
+    getUnlockedVault,
     isVaultUnlockedAtom,
     onlineServicesDataAtom,
     onlineServicesStore,
@@ -1087,8 +1088,9 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
                                 unlockedVault.OnlineServices.PrivateKeyJWK,
                         });
                         if (attempt !== linkAttemptRef.current) return;
+                        // Signing in may have added an ML-DSA seed to the key.
                         await deleteOnlineServicesAccount(
-                            unlockedVault.OnlineServices.PrivateKeyJWK,
+                            getUnlockedVault().OnlineServices!.PrivateKeyJWK,
                         );
                         if (attempt !== linkAttemptRef.current) return;
                         const unbound = await persistVaultMutation(

@@ -1271,10 +1271,11 @@ export function SendLinkRequestDialog({
                     "info",
                 );
 
-                const { publicKey, privateKey } = await generateKeyPair();
+                const { publicKey, pqPublicKey, privateKey } =
+                    await generateKeyPair();
                 const publicKeyJWK = publicKeyJwkToString(publicKey);
                 const privateKeyJWK = privateKeyJwkToString(privateKey);
-                const ret = await linkNewDevice({ publicKeyJWK });
+                const ret = await linkNewDevice({ publicKeyJWK, pqPublicKey });
 
                 syncId = ret.syncId;
                 linkedPeerOnlineServices = new OnlineServices(

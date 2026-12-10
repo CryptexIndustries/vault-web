@@ -88,22 +88,34 @@ export default function OnlineServices() {
 
             <DocSection id="account" title="How the account session works">
                 <p>
-                    Each enrolled device has an ECDSA P-256 signing key pair.
-                    Its private key is stored inside the encrypted vault; the
-                    service holds the public key. To authenticate, the API sends
-                    a random challenge that can be used only once. The client
-                    signs that challenge with its private key using ECDSA with
-                    SHA-256 as the hash function. The API verifies the signature
-                    against the registered public key, proving that the client
-                    holds the corresponding private key. It then issues a
-                    short-lived access token and a rotating refresh token.
+                    Each enrolled device has two independent signing key pairs,
+                    ECDSA P-256 and post-quantum ML-DSA-65. The private keys are
+                    stored inside the encrypted vault; the service holds the
+                    public keys. To authenticate, the API sends a random
+                    challenge that can be used only once. The client signs it
+                    with both private keys, and the API accepts the sign-in only
+                    if both signatures are valid. It then issues a short-lived
+                    access token and a rotating refresh token.
+                </p>
+                <p>
+                    New devices get both keys at once. An existing device gets
+                    its ML-DSA key the first time it signs in with an app
+                    version that supports it, and signs in with P-256 alone
+                    until then. Afterwards, a backup from before that first
+                    sign-in still opens, but can't sign in to Online Services as
+                    the same device. Link the restored vault again from another
+                    device, or{" "}
+                    <Link href="/docs/recovery#online">
+                        recover the account
+                    </Link>
+                    .
                 </p>
                 <p>
                     The master password unlocks the local vault, making the
-                    device's private signing key available to the client. Online
-                    Services authenticates the device through its signature,
-                    without receiving the master password or private key. This
-                    account signing key is separate from the{" "}
+                    device's private signing keys available to the client.
+                    Online Services authenticates the device through its
+                    signatures, without receiving the master password or private
+                    keys. These account keys are separate from the{" "}
                     <a href="https://csrc.nist.gov/projects/post-quantum-cryptography">
                         post-quantum keys
                     </a>{" "}

@@ -5,6 +5,10 @@ export const deviceRouterLink = protectedProcedure
     .input(
         z.object({
             publicKeyJWK: z.string().min(10).max(1024),
+            pqPublicKey: z
+                .string()
+                .regex(/^[A-Za-z0-9_-]{2602}[AEIMQUYcgkosw048]$/)
+                .optional(),
         }),
     )
     .output(

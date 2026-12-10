@@ -27,6 +27,7 @@ import {
     performOnlineServicesDeviceSigningKeyAuth,
     refreshOnlineServicesSessionTokens,
     shouldRefreshOnlineServicesSession,
+    type OnlineServicesAuthApi,
     type OnlineServicesSessionTokens,
 } from "@cryptex-industries/vault-core/online-services-session/protocol";
 
@@ -194,14 +195,10 @@ function shouldRefreshSession(expiresAtMs: number): boolean {
     return shouldRefreshOnlineServicesSession(expiresAtMs);
 }
 
-const swOnlineServicesAuthApi = {
+const swOnlineServicesAuthApi: OnlineServicesAuthApi = {
     challenge: (deviceId: string) =>
         authTrpcClient.v1.auth.challenge.mutate({ deviceId }),
-    verify: (input: {
-        challengeId: string;
-        signature: string;
-        deviceId: string;
-    }) => authTrpcClient.v1.auth.verify.mutate(input),
+    verify: (input) => authTrpcClient.v1.auth.verify.mutate(input),
     refresh: (refreshToken: string) =>
         authTrpcClient.v1.auth.refresh.mutate({ refreshToken }),
 };

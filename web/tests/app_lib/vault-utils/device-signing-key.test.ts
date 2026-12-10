@@ -10,8 +10,17 @@ import {
     parseJwkFromString,
     privateKeyJwkToString,
     publicKeyJwkToString,
+    saveMlDsaSeed,
     signChallenge,
+    signDeviceChallenge,
+    withMlDsaSeed,
 } from "@cryptex-industries/vault-core/vault-utils/device-signing-key";
+import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
+import { err, ok } from "neverthrow";
+import {
+    OnlineServices,
+    Vault,
+} from "@cryptex-industries/vault-core/vault-utils/vault";
 import { verifyDeviceSigningKeySignature } from "../../utils/verify-device-signing-key";
 
 beforeAll(() => {
@@ -180,6 +189,114 @@ describe("device-signing-key.ts", () => {
                     signatureB64Url,
                 ),
             ).toBe(true);
+        });
+    });
+});
+
+describe("hybrid device signatures", () => {
+    const challenge = crypto.getRandomValues(new Uint8Array(32));
+
+    /** A device from before ML-DSA. */
+    async function createDevice() {
+        const { publicKey, privateKey } = await generateKeyPair();
+        delete privateKey.mlDsa65Seed;
+        const vault = new Vault();
+        vault.OnlineServices = new OnlineServices(
+            "device-1",
+            "user-1",
+            publicKeyJwkToString(publicKey),
+            privateKeyJwkToString(privateKey),
+        );
+        const account = vault.OnlineServices;
+        const device = {
+            deviceId: account.DeviceId,
+            privateKeyJWK: account.PrivateKeyJWK,
+        };
+        return { vault, account, device };
+    }
+
+    it("signs with both keys, and the ML-DSA signature fits one purpose", async () => {
+        const { publicKey, pqPublicKey, privateKey } = await generateKeyPair();
+        const signed = await signDeviceChallenge(
+            privateKeyJwkToString(privateKey),
+            challenge,
+            "login",
+        );
+
+        expect(
+            verifyDeviceSigningKeySignature(
+                publicKeyJwkToString(publicKey),
+                Buffer.from(challenge),
+                signed.signature,
+            ),
+        ).toBe(true);
+        expect(signed.pqPublicKey).toBe(pqPublicKey);
+        expect(pqPublicKey).toHaveLength(2603);
+        expect(signed.pqSignature).toHaveLength(4412);
+        const verifies = (purpose: string) =>
+            ml_dsa65.verify(
+                base64UrlToUint8(signed.pqSignature!),
+                Buffer.concat([
+                    Buffer.from(`cryptex-vault/device-auth/v1/${purpose}\0`),
+                    challenge,
+                ]),
+                base64UrlToUint8(signed.pqPublicKey!),
+            );
+        expect(verifies("login")).toBe(true);
+        expect(verifies("delete")).toBe(false);
+    });
+
+    it("signs with P-256 alone without a seed", async () => {
+        const { account } = await createDevice();
+        expect(
+            await signDeviceChallenge(
+                account.PrivateKeyJWK,
+                challenge,
+                "login",
+            ),
+        ).toEqual({ signature: expect.any(String) });
+    });
+
+    it("saves a seed for an existing device", async () => {
+        const { vault, device } = await createDevice();
+        let savedVault = vault;
+        const key = await saveMlDsaSeed(device, async (_kind, mutate) => {
+            const mutation = mutate(vault);
+            savedVault = mutation.vault;
+            return ok(mutation.result);
+        });
+
+        expect(savedVault.OnlineServices?.PrivateKeyJWK).toBe(key);
+        expect(JSON.parse(key)).toEqual({
+            ...JSON.parse(device.privateKeyJWK),
+            mlDsa65Seed: expect.any(String),
+        });
+    });
+
+    it("uses the seed another sign-in saved first", async () => {
+        const { vault, account, device } = await createDevice();
+        account.PrivateKeyJWK = withMlDsaSeed(account.PrivateKeyJWK);
+        expect(
+            await saveMlDsaSeed(device, async (_kind, mutate) =>
+                ok(mutate(vault).result),
+            ),
+        ).toBe(account.PrivateKeyJWK);
+    });
+
+    it("signs in without a seed that couldn't be saved", async () => {
+        const { device } = await createDevice();
+        expect(await saveMlDsaSeed(device, async () => err("FAILED"))).toBe(
+            device.privateKeyJWK,
+        );
+    });
+
+    it("doesn't save a seed for an account that isn't in the vault", async () => {
+        const { vault, account, device } = await createDevice();
+        account.DeviceId = "device-2";
+        expect.assertions(1);
+        await saveMlDsaSeed(device, async (_kind, mutate) => {
+            expect(() => mutate(vault)).toThrow("isn't in the vault");
+            return err("FAILED");
         });
     });
 });

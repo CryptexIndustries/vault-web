@@ -9,6 +9,7 @@ Each `web-vX.Y.Z` release and the Web app tab of the changelog page show that ve
 - The Online Services prompt in the sidebar has a new look and lists share links and the SSH agent relay alongside sync and backups.
 - The password generator has a simpler layout that shows every option and the password's strength.
 - The password generator for logins remembers your settings on each device.
+- Signing in to Online Services also uses a post-quantum key (ML-DSA-65). Your devices switch over on their own.
 
 ### Fixed
 

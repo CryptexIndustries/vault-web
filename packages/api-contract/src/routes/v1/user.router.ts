@@ -62,6 +62,10 @@ export const userRouterDelete = protectedProcedure
         z.object({
             challengeId: z.string().min(1).max(64),
             signature: z.string().min(1).max(128),
+            pqSignature: z
+                .string()
+                .regex(/^[A-Za-z0-9_-]{4412}$/)
+                .optional(),
         }),
     )
     .output(z.boolean())

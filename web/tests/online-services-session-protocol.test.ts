@@ -14,8 +14,11 @@ if (
 jest.mock(
     "@cryptex-industries/vault-core/vault-utils/device-signing-key",
     () => ({
-        parseJwkFromString: jest.fn(() => ({})),
-        signChallenge: jest.fn(async () => "signed-challenge"),
+        signDeviceChallenge: jest.fn(async () => ({
+            signature: "signed-challenge",
+            pqPublicKey: "pq-public-key",
+            pqSignature: "pq-signature",
+        })),
     }),
 );
 
@@ -77,6 +80,8 @@ describe("online-services-session protocol", () => {
         expect(verify).toHaveBeenCalledWith({
             challengeId: "ch_1",
             signature: "signed-challenge",
+            pqPublicKey: "pq-public-key",
+            pqSignature: "pq-signature",
             deviceId: "dev_1",
         });
     });

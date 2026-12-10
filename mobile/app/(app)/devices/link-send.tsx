@@ -680,7 +680,8 @@ export default function LinkSendScreen() {
 
             if (wantsOs && vault.OnlineServices) {
                 setStatus(t`Registering peer device with Online Services…`);
-                const { publicKey, privateKey } = await generateKeyPair();
+                const { publicKey, pqPublicKey, privateKey } =
+                    await generateKeyPair();
                 // Some native WebCrypto implementations export padded base64
                 // coordinates. Normalize them to the JWK-required base64url
                 // form before the key is registered or put in the package.
@@ -690,7 +691,10 @@ export default function LinkSendScreen() {
                 const privateKeyJWK = privateKeyJwkToString(
                     normalizeEcJwk(privateKey),
                 );
-                const ret = await linkDeviceMut.mutateAsync({ publicKeyJWK });
+                const ret = await linkDeviceMut.mutateAsync({
+                    publicKeyJWK,
+                    pqPublicKey,
+                });
                 syncId = ret.syncId;
                 registeredPeerDeviceId = ret.deviceId;
                 if (makeRoot) {

@@ -383,7 +383,7 @@ The security claims in this model depend on these assumptions:
 - Passkey creation and assertion require fresh strong biometric or device-credential verification.
 - Credential Manager rechecks RP IDs, allow and exclude lists, request freshness, and the current vault-session generation.
 - The configured auto-lock timeout is checked before JavaScript secret access and native credential-provider completion. An expired provider cache cannot be revived by routine refresh; unlock is required to reactivate it. A disabled timeout remains an explicit user setting.
-- Online Services authentication signs a server challenge with the device key held inside the encrypted vault. Access and refresh tokens stay in memory and are tied to session generations.
+- Online Services authentication signs a server challenge with the device's P-256 and ML-DSA-65 keys, held inside the encrypted vault. Access and refresh tokens stay in memory and are tied to session generations.
 
 ### 11.4 MASVS-NETWORK
 

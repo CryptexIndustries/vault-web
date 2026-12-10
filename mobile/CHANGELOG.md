@@ -2,7 +2,7 @@
 
 Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the Android & iOS tab of the changelog page show that version's section.
 
-## 0.8.1 - 2026-12-06
+## 0.9.0 - 2026-12-06
 
 ### Changed
 
@@ -18,6 +18,8 @@ Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the
 - Additional website addresses on a login have their own open button, like the primary one.
 - You can select and copy text in an item's notes.
 - Messages no longer appear behind an open sheet or the keyboard.
+- The loading spinner in a sheet hides the form behind it completely. Before, the form's text showed through faintly.
+- Screen readers can close a dialog from the area around it.
 - On Android phones with navigation buttons, the buttons no longer cover the unlock screen's tabs, and the bar behind them no longer turns white.
 - Changing the length of a long generated password no longer freezes the app.
 - The password generator in iOS AutoFill no longer shows a hyphen that isn't in the password when a long one wraps.

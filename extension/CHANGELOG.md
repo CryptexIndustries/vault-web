@@ -2,7 +2,7 @@
 
 Each `extension-vX.Y.Z` release and the Extension tab of the changelog page show that version's section. The extension's version follows the web app's, so a version can have no extension changes.
 
-## 1.14.1 - 2026-12-06
+## 1.15.0 - 2026-12-06
 
 ### Changed
 

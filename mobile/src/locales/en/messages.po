@@ -91,6 +91,10 @@ msgstr "{0, plural, one {Same password used by # account} other {Same password u
 msgid "{0, plural, one {Saved # AutoFill passkey to your vault.} other {Saved # AutoFill passkeys to your vault.}}"
 msgstr "{0, plural, one {Saved # AutoFill passkey to your vault.} other {Saved # AutoFill passkeys to your vault.}}"
 
+#: app/credential-request.tsx
+msgid "{appName}'s app doesn't allow other password managers to create passkeys. You can try creating it on {rpId} in your browser."
+msgstr "{appName}'s app doesn't allow other password managers to create passkeys. You can try creating it on {rpId} in your browser."
+
 #: app/(app)/devices/agents/[id].tsx
 msgid "{approverName} (this device)"
 msgstr "{approverName} (this device)"
@@ -9077,6 +9081,10 @@ msgstr "That recovery code could not unlock this vault. Check it and try again."
 msgid "That's too much for one share link. Leave out some fields."
 msgstr "That's too much for one share link. Leave out some fields."
 
+#: app/credential-request.tsx
+msgid "The {appName} app doesn't allow other password managers to use passkeys. You can try signing in on {rpId} in your browser."
+msgstr "The {appName} app doesn't allow other password managers to use passkeys. You can try signing in on {rpId} in your browser."
+
 #: src/components/vault-import/import-messages.ts
 msgid "The 1PUX archive is missing export.attributes."
 msgstr "The 1PUX archive is missing export.attributes."
@@ -9540,7 +9548,9 @@ msgstr "This connection is no longer available. Close these details and select a
 msgid "This copy of your vault can't sign in to Online Services anymore. Link it again from another device, or disconnect this device and recover your account."
 msgstr "This copy of your vault can't sign in to Online Services anymore. Link it again from another device, or disconnect this device and recover your account."
 
+#: app/_layout.tsx
 #: app/credential-request.tsx
+#: src/components/vault-manager/unlock-tab.tsx
 msgid "This credential request expired. Return to the app or browser and try again."
 msgstr "This credential request expired. Return to the app or browser and try again."
 
@@ -9886,6 +9896,10 @@ msgstr "This removes the key from this item when you save. It does not turn off 
 #: app/(app)/agent-request.tsx
 msgid "This request came through agent forwarding on {via}. A server you're logged in to is asking to use your key."
 msgstr "This request came through agent forwarding on {via}. A server you're logged in to is asking to use your key."
+
+#: app/credential-request.tsx
+msgid "This request expires in {countdown}"
+msgstr "This request expires in {countdown}"
 
 #: app/(app)/agent-request.tsx
 msgid "This request is being approved already."

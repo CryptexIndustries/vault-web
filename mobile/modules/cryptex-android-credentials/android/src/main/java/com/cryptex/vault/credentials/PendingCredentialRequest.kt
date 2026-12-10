@@ -128,6 +128,11 @@ internal object PendingCredentialRequests : PendingCredentialRequestRegistry(
   cancelExpiry = { requestExpiryHandler.removeCallbacksAndMessages(it) },
 ) {
   @Volatile var requestDeliveredAtMs: Long = 0L
+  // The provider request's 60 s window starts at delivery if the vault is unlocked, otherwise at
+  // the unlock. 0 until it starts.
+  @Volatile var requestClockStartedAtMs: Long = 0L
+  // Set when getPendingRequest drops an expired provider request while the vault is locked.
+  @Volatile var providerRequestExpired = false
 
   fun resolve(intent: Intent?): PendingCredentialRequest? = resolveHandle(intent.pendingRequestHandle())
 
@@ -136,10 +141,12 @@ internal object PendingCredentialRequests : PendingCredentialRequestRegistry(
   @Synchronized fun clearAll() {
     clear()
     requestDeliveredAtMs = 0L
+    requestClockStartedAtMs = 0L
   }
 }
 
 private const val REQUEST_FRESHNESS_MS = 60_000L
+private const val UNLOCK_WAIT_MS = 5 * 60_000L
 internal const val EXTRA_PENDING_REQUEST_HANDLE = "cryptex.internal.pendingRequestHandle"
 
 private fun Intent?.pendingRequestHandle(): String? = runCatching {
@@ -151,14 +158,31 @@ internal fun Intent.putPendingRequestHandle(handle: String) {
 }
 
 internal fun markRequestDelivered() {
+  PendingCredentialRequests.providerRequestExpired = false
+  PendingCredentialRequests.requestClockStartedAtMs = 0L
   PendingCredentialRequests.requestDeliveredAtMs = SystemClock.elapsedRealtime()
+  // If the vault unlocks after the reset above, replace() starts the clock instead.
+  if (ProviderCredentialCache.isUnlocked()) startRequestClock()
+}
+
+internal fun startRequestClock() {
+  if (PendingCredentialRequests.requestClockStartedAtMs == 0L && isRequestFresh()) {
+    PendingCredentialRequests.requestClockStartedAtMs = SystemClock.elapsedRealtime()
+  }
+}
+
+internal fun requestSecondsLeft(): Int {
+  val started = PendingCredentialRequests.requestClockStartedAtMs
+  val elapsed = if (started == 0L) 0L else SystemClock.elapsedRealtime() - started
+  return ((REQUEST_FRESHNESS_MS - elapsed + 999L) / 1000L).coerceAtLeast(0L).toInt()
 }
 
 internal fun isRequestFresh(request: PendingCredentialRequest? = null): Boolean {
-  val createdAt = request?.createdAtElapsedMs
-    ?: PendingCredentialRequests.requestDeliveredAtMs.takeIf { it != 0L }
-    ?: return true
-  return isRequestFreshAt(createdAt, SystemClock.elapsedRealtime())
+  val now = SystemClock.elapsedRealtime()
+  if (request != null) return isRequestFreshAt(request.createdAtElapsedMs, now)
+  val delivered = PendingCredentialRequests.requestDeliveredAtMs.takeIf { it != 0L } ?: return false
+  val started = PendingCredentialRequests.requestClockStartedAtMs
+  return if (started != 0L) isRequestFreshAt(started, now) else now - delivered in 0L..UNLOCK_WAIT_MS
 }
 
 private fun isRequestFreshAt(createdAt: Long, now: Long): Boolean {

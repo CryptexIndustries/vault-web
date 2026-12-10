@@ -51,13 +51,15 @@ class CredentialRequestActivity : Activity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
     super.onCreate(savedInstanceState)
-    handleRequest()
+    // A recreated relay keeps its request's clock. After process death the clock is gone and
+    // the request counts as expired.
+    handleRequest(newDelivery = savedInstanceState == null)
   }
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)
-    handleRequest()
+    handleRequest(newDelivery = true)
   }
 
   /**
@@ -66,7 +68,7 @@ class CredentialRequestActivity : Activity() {
    * onNewIntent instead of onCreate and must be re-handoffed to the main
    * app or the request silently dead-ends on a blank relay.
   */
-  private fun handleRequest() {
+  private fun handleRequest(newDelivery: Boolean) {
     val autofillRequest = PendingCredentialRequests.resolve(intent)
     val hasProviderRequest = intent.hasProviderCredentialRequest()
     if (autofillRequest != null && !isRequestFresh(autofillRequest)) {
@@ -96,7 +98,7 @@ class CredentialRequestActivity : Activity() {
         intent.getStringExtra(EXTRA_PENDING_REQUEST_HANDLE) ?: return,
       )
       PendingCredentialRequests.markDelivered(autofillRequest.id)
-    } else {
+    } else if (newDelivery) {
       markRequestDelivered()
     }
     launch.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)

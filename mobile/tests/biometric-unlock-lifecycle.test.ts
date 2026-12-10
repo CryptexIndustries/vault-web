@@ -66,6 +66,7 @@ jest.mock("@/utils/android-credentials", () => ({
     androidCredentials: {
         available: false,
         clearProviderCredentials: jest.fn(),
+        takeExpiredRequest: () => false,
     },
 }));
 jest.mock("@/lib/secure-dek", () => ({
@@ -100,6 +101,7 @@ jest.mock("@/components/ui/label", () => ({ Label: "Label" }));
 jest.mock("@/components/ui/text", () => ({ Text: "Text" }));
 jest.mock("@/components/ui/icon", () => ({ Icon: "Icon" }));
 jest.mock("@/components/inline-notice", () => ({ InlineNotice: "Notice" }));
+jest.mock("@/components/snackbar", () => ({ showSnackbar: jest.fn() }));
 jest.mock("@/components/empty-state", () => ({ EmptyState: "EmptyState" }));
 jest.mock("@/components/ui/dialog", () => ({
     Dialog: "Dialog",

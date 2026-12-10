@@ -18,7 +18,11 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Provider as JotaiProvider, useAtomValue } from "jotai";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { PortalHost } from "@rn-primitives/portal";
-import { SnackbarHost } from "@/components/snackbar";
+import {
+    SnackbarHost,
+    dismissSnackbar,
+    showSnackbar,
+} from "@/components/snackbar";
 import {
     Oxanium_400Regular,
     Oxanium_500Medium,
@@ -66,6 +70,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {
  */
 function CredentialRequestWatcher() {
     const router = useRouter();
+    const { t } = useLingui();
     const routedRequestIdRef = useRef<string | null>(null);
 
     useEffect(() => {
@@ -73,8 +78,14 @@ function CredentialRequestWatcher() {
         const route = () => {
             if (!androidCredentials.available) return;
             const pending = androidCredentials.getPendingRequest();
+            if (!pending && androidCredentials.takeExpiredRequest())
+                showSnackbar(
+                    t`This credential request expired. Return to the app or browser and try again.`,
+                );
             if (!pending || routedRequestIdRef.current === pending.id) return;
             routedRequestIdRef.current = pending.id;
+            // An earlier request's expiry message doesn't apply to this one.
+            dismissSnackbar();
             router.replace("/credential-request");
         };
         route();
@@ -87,7 +98,7 @@ function CredentialRequestWatcher() {
             subscription.remove();
             requestSubscription.remove();
         };
-    }, [router]);
+    }, [router, t]);
 
     return null;
 }

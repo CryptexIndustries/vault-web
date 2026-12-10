@@ -58,6 +58,7 @@ import { Label } from "@/components/ui/label";
 import { Text } from "@/components/ui/text";
 import { Icon } from "@/components/ui/icon";
 import { InlineNotice } from "@/components/inline-notice";
+import { showSnackbar } from "@/components/snackbar";
 import { EmptyState } from "@/components/empty-state";
 import {
     Dialog,
@@ -343,6 +344,10 @@ export function UnlockTab({
             router.replace("/credential-request" as never);
             return;
         }
+        if (androidCredentials.takeExpiredRequest())
+            showSnackbar(
+                t`This credential request expired. Return to the app or browser and try again.`,
+            );
         router.replace((returnTo ?? "/(app)/(tabs)/vault") as never);
     };
 

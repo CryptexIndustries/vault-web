@@ -91,6 +91,10 @@ msgstr "{0, plural, one {Ista lozinka koristi se za # račun} few {Ista lozinka 
 msgid "{0, plural, one {Saved # AutoFill passkey to your vault.} other {Saved # AutoFill passkeys to your vault.}}"
 msgstr "{0, plural, one {U trezor je spremljen # pristupni ključ iz automatskog popunjavanja.} few {U trezor su spremljena # pristupna ključa iz automatskog popunjavanja.} other {U trezor je spremljeno # pristupnih ključeva iz automatskog popunjavanja.}}"
 
+#: app/credential-request.tsx
+msgid "{appName}'s app doesn't allow other password managers to create passkeys. You can try creating it on {rpId} in your browser."
+msgstr "Aplikacija {appName} ne dopušta drugim upraviteljima lozinki izradu pristupnih ključeva. Možeš ga pokušati izraditi na {rpId} u pregledniku."
+
 #: app/(app)/devices/agents/[id].tsx
 msgid "{approverName} (this device)"
 msgstr "{approverName} (ovaj uređaj)"
@@ -9077,6 +9081,10 @@ msgstr "Tim kodom za oporavak nije moguće otključati ovaj trezor. Provjeri ga 
 msgid "That's too much for one share link. Leave out some fields."
 msgstr "To je previše za jednu dijeljenu poveznicu. Izostavi neka polja."
 
+#: app/credential-request.tsx
+msgid "The {appName} app doesn't allow other password managers to use passkeys. You can try signing in on {rpId} in your browser."
+msgstr "Aplikacija {appName} ne dopušta drugim upraviteljima lozinki korištenje pristupnih ključeva. Možeš se pokušati prijaviti na {rpId} u pregledniku."
+
 #: src/components/vault-import/import-messages.ts
 msgid "The 1PUX archive is missing export.attributes."
 msgstr "U 1PUX arhivi nedostaje export.attributes."
@@ -9540,7 +9548,9 @@ msgstr "Ova veza više nije dostupna. Zatvori ove pojedinosti i odaberi drugu ve
 msgid "This copy of your vault can't sign in to Online Services anymore. Link it again from another device, or disconnect this device and recover your account."
 msgstr "Ova kopija trezora više se ne može prijaviti u uslugu Online Services. Ponovno je poveži s drugog uređaja ili odspoji ovaj uređaj i oporavi račun."
 
+#: app/_layout.tsx
 #: app/credential-request.tsx
+#: src/components/vault-manager/unlock-tab.tsx
 msgid "This credential request expired. Return to the app or browser and try again."
 msgstr "Ovaj zahtjev za pristupne podatke je istekao. Vrati se u aplikaciju ili preglednik i pokušaj ponovno."
 
@@ -9886,6 +9896,10 @@ msgstr "Kad spremiš, ključ se uklanja iz ove stavke. Time se ne isključuje po
 #: app/(app)/agent-request.tsx
 msgid "This request came through agent forwarding on {via}. A server you're logged in to is asking to use your key."
 msgstr "Ovaj zahtjev stigao je prosljeđivanjem agenta preko računala {via}. Poslužitelj na kojem imaš otvorenu sesiju traži korištenje tvog ključa."
+
+#: app/credential-request.tsx
+msgid "This request expires in {countdown}"
+msgstr "Zahtjev istječe za {countdown}"
 
 #: app/(app)/agent-request.tsx
 msgid "This request is being approved already."

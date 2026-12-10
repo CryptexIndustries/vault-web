@@ -220,7 +220,6 @@ class CryptexAndroidCredentialsModule : Module() {
       val providerIntent = activeProviderIntent()
       val hasProviderRequest = providerIntent?.hasProviderCredentialRequest() == true
       if (autofillRequest != null || hasProviderRequest) {
-        if (hasProviderRequest) markRequestDelivered()
         sendEvent(
           "onCredentialRequest",
           mapOf("id" to (autofillRequest?.id ?: providerRequestId(providerIntent!!))),
@@ -332,12 +331,15 @@ class CryptexAndroidCredentialsModule : Module() {
       val create = providerIntent?.let(PendingIntentHandler::retrieveProviderCreateCredentialRequest)
       val hasProviderRequest = beginGet != null || get != null || create != null
       if (hasProviderRequest) {
-        if (PendingCredentialRequests.requestDeliveredAtMs == 0L) markRequestDelivered()
         if (!isRequestFresh()) {
           cancelActiveRequest(
             providerRequestId(activityIntent),
             returnToCaller = false,
           )
+          // Only a drop behind the lock screen would otherwise go unexplained.
+          if (!ProviderCredentialCache.isUnlocked()) {
+            PendingCredentialRequests.providerRequestExpired = true
+          }
           return@Function null
         }
       }
@@ -415,6 +417,16 @@ class CryptexAndroidCredentialsModule : Module() {
             },
           )
         }
+      }
+    }
+
+    Function("getRequestSecondsLeft") {
+      requestSecondsLeft()
+    }
+
+    Function("takeExpiredRequest") {
+      PendingCredentialRequests.providerRequestExpired.also {
+        PendingCredentialRequests.providerRequestExpired = false
       }
     }
 

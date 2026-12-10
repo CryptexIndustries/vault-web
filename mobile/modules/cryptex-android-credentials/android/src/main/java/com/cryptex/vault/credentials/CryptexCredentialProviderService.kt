@@ -90,6 +90,7 @@ object ProviderCredentialCache {
     if (firstPublication) {
       expiresAtElapsedMs = Long.MAX_VALUE
       if (backgrounded) background(timeoutMinutes) else refresh(timeoutMinutes)
+      startRequestClock()
     }
   }
 

@@ -41,7 +41,7 @@ private val BROWSER_INTEGRATIONS = listOf(
   Triple("com.vivaldi.browser", "Vivaldi", "stable"),
 )
 
-private fun providerRequestId(intent: Intent) =
+internal fun providerRequestId(intent: Intent) =
   "provider-${intent.data?.getQueryParameter("requestId") ?: PendingCredentialRequests.requestDeliveredAtMs}"
 
 class CryptexAndroidCredentialsModule : Module() {
@@ -124,11 +124,13 @@ class CryptexAndroidCredentialsModule : Module() {
     if (!consumeRequest(requestId)) return false
     CryptexAccessibilityService.cancelRequest(requestId)
     if (relay != null) {
-      CredentialRequestBridge.clear()
-      finishCredentialRelay(
-        relay, hostActivity, android.app.Activity.RESULT_CANCELED,
-        returnToCaller = returnToCaller,
-      )
+      if (relay.claimAnswer()) {
+        CredentialRequestBridge.clear()
+        finishCredentialRelay(
+          relay, hostActivity, android.app.Activity.RESULT_CANCELED,
+          returnToCaller = returnToCaller,
+        )
+      }
     } else if (!returnToCaller) {
       // Expiry discovered on resume must not close the app the user just opened.
       return true
@@ -204,6 +206,8 @@ class CryptexAndroidCredentialsModule : Module() {
       ?.takeIf { CredentialRequestBridge.accepts(hostActivity.intent) }
       ?: return false
     if (!consumeRequest(requestId)) return false
+    // The relay cancels itself when the user returns to the caller first.
+    if (!relay.claimAnswer()) return false
     CredentialRequestBridge.clear()
     finishCredentialRelay(relay, hostActivity, android.app.Activity.RESULT_OK, result)
     return true
@@ -213,8 +217,25 @@ class CryptexAndroidCredentialsModule : Module() {
     Name("CryptexAndroidCredentials")
     Events("onCredentialRequest")
 
+    // A request screen that stays visible in split screen reloads when its relay cancels.
+    OnCreate {
+      CredentialRequestBridge.onRelayCancelled = { id -> sendEvent("onCredentialRequest", mapOf("id" to id)) }
+    }
+
+    OnDestroy {
+      CredentialRequestBridge.onRelayCancelled = null
+    }
+
     OnNewIntent { intent ->
-      appContext.throwingActivity.intent = intent
+      val host = appContext.throwingActivity
+      // Reopening the app from its icon keeps the active request. Replacing it would hide the
+      // request and leave its relay over the caller with no answer.
+      if (
+        intent.action == Intent.ACTION_MAIN &&
+        intent.hasCategory(Intent.CATEGORY_LAUNCHER) &&
+        CredentialRequestBridge.accepts(host.intent)
+      ) return@OnNewIntent
+      host.intent = intent
       val autofillRequest = PendingCredentialRequests.resolve(activeRequestIntent())
         ?.takeIf(::isRequestFresh)
       val providerIntent = activeProviderIntent()

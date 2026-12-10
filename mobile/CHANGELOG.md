@@ -24,6 +24,7 @@ Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the
 - Switching tabs on the unlock screen is faster, most noticeably with a large vault.
 - After you restore a backup, the unlock screen opens with that vault selected.
 - A damaged vault no longer hides your other vaults on the unlock screen, which marks it as damaged and explains how to get it back.
+- Leaving Cryptex Vault during a passkey or password request, with Back, Recents or the app icon, no longer leaves the browser or app unresponsive. Reopening Cryptex Vault from its icon keeps the request open.
 
 ## 0.8.0 - 2026-12-04
 

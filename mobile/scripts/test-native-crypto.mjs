@@ -38,6 +38,7 @@ const build = spawnSync(
         "-I",
         "../tests/native-crypto.init.gradle",
         "--console=plain",
+        "--stacktrace",
     ],
     {
         cwd: android,

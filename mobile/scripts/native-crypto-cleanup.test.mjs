@@ -128,6 +128,7 @@ for (const abi of ["x86_64", "arm64-v8a", "x86", "armeabi-v7a"]) {
             "-I",
             "../tests/native-crypto.init.gradle",
             "--console=plain",
+            "--stacktrace",
         ]);
     });
 }

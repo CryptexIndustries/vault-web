@@ -55,7 +55,7 @@ jobs:
                   apt-get update -qq && apt-get install -y -qq --no-install-recommends openssh-server
                   go vet ./...
                   go test ./...
-                  go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+                  go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
             # actions/checkout only trusts the workspace during its own step, and
             # this container runs as root over a runner-owned checkout. go build
             # needs git to stamp the commit into the binary.
@@ -94,7 +94,7 @@ jobs:
               run: |
                   go vet ./internal/agent/... ./cmd/cryptex-agent
                   go test -race ./internal/agent/... ./cmd/cryptex-agent
-                  go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./cmd/cryptex-agent
+                  go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./cmd/cryptex-agent
 
     draft-release:
         name: Draft GitHub release

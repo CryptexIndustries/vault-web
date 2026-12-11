@@ -505,7 +505,7 @@ export default function Home() {
                             ],
                             [
                                 "Why we started Cryptex Industries",
-                                "https://cryptexindustries.com/blog/2026/10/04/having-a-way-to-stay",
+                                "https://cryptexindustries.com/blog/2026/10/04/having-a-way-to-stay/",
                             ],
                         ].map(([label, href]) => (
                             <Link key={label} href={href!}>

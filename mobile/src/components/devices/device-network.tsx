@@ -7,7 +7,13 @@ import {
     useState,
     type ReactNode,
 } from "react";
-import { AccessibilityInfo, AppState, Pressable, View } from "react-native";
+import {
+    AccessibilityInfo,
+    AppState,
+    Pressable,
+    View,
+    type ViewInstance,
+} from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useLingui } from "@lingui/react/macro";
 import {
@@ -110,7 +116,7 @@ export const DeviceNetwork = memo(function DeviceNetwork({
     const gesturingRef = useRef(false);
     const flow = useSharedValue(0);
     const flowVisible = useSharedValue(1);
-    const mapRef = useRef<View>(null);
+    const mapRef = useRef<ViewInstance>(null);
     const layout = useMemo(() => buildDeviceMapLayout(map), [map]);
     useFocusEffect(
         useCallback(() => {

@@ -2,6 +2,12 @@
 
 Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the Android & iOS tab of the changelog page show that version's section.
 
+## 0.9.1 - 2026-12-11
+
+### Changed
+
+- The Android app starts faster and uses less memory.
+
 ## 0.9.0 - 2026-12-10
 
 ### Changed

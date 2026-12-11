@@ -11,7 +11,8 @@ import {
     Platform,
     Pressable,
     View,
-    type TextInput,
+    type ViewInstance,
+    type TextInputInstance,
 } from "react-native";
 import { router, useNavigation } from "expo-router";
 import { useIsFocused, usePreventRemove } from "expo-router/react-navigation";
@@ -378,12 +379,12 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
     const sessionTransitionAttemptRef = useRef<number | null>(null);
     const linkStartedAtRef = useRef(0);
     const linkActivityIdRef = useRef(0);
-    const pasteRef = useRef<TextInput>(null);
-    const mnemonicRef = useRef<TextInput>(null);
-    const vaultNameRef = useRef<TextInput>(null);
-    const passwordRef = useRef<TextInput>(null);
-    const confirmRef = useRef<TextInput>(null);
-    const generalErrorRef = useRef<View>(null);
+    const pasteRef = useRef<TextInputInstance>(null);
+    const mnemonicRef = useRef<TextInputInstance>(null);
+    const vaultNameRef = useRef<TextInputInstance>(null);
+    const passwordRef = useRef<TextInputInstance>(null);
+    const confirmRef = useRef<TextInputInstance>(null);
+    const generalErrorRef = useRef<ViewInstance>(null);
     const scrollToNode = useScrollToNode();
 
     const beginSessionTransition = (attempt: number) => {
@@ -412,7 +413,7 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
     const setFieldError = (
         field: keyof typeof fieldErrors,
         message: string,
-        ref: RefObject<TextInput | null>,
+        ref: RefObject<TextInputInstance | null>,
     ) => {
         setFieldErrors((current) => ({ ...current, [field]: message }));
         requestAnimationFrame(() => ref.current?.focus());

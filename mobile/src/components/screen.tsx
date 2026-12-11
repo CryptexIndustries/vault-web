@@ -6,6 +6,8 @@ import {
     View,
     type ScrollViewProps,
     type ViewProps,
+    type ViewInstance,
+    type ScrollViewInstance,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -62,8 +64,8 @@ export function Screen({
     style,
     ...props
 }: ScreenProps) {
-    const scrollRef = React.useRef<ScrollView>(null);
-    const contentRef = React.useRef<View>(null!);
+    const scrollRef = React.useRef<ScrollViewInstance>(null);
+    const contentRef = React.useRef<ViewInstance>(null!);
     const [viewportHeight, setViewportHeight] = React.useState<number>();
     const resolvedEdges =
         edges ??

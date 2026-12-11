@@ -421,11 +421,11 @@ test("the actual autolinker excludes the installed SDK outside iOS and Play Andr
 test("the existing native hook prepares an SDK-free checkout for the unchanged F-Droid cleanup and autolinker", async (t) => {
     const { root, project, packages } = sourceFixture(t);
     const camera =
-        "node_modules/.pnpm/expo-camera@57.0.4/node_modules/expo-camera";
+        "node_modules/.pnpm/expo-camera@58.0.14/node_modules/expo-camera";
     write(
         root,
         `${camera}/package.json`,
-        JSON.stringify({ name: "expo-camera", version: "57.0.4" }),
+        JSON.stringify({ name: "expo-camera", version: "58.0.14" }),
     );
     write(root, `${camera}/local-maven-repo/camera.aar`);
     write(root, `${camera}/android/src/Camera.kt`, "Android source\n");

@@ -5,7 +5,7 @@ import {
     Platform,
     Pressable,
     View,
-    type TextInput,
+    type TextInputInstance,
 } from "react-native";
 import { router } from "expo-router";
 import { useAtomValue } from "jotai";
@@ -47,7 +47,7 @@ export default function VaultSearchScreen() {
     const { t } = useLingui();
     const credentials = useAtomValue(vaultCredentialsAtom);
     const [query, setQuery] = useState("");
-    const inputRef = useRef<TextInput>(null);
+    const inputRef = useRef<TextInputInstance>(null);
     const [focused, setFocused] = useState(false);
     const [hasUserInput, setHasUserInput] = useState(false);
     const [dismissed, setDismissed] = useState(false);
@@ -341,7 +341,7 @@ export default function VaultSearchScreen() {
                                     {t`Try a different name, username, tag, or note.`}
                                 </UnlockedText>
                             </View>
-                        ) : null
+                        ) : undefined
                     }
                     windowSize={7}
                     keyboardShouldPersistTaps="handled"

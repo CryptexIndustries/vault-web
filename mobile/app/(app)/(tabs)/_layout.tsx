@@ -8,6 +8,10 @@ import { UnlockedTabBar } from "@/components/unlocked/unlocked-ui";
 import { AddItemSheet } from "@/components/vault/add-item-sheet";
 import { colors } from "@/theme";
 
+export const unstable_settings = {
+    anchor: "vault",
+};
+
 export default function UnlockedTabsLayout() {
     const { t } = useLingui();
     const more = t({
@@ -21,7 +25,6 @@ export default function UnlockedTabsLayout() {
     return (
         <>
             <Tabs
-                initialRouteName="vault"
                 backBehavior="history"
                 tabBar={(props) => (
                     <UnlockedTabBar

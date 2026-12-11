@@ -6,7 +6,12 @@ import {
     useState,
     type RefObject,
 } from "react";
-import { Platform, Pressable, View, type TextInput } from "react-native";
+import {
+    Platform,
+    Pressable,
+    View,
+    type TextInputInstance,
+} from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { useSetAtom } from "jotai";
 import { useLingui } from "@lingui/react/macro";
@@ -166,12 +171,12 @@ export function UnlockTab({
     const [revealRecovery, setRevealRecovery] = useState<string | null>(null);
     const [recoveryAck, setRecoveryAck] = useState(false);
     const [protectionPhraseAck, setProtectionPhraseAck] = useState(false);
-    const passphraseRef = useRef<TextInput>(null);
-    const additionalKeyProtectionRef = useRef<TextInput>(null);
-    const recoveryRef = useRef<TextInput>(null);
-    const managedNameRef = useRef<TextInput>(null);
-    const newPasswordRef = useRef<TextInput>(null);
-    const confirmPasswordRef = useRef<TextInput>(null);
+    const passphraseRef = useRef<TextInputInstance>(null);
+    const additionalKeyProtectionRef = useRef<TextInputInstance>(null);
+    const recoveryRef = useRef<TextInputInstance>(null);
+    const managedNameRef = useRef<TextInputInstance>(null);
+    const newPasswordRef = useRef<TextInputInstance>(null);
+    const confirmPasswordRef = useRef<TextInputInstance>(null);
     const biometricAttemptRef = useRef(0);
 
     useEffect(
@@ -184,7 +189,7 @@ export function UnlockTab({
     const setFieldError = (
         field: keyof typeof fieldErrors,
         message: string,
-        ref?: RefObject<TextInput | null>,
+        ref?: RefObject<TextInputInstance | null>,
     ) => {
         setFieldErrors((current) => ({ ...current, [field]: message }));
         if (ref) requestAnimationFrame(() => ref.current?.focus());

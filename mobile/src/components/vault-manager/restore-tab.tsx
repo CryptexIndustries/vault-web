@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, View, type TextInput } from "react-native";
+import {
+    Pressable,
+    View,
+    type ViewInstance,
+    type TextInputInstance,
+} from "react-native";
 import { useFocusEffect } from "expo-router";
 import { Check, CloudDownload, Database, FileUp } from "lucide-react-native";
 import * as DocumentPicker from "expo-document-picker";
@@ -81,12 +86,12 @@ export function RestoreTab({ onRestored }: RestoreTabProps) {
     const { requestToken, dialog: turnstileDialog } = useTurnstileTokenRequest({
         placement: "bottom",
     });
-    const nameRef = useRef<TextInput>(null);
-    const cloudUserIdRef = useRef<TextInput>(null);
-    const cloudRecoveryPhraseRef = useRef<TextInput>(null);
-    const fileErrorRef = useRef<View>(null);
-    const managedErrorRef = useRef<View>(null);
-    const restoreErrorRef = useRef<View>(null);
+    const nameRef = useRef<TextInputInstance>(null);
+    const cloudUserIdRef = useRef<TextInputInstance>(null);
+    const cloudRecoveryPhraseRef = useRef<TextInputInstance>(null);
+    const fileErrorRef = useRef<ViewInstance>(null);
+    const managedErrorRef = useRef<ViewInstance>(null);
+    const restoreErrorRef = useRef<ViewInstance>(null);
     const scrollToNode = useScrollToNode();
 
     const showError = (

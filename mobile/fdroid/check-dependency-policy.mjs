@@ -39,7 +39,7 @@ try {
     for (const [group, name, artifactVersion] of [
         ["expo.modules.fixture", "binary", "1.0"],
         ["org.example", "safe", "1.0"],
-        ["com.facebook.react", "react-android", "0.86.0"],
+        ["com.facebook.react", "react-android", "0.88.2"],
     ]) {
         const repo = join(
             fixture,

@@ -4,6 +4,7 @@ import {
     Pressable,
     View,
     type ViewProps,
+    type ViewInstance,
 } from "react-native";
 import { AlertCircle, CheckCircle2, Info } from "lucide-react-native";
 
@@ -75,7 +76,7 @@ function InlineNotice({
     ...props
 }: InlineNoticeProps) {
     const style = toneStyles[tone];
-    const noticeRef = React.useRef<View>(null);
+    const noticeRef = React.useRef<ViewInstance>(null);
     const scrollToNode = useScrollToNode();
 
     React.useEffect(() => {

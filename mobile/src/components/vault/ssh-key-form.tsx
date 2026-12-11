@@ -8,7 +8,7 @@ import {
     UnlockedLabel as Label,
 } from "@/components/unlocked/unlocked-ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Platform, Pressable, View } from "react-native";
+import { Platform, Pressable, View, type ViewInstance } from "react-native";
 import { router } from "expo-router";
 import { useAtomValue } from "jotai";
 import { useLingui } from "@lingui/react/macro";
@@ -271,8 +271,8 @@ export function SSHKeyForm({
     );
     const scrollToNode = useScrollToNode();
     // The key field is tall, so bring the prompt and the result into view.
-    const passphraseBlock = useRef<View>(null);
-    const importedBlock = useRef<View>(null);
+    const passphraseBlock = useRef<ViewInstance>(null);
+    const importedBlock = useRef<ViewInstance>(null);
 
     const [name, setName] = useState(existing?.Name ?? "");
     // Generated keys use the item name until the comment is edited.

@@ -30,13 +30,13 @@ function fixture() {
     );
     const pkg = join(
         root,
-        "node_modules/.pnpm/expo-camera@57.0.4/node_modules/expo-camera",
+        "node_modules/.pnpm/expo-camera@58.0.14/node_modules/expo-camera",
     );
     mkdirSync(join(pkg, "local-maven-repo"), { recursive: true });
     mkdirSync(join(pkg, "android/src"), { recursive: true });
     writeFileSync(
         join(pkg, "package.json"),
-        JSON.stringify({ name: "expo-camera", version: "57.0.4" }),
+        JSON.stringify({ name: "expo-camera", version: "58.0.14" }),
     );
     writeFileSync(join(pkg, "local-maven-repo/camera.aar"), "unused");
     writeFileSync(join(pkg, "android/src/Camera.kt"), "source");
@@ -276,7 +276,7 @@ test("reviewed Gradle cleanup preserves a hardlinked dependency cache and reject
             existsSync(
                 join(
                     root,
-                    "node_modules/.pnpm/expo-camera@57.0.4/node_modules/expo-camera/local-maven-repo",
+                    "node_modules/.pnpm/expo-camera@58.0.14/node_modules/expo-camera/local-maven-repo",
                 ),
             ),
             "A source mismatch must stop the entire cleanup before mutation",

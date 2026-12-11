@@ -36,14 +36,14 @@ const run = (args) => {
 };
 
 run([
-    ":expo-camera:testReleaseUnitTest",
+    ":expo-camera:testDebugUnitTest",
     ":app:processReleaseMainManifest",
     `-PcryptexQrFixtures=${resolve(android, "build/qr-scanner-fixtures.bin")}`,
 ]);
 const tests = readFileSync(
     resolve(
         android,
-        "../node_modules/expo-camera/android/build/test-results/testReleaseUnitTest/TEST-expo.modules.camera.analyzers.BarcodeAnalyzerTest.xml",
+        "../node_modules/expo-camera/android/build/test-results/testDebugUnitTest/TEST-expo.modules.camera.analyzers.BarcodeAnalyzerTest.xml",
     ),
     "utf8",
 );

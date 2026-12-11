@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Keyboard, Pressable, View, type TextInput } from "react-native";
+import {
+    Keyboard,
+    Pressable,
+    View,
+    type ViewInstance,
+    type TextInputInstance,
+} from "react-native";
 import { router } from "expo-router";
 import { Portal } from "@rn-primitives/portal";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -104,11 +110,11 @@ export function CreateTab({ footerHost }: { footerHost: string }) {
         ReturnType<typeof VaultMetadata.createNewVault>
     > | null>(null);
     const finishInFlight = useRef(false);
-    const nameRef = useRef<TextInput>(null);
-    const passwordRef = useRef<TextInput>(null);
-    const confirmRef = useRef<TextInput>(null);
-    const errorRef = useRef<View>(null);
-    const sheetErrorRef = useRef<View>(null);
+    const nameRef = useRef<TextInputInstance>(null);
+    const passwordRef = useRef<TextInputInstance>(null);
+    const confirmRef = useRef<TextInputInstance>(null);
+    const errorRef = useRef<ViewInstance>(null);
+    const sheetErrorRef = useRef<ViewInstance>(null);
     const scrollToNode = useScrollToNode();
 
     useEffect(() => {

@@ -448,7 +448,7 @@ export function KeyPickerList({
                     >
                         {t`No keys match.`}
                     </Text>
-                ) : null
+                ) : undefined
             }
         />
     );

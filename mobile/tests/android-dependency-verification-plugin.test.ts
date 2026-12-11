@@ -132,7 +132,7 @@ describe("Android dependency verification", () => {
         expect(requestPolicy).not.toContain(
             "Disallowed prebuilt Android dependency",
         );
-        expect(requestPolicy).toContain("dependency.useVersion('0.86.0')");
+        expect(requestPolicy).toContain("dependency.useVersion('0.88.2')");
         expect(requestPolicy).toContain("Unpinned Android dependency");
         expect(policy).not.toMatch(/play|revenuecat|billingclient/i);
         const play = readFileSync(

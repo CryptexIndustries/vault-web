@@ -54,7 +54,7 @@ Builds:
       - cd $$LightningCSS$$
       - cargo fetch --locked
     scanignore:
-      - node_modules/.pnpm/hermes-compiler@250829098.0.14/node_modules/hermes-compiler/hermesc/linux64-bin/hermesc
+      - node_modules/.pnpm/hermes-compiler@260318099.0.5/node_modules/hermes-compiler/hermesc/linux64-bin/hermesc
     build:
       - export CRYPTEX_BUILD_ARCH=armeabi-v7a
       - export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ANDROID_HOME=$$SDK$$ ANDROID_SDK_ROOT=$$SDK$$
@@ -99,7 +99,7 @@ Builds:
       - cd $$LightningCSS$$
       - cargo fetch --locked
     scanignore:
-      - node_modules/.pnpm/hermes-compiler@250829098.0.14/node_modules/hermes-compiler/hermesc/linux64-bin/hermesc
+      - node_modules/.pnpm/hermes-compiler@260318099.0.5/node_modules/hermes-compiler/hermesc/linux64-bin/hermesc
     build:
       - export CRYPTEX_BUILD_ARCH=arm64-v8a
       - export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ANDROID_HOME=$$SDK$$ ANDROID_SDK_ROOT=$$SDK$$
@@ -144,7 +144,7 @@ Builds:
       - cd $$LightningCSS$$
       - cargo fetch --locked
     scanignore:
-      - node_modules/.pnpm/hermes-compiler@250829098.0.14/node_modules/hermes-compiler/hermesc/linux64-bin/hermesc
+      - node_modules/.pnpm/hermes-compiler@260318099.0.5/node_modules/hermes-compiler/hermesc/linux64-bin/hermesc
     build:
       - export CRYPTEX_BUILD_ARCH=x86
       - export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ANDROID_HOME=$$SDK$$ ANDROID_SDK_ROOT=$$SDK$$
@@ -189,7 +189,7 @@ Builds:
       - cd $$LightningCSS$$
       - cargo fetch --locked
     scanignore:
-      - node_modules/.pnpm/hermes-compiler@250829098.0.14/node_modules/hermes-compiler/hermesc/linux64-bin/hermesc
+      - node_modules/.pnpm/hermes-compiler@260318099.0.5/node_modules/hermes-compiler/hermesc/linux64-bin/hermesc
     build:
       - export CRYPTEX_BUILD_ARCH=x86_64
       - export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ANDROID_HOME=$$SDK$$ ANDROID_SDK_ROOT=$$SDK$$

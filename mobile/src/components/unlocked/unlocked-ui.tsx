@@ -19,6 +19,8 @@ import {
     Text as RNText,
     type TextProps as RNTextProps,
     View,
+    type ViewInstance,
+    type ScrollViewInstance,
 } from "react-native";
 import { router, useGlobalSearchParams } from "expo-router";
 import { useFocusEffect } from "expo-router/react-navigation";
@@ -1117,7 +1119,7 @@ export function UnlockedScreen({
     taskTitle,
     onTaskBack,
 }: UnlockedScreenProps) {
-    const scrollRef = useRef<ScrollView>(null);
+    const scrollRef = useRef<ScrollViewInstance>(null);
     const content = scroll ? (
         <ScrollView
             ref={scrollRef}
@@ -1281,8 +1283,8 @@ export function UnlockedTaskScreen({
     scrollProps,
     ...headerProps
 }: TaskScreenProps) {
-    const scrollRef = useRef<ScrollView>(null);
-    const contentRef = useRef<View>(null!);
+    const scrollRef = useRef<ScrollViewInstance>(null);
+    const contentRef = useRef<ViewInstance>(null!);
     const [viewportHeight, setViewportHeight] = useState<number>();
     const [footerHeight, setFooterHeight] = useState(0);
     useSnackbarFloor(footer ? footerHeight : 0);
@@ -1399,16 +1401,18 @@ type UnlockedTabBarProps = {
     moreAttention: boolean;
     state: {
         index: number;
-        routes: Array<Parameters<typeof getFocusedRouteNameFromRoute>[0]>;
+        routes: Array<
+            Parameters<typeof getFocusedRouteNameFromRoute>[0] & { key: string }
+        >;
     };
-    navigation: { navigate: (name: string) => void };
+    navigateToTab: (routeKey: string) => void;
     /** Receives the directory of the vault list filter, or "" for none. */
     onAdd: (directoryId: string) => void;
 };
 
 export function UnlockedTabBar({
     state,
-    navigation,
+    navigateToTab,
     onAdd,
     moreAttention,
 }: UnlockedTabBarProps) {
@@ -1442,7 +1446,12 @@ export function UnlockedTabBar({
                 accessibilityLabel={t(item.label)}
                 accessibilityHint={attention ? t`Needs attention` : undefined}
                 accessibilityState={{ selected }}
-                onPress={() => navigation.navigate(item.route)}
+                onPress={() => {
+                    const route = state.routes.find(
+                        (candidate) => candidate.name === item.route,
+                    );
+                    if (route) navigateToTab(route.key);
+                }}
                 style={{
                     width: slotWidth,
                     minHeight: 66,

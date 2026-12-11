@@ -11,6 +11,7 @@ import {
     StyleSheet,
     useWindowDimensions,
     View,
+    type ScrollViewInstance,
     type ViewProps,
 } from "react-native";
 import ActionSheet, {
@@ -173,7 +174,7 @@ function Dialog({
 }: DialogProps) {
     const { t } = useLingui();
     const loadingLabel = loadingLabelProp ?? t`Loading…`;
-    const scrollRef = React.useRef<RNScrollView>(null);
+    const scrollRef = React.useRef<ScrollViewInstance>(null);
     const sheetRef = React.useRef<ActionSheetRef>(null);
     const presentations = React.useRef<Presentations>({
         shown: null,

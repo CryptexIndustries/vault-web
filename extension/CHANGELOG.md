@@ -8,6 +8,10 @@ Each `extension-vX.Y.Z` release and the Extension tab of the changelog page show
 
 - The browser's right-click menu on website text fields opens the password generator. Where it can't open beside the field, the extension's popup opens instead.
 
+### Fixed
+
+- A new passkey sign-in no longer disappears from the popup when an earlier one finishes at the same moment. This was rare.
+
 ## 1.15.0 - 2026-12-10
 
 ### Changed

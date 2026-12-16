@@ -405,7 +405,6 @@ export async function completePasskeyAssertion(
                 await chrome.storage.session.remove(
                     ceremonyKey(request.ceremonyId),
                 );
-                await chrome.storage.session.remove(PENDING_CONFIRMATION_KEY);
                 return { ok: false, error: "TOO_MANY_PASSWORD_ATTEMPTS" };
             }
             await chrome.storage.session.set({
@@ -442,7 +441,6 @@ export async function completePasskeyAssertion(
         await chrome.storage.session.set({
             [ceremonyKey(request.ceremonyId)]: ceremony,
         });
-        await chrome.storage.session.remove(PENDING_CONFIRMATION_KEY);
         return { ok: true };
     } catch {
         return { ok: false, error: "ASSERTION_GENERATION_FAILED" };
@@ -477,7 +475,8 @@ export async function getPendingPasskeyAssertion(
     if (typeof ceremonyId !== "string") return { ok: true, pending: null };
     const ceremony = await readCeremony(ceremonyId);
     if (!ceremony || ceremony.result) {
-        await chrome.storage.session.remove(PENDING_CONFIRMATION_KEY);
+        // Don't clear the id here. A newer request may have stored its own by
+        // now, and beginPasskeyAssertion replaces a finished one.
         return { ok: true, pending: null };
     }
     if (!vault) return { ok: false, error: "VAULT_NOT_UNLOCKED" };

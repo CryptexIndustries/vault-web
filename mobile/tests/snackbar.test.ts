@@ -4,6 +4,8 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { AccessibilityInfo, Platform } from "react-native";
 import {
     SnackbarHost,
+    dismissSnackbar,
+    showBackgroundSnackbar,
     useSnackbar,
     useSnackbarFloor,
     useSnackbarLayer,
@@ -11,6 +13,7 @@ import {
 
 jest.mock("react-native", () => ({
     View: "View",
+    ScrollView: "ScrollView",
     Pressable: "Pressable",
     Platform: { OS: "android" },
     Keyboard: { addListener: () => ({ remove: () => undefined }) },
@@ -99,6 +102,7 @@ beforeEach(() => {
 afterEach(async () => {
     await act(async () => renderer?.unmount());
     renderer = undefined;
+    dismissSnackbar();
     jest.useRealTimers();
     delete (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean })
         .IS_REACT_ACT_ENVIRONMENT;
@@ -220,18 +224,69 @@ it("cleans up expiry timers and rejects emissions after unmount", async () => {
     await render();
     expect(shown()).toBeNull();
 });
-it("shows the message in the open sheet instead of under it", async () => {
+it("clears the previous success when opening a confirmation", async () => {
     await render();
-    await act(async () => current.show("Could not save."));
-    const snackbar = () => renderer!.root.findByProps({ testID: "snackbar" });
-    expect(snackbar().props.style.bottom).toBe(72);
+    await act(async () => current.show("Backup deleted."));
+    expect(
+        renderer!.root.findByProps({ testID: "snackbar" }).props.style.bottom,
+    ).toBe(72);
     sheetOpen = true;
     await render();
-    expect(
-        renderer!.root.findByType(Sheet).findByProps({ testID: "snackbar" })
-            .props.style.bottom,
-    ).toBe(12);
+    expect(shown()).toBeNull();
     sheetOpen = false;
     await render();
-    expect(snackbar().props.style.bottom).toBe(72);
+    expect(shown()).toBeNull();
+});
+
+it("keeps Retry on the screen while the sheet shows its own feedback inline", async () => {
+    const retry = jest.fn<() => void>();
+    await render();
+    await act(async () =>
+        current.show("Could not save.", { label: "Retry", onPress: retry }),
+    );
+    sheetOpen = true;
+    await render();
+    expect(shown()).toBeNull();
+    await act(async () => current.show("Download failed."));
+    expect(shown()).toBe("Download failed.");
+    const notice = renderer!.root
+        .findByType(Sheet)
+        .findByProps({ testID: "snackbar" });
+    expect(notice.props.style.position).toBeUndefined();
+    sheetOpen = false;
+    await render();
+    expect(shown()).toBe("Could not save.");
+    await act(async () => action("Retry").props.onPress());
+    expect(retry).toHaveBeenCalledTimes(1);
+});
+
+it("starts the background message timeout and announcement on return", async () => {
+    Platform.OS = "ios";
+    sheetOpen = true;
+    await render();
+    await act(async () => showBackgroundSnackbar("Saved a login."));
+    await advance(20000);
+    expect(shown()).toBeNull();
+    expect(AccessibilityInfo.announceForAccessibility).not.toHaveBeenCalledWith(
+        "Saved a login.",
+    );
+    sheetOpen = false;
+    await render();
+    expect(shown()).toBe("Saved a login.");
+    expect(AccessibilityInfo.announceForAccessibility).toHaveBeenCalledWith(
+        "Saved a login.",
+    );
+    await advance(16000);
+    expect(shown()).toBeNull();
+});
+
+it("shows a result sent while closing the sheet on the returning screen", async () => {
+    sheetOpen = true;
+    await render();
+    await act(async () => {
+        sheetOpen = false;
+        renderer!.update(createElement(Harness));
+        current.show("Destination added.");
+    });
+    expect(shown()).toBe("Destination added.");
 });

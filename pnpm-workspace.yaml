@@ -85,3 +85,6 @@ patchedDependencies:
   expo-updates@58.0.23: patches/expo-updates@58.0.23.patch
   react-native-safe-area-context@5.11.1: patches/react-native-safe-area-context@5.11.1.patch
   expo-camera@58.0.14: patches/expo-camera@58.0.14.patch
+  '@react-native-menu/menu@2.0.0': patches/@react-native-menu__menu@2.0.0.patch
+  '@shopify/react-native-skia@2.6.2': patches/@shopify__react-native-skia@2.6.2.patch
+  react-native-nitro-modules@0.33.2: patches/react-native-nitro-modules@0.33.2.patch

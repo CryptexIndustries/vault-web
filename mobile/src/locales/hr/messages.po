@@ -1391,6 +1391,11 @@ msgstr "Sigurnosna kopija spremljena: {0}"
 msgid "Backing up every change"
 msgstr "Svaka promjena ide u sigurnosnu kopiju"
 
+#: app/(app)/settings/backup-center/managed.tsx
+#: src/components/backup-destinations/backup-destinations-section.tsx
+msgid "Backing up…"
+msgstr "Izrada sigurnosne kopije…"
+
 #: app/(app)/(tabs)/settings.tsx
 #: app/(app)/settings/backup-center/index.tsx
 msgid "Backup Center"
@@ -3539,12 +3544,16 @@ msgid "Download backup"
 msgstr "Preuzmi sigurnosnu kopiju"
 
 #: app/(app)/settings/backup-center/managed.tsx
-msgid "Download failed."
-msgstr "Preuzimanje nije uspjelo."
+msgid "Download failed"
+msgstr "Preuzimanje nije uspjelo"
 
 #: src/components/vault-security/vault-security-dialog.tsx
 msgid "Downloaded backup files are independent copies and may still open with the credentials that protected them when downloaded."
 msgstr "Preuzete datoteke sigurnosnih kopija neovisne su kopije i možda se i dalje mogu otvoriti pristupnim podacima kojima su bile zaštićene pri preuzimanju."
+
+#: app/(app)/settings/backup-center/managed.tsx
+msgid "Downloading…"
+msgstr "Preuzimanje…"
 
 #: src/utils/linking-messages.ts
 msgid "Dropped Signaling Server connection."
@@ -4103,6 +4112,11 @@ msgstr "Lozinka izvoza"
 #: app/(app)/settings/import-export/index.tsx
 msgid "Export readable data"
 msgstr "Izvezi čitljive podatke"
+
+#: app/(app)/settings/diagnostics.tsx
+#: app/(app)/settings/import-export/index.tsx
+msgid "Exporting…"
+msgstr "Izvoz…"
 
 #. Fallback error when creating or rotating a Recovery Kit fails
 #. Fallback error when creating or rotating a Recovery Kit fails
@@ -5628,10 +5642,6 @@ msgstr "Veze koje održavamo, šifrirane sigurnosne kopije i dijeljene poveznice
 #: src/components/account/membership-benefits.tsx
 msgid "Managed encrypted backups"
 msgstr "Upravljane šifrirane sigurnosne kopije"
-
-#: app/(app)/settings/backup-center/managed.tsx
-msgid "Managed encrypted backups enabled."
-msgstr "Upravljane šifrirane sigurnosne kopije su uključene."
 
 #: src/components/account/membership-benefits.tsx
 msgid "Managed P2P infrastructure"
@@ -7729,6 +7739,10 @@ msgstr "Pokušaj ponovno"
 msgid "Retry connection"
 msgstr "Ponovi povezivanje"
 
+#: app/(app)/settings/backup-center/managed.tsx
+msgid "Retry download"
+msgstr "Ponovi preuzimanje"
+
 #: src/components/unlocked/unlocked-ui.tsx
 msgid "Retry failed ({connectedFailedCount})"
 msgstr "Ponovi neuspjele ({connectedFailedCount})"
@@ -7952,6 +7966,10 @@ msgstr "Spremi .cryx datoteku zaštićenu lozinkom"
 msgid "Save again"
 msgstr "Spremi ponovno"
 
+#: app/(app)/settings/backup-center/managed.tsx
+msgid "Save an encrypted backup after each change to your vault."
+msgstr "Spremi šifriranu sigurnosnu kopiju nakon svake promjene u trezoru."
+
 #: app/(app)/settings/import-export/index.tsx
 msgid "Save an encrypted copy"
 msgstr "Spremi šifriranu kopiju"
@@ -8119,10 +8137,6 @@ msgstr "SPREMLJENI PRISTUPNI PODACI"
 #: src/components/unlocked/unlocked-ui.tsx
 msgid "Saving failed. Your vault is still unlocked in memory."
 msgstr "Spremanje nije uspjelo. Trezor je i dalje otključan u memoriji."
-
-#: app/(app)/devices/connect-agent.tsx
-msgid "Saving the agent in your vault…"
-msgstr "Spremanje agenta u tvoj trezor…"
 
 #: app/(app)/devices/agents/[id].tsx
 #: app/(app)/devices/connect-agent.tsx
@@ -8882,10 +8896,6 @@ msgstr "Prestaje vrijediti"
 #: app/(app)/settings/backup-center/index.tsx
 msgid "Storage is full"
 msgstr "Pohrana je puna"
-
-#: app/(app)/settings/backup-center/managed.tsx
-msgid "Store encrypted snapshots using Online Services."
-msgstr "Spremaj šifrirane snimke putem usluge Online Services."
 
 #: src/components/account/recovery-kit-text.ts
 msgid "Store offline. Recovery requires BOTH fields below."
@@ -10102,6 +10112,10 @@ msgstr "Pokušaj s drugim nazivom, korisničkim imenom, oznakom ili bilješkom."
 #: src/components/vault/copyable-field.tsx
 msgid "Try again"
 msgstr "Pokušaj ponovno"
+
+#: app/(app)/settings/backup-center/managed.tsx
+msgid "Try again later."
+msgstr "Pokušaj ponovno kasnije."
 
 #: src/components/autofill/request-ui.tsx
 msgid "Try another search or add a login."

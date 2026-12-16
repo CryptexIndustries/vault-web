@@ -3,9 +3,9 @@ appId: com.android.chrome
 - launchApp
 - runFlow:
       when:
-          visible: Use without an account
+          visible: (Use without an account|Stay signed out)
       commands:
-          - tapOn: Use without an account
+          - tapOn: (Use without an account|Stay signed out)
 - runFlow:
       when:
           visible: No thanks

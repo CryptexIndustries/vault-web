@@ -29,8 +29,8 @@ phases=(
   accessibility-fallback-15-warm-otp-result.yaml
 )
 actions=(fill fill fill fill save save fill none fill none fill fill none fill none)
-focus_points=(
-  "486 613"
+focus_targets=(
+  "focus fallback login"
   "540 207"
   "540 207"
   "540 443"
@@ -40,14 +40,14 @@ focus_points=(
   "0 0"
   "540 207"
   "0 0"
-  "540 613"
-  "540 613"
+  "focus fallback page"
+  "focus fallback page"
   "0 0"
   "540 443"
   "0 0"
 )
-if (( ${#actions[@]} != ${#phases[@]} || ${#focus_points[@]} != ${#phases[@]} )); then
-  echo "Accessibility phases, actions, and focus points must have equal counts." >&2
+if (( ${#actions[@]} != ${#phases[@]} || ${#focus_targets[@]} != ${#phases[@]} )); then
+  echo "Accessibility phases, actions, and focus targets must have equal counts." >&2
   exit 1
 fi
 start_phase="${ACCESSIBILITY_E2E_START_PHASE:-1}"
@@ -94,8 +94,8 @@ wait_for_overlay() {
 }
 
 focus_until_overlay() {
-  local focus_x="$1"
-  local focus_y="$2"
+  local target="$1"
+  local focus_x focus_y
   local state
   sleep 1
   for _ in $(seq 1 30); do
@@ -103,8 +103,14 @@ focus_until_overlay() {
     if grep -q 'title=null.*type=TYPE_ACCESSIBILITY_OVERLAY' <<<"$state"; then
       return 0
     fi
-    adb -s "$MAESTRO_DEVICE" shell input tap \
-      "$(scale_x "$focus_x")" "$(scale_y "$focus_y")"
+    # Cryptex Vault can receive focus events again once Maestro disconnects.
+    if [[ "$target" == "focus fallback "* ]]; then
+      curl -fsS -o /dev/null -X POST -H "X-Step: $target" "$MAESTRO_CHROME"
+    else
+      read -r focus_x focus_y <<<"$target"
+      adb -s "$MAESTRO_DEVICE" shell input tap \
+        "$(scale_x "$focus_x")" "$(scale_y "$focus_y")"
+    fi
     for _ in $(seq 1 8); do
       state="$(adb -s "$MAESTRO_DEVICE" shell dumpsys accessibility 2>/dev/null || true)"
       if grep -q 'title=null.*type=TYPE_ACCESSIBILITY_OVERLAY' <<<"$state"; then
@@ -270,9 +276,8 @@ for phase_index in "${!phases[@]}"; do
     continue
   fi
 
-  read -r focus_x focus_y <<<"${focus_points[phase_index]}"
   echo "[accessibility driver] action $phase_number/${#actions[@]}: $action"
-  focus_until_overlay "$focus_x" "$focus_y"
+  focus_until_overlay "${focus_targets[phase_index]}"
   echo "[accessibility driver] action $phase_number: button detected"
   # The button sits a fixed distance from the top corner, so scaled coordinates
   # miss it. Tap the bounds Android reports.

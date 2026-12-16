@@ -114,3 +114,27 @@ index 713ff980b19140814e87a9d09b2f950113d898f3..48e4d4bcdbae363436ffe2502a2842db
      /**
       * Event called before ActionSheet opens. This is called only when using `SheetManager`.
       */
+diff --git a/dist/src/views/FlatList.js b/dist/src/views/FlatList.js
+index 37d537238f7db0de3f4856bf00b5015831acbe6c..22eff549a697345441bbe120c13e1b8767e7f40f 100644
+--- a/dist/src/views/FlatList.js
++++ b/dist/src/views/FlatList.js
+@@ -1,6 +1,6 @@
+ /* eslint-disable curly */
+ import React, { useImperativeHandle } from 'react';
+-import { FlatList as RNGHFlatList } from 'react-native-gesture-handler';
++import { LegacyFlatList as RNGHFlatList } from 'react-native-gesture-handler';
+ import { useScrollHandlers } from '../hooks/use-scroll-handlers';
+ function $FlatList(props, ref) {
+     var handlers = useScrollHandlers({
+diff --git a/dist/src/views/ScrollView.js b/dist/src/views/ScrollView.js
+index 5e5c7a298ae828024f6e57326afd2848891fad23..4a2b932d9d5b3f9a6cbca173e4e0cb80e992403f 100644
+--- a/dist/src/views/ScrollView.js
++++ b/dist/src/views/ScrollView.js
+@@ -1,6 +1,6 @@
+ /* eslint-disable curly */
+ import React, { useImperativeHandle } from 'react';
+-import { ScrollView as RNGHScrollView } from 'react-native-gesture-handler';
++import { LegacyScrollView as RNGHScrollView } from 'react-native-gesture-handler';
+ import { useScrollHandlers } from '../hooks/use-scroll-handlers';
+ function $ScrollView(props, ref) {
+     var handlers = useScrollHandlers({

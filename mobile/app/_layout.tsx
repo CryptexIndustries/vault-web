@@ -21,7 +21,7 @@ import { PortalHost } from "@rn-primitives/portal";
 import {
     SnackbarHost,
     dismissSnackbar,
-    showSnackbar,
+    showBackgroundSnackbar,
 } from "@/components/snackbar";
 import {
     Oxanium_400Regular,
@@ -79,7 +79,7 @@ function CredentialRequestWatcher() {
             if (!androidCredentials.available) return;
             const pending = androidCredentials.getPendingRequest();
             if (!pending && androidCredentials.takeExpiredRequest())
-                showSnackbar(
+                showBackgroundSnackbar(
                     t`This credential request expired. Return to the app or browser and try again.`,
                 );
             if (!pending || routedRequestIdRef.current === pending.id) return;
@@ -174,7 +174,7 @@ function IosCredentialIdentityBridge() {
                     ]
                         .filter(Boolean)
                         .join(" ");
-                    if (notice) showNotice(notice);
+                    if (notice) showNotice(notice, { background: true });
                 })
                 // A lock or a failed save keeps the entries for the next try.
                 .catch(() => undefined);

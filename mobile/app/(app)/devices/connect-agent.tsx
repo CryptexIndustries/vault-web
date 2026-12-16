@@ -423,16 +423,12 @@ export default function ConnectAgentScreen() {
                             tone="error"
                             message={t`The agent is saved in your vault, but this phone couldn't start answering it. Try again. If you close, it starts the next time you unlock.`}
                         />
-                    ) : (
+                    ) : phase === "waiting" ? (
                         <InlineNotice
                             tone="loading"
-                            message={
-                                phase === "saving"
-                                    ? t`Saving the agent in your vault…`
-                                    : t`Waiting for the agent…`
-                            }
+                            message={t`Waiting for the agent…`}
                         />
-                    )}
+                    ) : null}
                 </View>
             </UnlockedTaskScreen>
         );

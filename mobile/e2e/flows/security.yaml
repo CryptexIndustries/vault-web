@@ -5,7 +5,9 @@ name: Android security lifecycle
 - tapOn: More
 - tapOn: Security,.*
 - assertVisible: Security
-- tapOn: Biometric unlock
+- tapOn:
+      text: Biometric unlock
+      rightOf: Enable to unlock without typing your password
 - assertVisible: Enable biometric unlock
 - tapOn: Confirm vault password for biometric unlock
 - inputText: CorrectHorseBatteryStaple42

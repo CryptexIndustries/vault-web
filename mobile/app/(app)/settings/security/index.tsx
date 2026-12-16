@@ -370,7 +370,9 @@ export default function SecuritySettingsScreen() {
                             {t`Biometric unlock`}
                         </Text>
                         <Text className="mt-1 text-xs text-muted-foreground">
-                            {biometricHint}
+                            {biometricBusy && !enrollmentOpen
+                                ? t`Updating biometric enrollment…`
+                                : biometricHint}
                         </Text>
                     </View>
                     <Switch
@@ -438,12 +440,6 @@ export default function SecuritySettingsScreen() {
                         })
                     }
                 />
-                {biometricBusy ? (
-                    <InlineNotice
-                        tone="loading"
-                        message={t`Updating biometric enrollment…`}
-                    />
-                ) : null}
                 <View className="mt-5 border-l-2 border-muted pl-3">
                     <Text className="text-xs leading-5 text-muted-foreground">
                         {t`Password and protection changes apply to this vault. Account recovery is managed separately in Account.`}
@@ -516,6 +512,7 @@ export default function SecuritySettingsScreen() {
                 <DialogFooter>
                     <Button
                         loading={biometricBusy}
+                        loadingLabel={t`Updating biometric enrollment…`}
                         onPress={() => void toggleBiometric(true)}
                     >
                         {t`Enable biometric unlock`}

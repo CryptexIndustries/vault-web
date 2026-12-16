@@ -44,7 +44,7 @@ import {
     UnlockedText as Text,
 } from "@/components/unlocked/unlocked-ui";
 import { colors } from "@/theme";
-import { unlockedVaultAtom } from "@/utils/atoms";
+import { unlockedVaultAtom, vaultStore } from "@/utils/atoms";
 
 const emptyForm = (): BackupDestinationInput => ({
     Name: "",
@@ -174,8 +174,8 @@ export function BackupDestinationsSection() {
         message: string;
     } | null>(null);
     const [testError, setTestError] = useState("");
-    // Shown in the sheet: a snackbar would sit behind it.
     const [backupResult, setBackupResult] = useState<{
+        status: BackupDestinationStatus | undefined;
         tone: "success" | "error";
         message: string;
     } | null>(null);
@@ -184,6 +184,9 @@ export function BackupDestinationsSection() {
     );
     const editingStatus =
         editing && editing !== "new" ? statuses[editing.ID] : undefined;
+    // A scheduled retry replaces the status from the manual backup.
+    const manualResult =
+        backupResult?.status === editingStatus ? backupResult : null;
 
     const open = (destination: VaultUtilTypes.BackupDestination | "new") => {
         setEditing(destination);
@@ -267,20 +270,21 @@ export function BackupDestinationsSection() {
     const backUpNow = async (destination: VaultUtilTypes.BackupDestination) => {
         setBusy("backup");
         setBackupResult(null);
+        let failure: string | undefined;
         try {
             await backupDestinationScheduler.backupNow(destination.ID);
-            setBackupResult({
-                tone: "success",
-                message: t`Backed up to ${destination.Name}`,
-            });
         } catch (error) {
-            setBackupResult({
-                tone: "error",
-                message: errorText(i18n, error),
-            });
+            failure = errorText(i18n, error);
         } finally {
             setBusy(null);
         }
+        setBackupResult({
+            status: vaultStore.get(backupDestinationStatusesAtom)[
+                destination.ID
+            ],
+            tone: failure ? "error" : "success",
+            message: failure ?? t`Backed up to ${destination.Name}`,
+        });
     };
 
     const remove = (destination: VaultUtilTypes.BackupDestination) =>
@@ -387,21 +391,21 @@ export function BackupDestinationsSection() {
                 </DialogHeader>
                 {editing && editing !== "new" ? (
                     <View className="gap-2">
-                        <Text
-                            style={{
-                                color:
-                                    editingStatus?.phase === "error"
-                                        ? colors.primary
-                                        : colors.muted,
-                                fontSize: 13,
-                                lineHeight: 20,
-                            }}
-                        >
-                            {statusText(i18n, editingStatus)}
-                        </Text>
+                        <InlineNotice
+                            tone={
+                                manualResult?.tone ??
+                                (editingStatus?.phase === "error"
+                                    ? "error"
+                                    : "info")
+                            }
+                            message={
+                                manualResult?.message ??
+                                statusText(i18n, editingStatus)
+                            }
+                        />
                         {editingStatus?.pruneError ? (
                             <InlineNotice
-                                tone="info"
+                                tone="warning"
                                 message={t`Couldn't remove old backups: ${editingStatus.pruneError}`}
                             />
                         ) : null}
@@ -409,17 +413,12 @@ export function BackupDestinationsSection() {
                             testID="backup-destination-backup-now"
                             variant="outline"
                             loading={busy === "backup"}
+                            loadingLabel={t`Backing up…`}
                             disabled={busy != null || editing.Paused}
                             onPress={() => void backUpNow(editing)}
                         >
                             {t`Back up now`}
                         </Button>
-                        {backupResult ? (
-                            <InlineNotice
-                                tone={backupResult.tone}
-                                message={backupResult.message}
-                            />
-                        ) : null}
                     </View>
                 ) : null}
                 {field("Name", t`Name`, { placeholder: t`Home NAS` })}

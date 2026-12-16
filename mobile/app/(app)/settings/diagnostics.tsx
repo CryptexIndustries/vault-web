@@ -1,5 +1,6 @@
 import { Dialog, DialogHeader } from "@/components/ui/dialog";
 import { UnlockedDialogTitle } from "@/components/unlocked/unlocked-ui";
+import { useUnlockedSnackbar } from "@/components/unlocked/unlocked-snackbar";
 import { InlineNotice } from "@/components/inline-notice";
 import { useCallback, useMemo, useState } from "react";
 import { Platform, Pressable, ScrollView, View } from "react-native";
@@ -151,8 +152,7 @@ export default function DiagnosticsScreen() {
     const [reviewExport, setReviewExport] = useState(false);
     const [exporting, setExporting] = useState(false);
     const [exportError, setExportError] = useState("");
-    const [copyMessage, setCopyMessage] = useState("");
-    const [copySucceeded, setCopySucceeded] = useState(false);
+    const showSnackbar = useUnlockedSnackbar();
     useFocusEffect(
         useCallback(() => {
             setRevision((value) => value + 1);
@@ -199,8 +199,7 @@ export default function DiagnosticsScreen() {
 
     const copyLogs = async () => {
         const copied = await copySecretToClipboard(createDiagnosticsExport());
-        setCopySucceeded(copied);
-        setCopyMessage(
+        showSnackbar(
             copied
                 ? t`Copied. The clipboard will clear after 30 seconds.`
                 : t`Could not copy diagnostics.`,
@@ -283,6 +282,9 @@ export default function DiagnosticsScreen() {
                         other: "A JSON file containing app version, device information, and # diagnostic events. Known secret fields are redacted, but review the contents before sharing.",
                     })}
                 </Text>
+                {exportError ? (
+                    <InlineNotice tone="error" message={exportError} />
+                ) : null}
                 <Button
                     variant="outline"
                     disabled={exporting}
@@ -290,12 +292,13 @@ export default function DiagnosticsScreen() {
                 >
                     {t`Review file contents`}
                 </Button>
-                <Button loading={exporting} onPress={() => void exportLogs()}>
+                <Button
+                    loading={exporting}
+                    loadingLabel={t`Exporting…`}
+                    onPress={() => void exportLogs()}
+                >
                     {t`Save diagnostic file`}
                 </Button>
-                {exportError ? (
-                    <InlineNotice tone="error" message={exportError} />
-                ) : null}
             </Dialog>
             {reviewExport ? (
                 <ScrollView
@@ -331,13 +334,6 @@ export default function DiagnosticsScreen() {
                             {t`Known secret fields are redacted. Review the contents before sharing them with support.`}
                         </Text>
                     </View>
-                    <Button
-                        className="mt-6"
-                        loading={exporting}
-                        onPress={() => void exportLogs()}
-                    >
-                        {t`Save diagnostic file`}
-                    </Button>
                     {exportError ? (
                         <InlineNotice
                             tone="error"
@@ -345,6 +341,14 @@ export default function DiagnosticsScreen() {
                             className="mt-3"
                         />
                     ) : null}
+                    <Button
+                        className="mt-6"
+                        loading={exporting}
+                        loadingLabel={t`Exporting…`}
+                        onPress={() => void exportLogs()}
+                    >
+                        {t`Save diagnostic file`}
+                    </Button>
                 </ScrollView>
             ) : (
                 <View style={{ flex: 1 }}>
@@ -471,13 +475,6 @@ export default function DiagnosticsScreen() {
                                 </Text>
                             </Button>
                         </View>
-                        {copyMessage ? (
-                            <InlineNotice
-                                tone={copySucceeded ? "success" : "error"}
-                                message={copyMessage}
-                                className="mt-3"
-                            />
-                        ) : null}
                         <Text className="mb-2 mt-7 text-[11px] uppercase tracking-[1px] text-muted-foreground">
                             {t`Recent events (${recentCount})`}
                             {filter !== "all" ? ` · ${activeFilterLabel}` : ""}

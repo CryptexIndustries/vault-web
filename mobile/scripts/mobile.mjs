@@ -11,7 +11,11 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isIosSimulator } from "../e2e/profile.mjs";
+import {
+    e2eIdentity,
+    isIosSimulator,
+    maestroProfileArgs,
+} from "../e2e/profile.mjs";
 import { getProfile, parseReleaseOptions } from "./release-config.mjs";
 
 const mobile = fileURLToPath(new URL("../", import.meta.url));
@@ -505,12 +509,6 @@ export function runMobile(
             "Choose a suite; use pnpm mobile:e2e --help to list them.",
         );
     const profile = takeProfile();
-    const identityEnv = {
-        CRYPTEX_APP_PROFILE: profile.name,
-        CRYPTEX_APP_ID: profile.applicationId,
-        CRYPTEX_APP_SCHEME: profile.scheme,
-        CRYPTEX_APP_NAME: profile.displayName,
-    };
     let serial = env.MAESTRO_DEVICE || env.ANDROID_SERIAL;
     const deviceIndex = args.indexOf("--device");
     if (deviceIndex >= 0) {
@@ -529,7 +527,7 @@ export function runMobile(
     }
     const deviceEnv = {
         ...developmentEnvironment(profile, true),
-        ...identityEnv,
+        ...e2eIdentity(profile.name),
         ...(serial ? { MAESTRO_DEVICE: serial, ANDROID_SERIAL: serial } : {}),
     };
     const requireDevice = () => {
@@ -541,6 +539,22 @@ export function runMobile(
         if (env.CRYPTEX_E2E_PROTECTED_DEVICE === serial) {
             throw new Error(`Refusing to touch protected device ${serial}.`);
         }
+    };
+    const needsChrome = [
+        "autofill",
+        "autofill-coverage",
+        "autofill-live-registration",
+        "autofill-accessibility",
+        "passkeys",
+    ].includes(suite);
+    const runFlow = (program, parameters) => {
+        if (needsChrome)
+            execute(
+                process.execPath,
+                ["e2e/run-chrome.mjs", program, ...parameters],
+                deviceEnv,
+            );
+        else execute(program, parameters, deviceEnv);
     };
     if (
         ["import-export", "ssh-keys"].includes(suite) &&
@@ -624,15 +638,11 @@ export function runMobile(
     ) {
         rejectArguments();
         requireDevice();
-        execute(
-            "bash",
-            [
-                suite === "autofill-accessibility"
-                    ? "e2e/run-accessibility-fallback.sh"
-                    : "e2e/run-provider-auto-lock.sh",
-            ],
-            deviceEnv,
-        );
+        runFlow("bash", [
+            suite === "autofill-accessibility"
+                ? "e2e/run-accessibility-fallback.sh"
+                : "e2e/run-provider-auto-lock.sh",
+        ]);
     } else if (suite === "ssh-keys") {
         requireDevice();
         execute("bash", ["e2e/run-ssh-keys.sh", ...args], deviceEnv);
@@ -659,62 +669,33 @@ export function runMobile(
             ],
             deviceEnv,
         );
-    } else if (["cloud", "devices", "account-recovery"].includes(suite)) {
-        requireDevice();
-        mkdirSync(join(mobile, "e2e/results"), { recursive: true });
-        execute(
-            process.execPath,
-            [
-                "e2e/run-cloud.mjs",
-                "--format",
-                "junit",
-                "--output",
-                `e2e/results/${suite}.xml`,
-                ...args,
-                `e2e/flows/${flows[suite]}`,
-            ],
-            {
-                ...deviceEnv,
-                CRYPTEX_E2E_DEVICE_SCENARIO: suite === "devices" ? "1" : "0",
-            },
-        );
-    } else if (["security", "passkeys"].includes(suite)) {
-        requireDevice();
-        mkdirSync(join(mobile, "e2e/results"), { recursive: true });
-        execute(
-            "bash",
-            [
-                "e2e/run-biometric-flow.sh",
-                "--format",
-                "junit",
-                "--output",
-                `e2e/results/${suite}.xml`,
-                ...args,
-                `e2e/flows/${flows[suite]}`,
-            ],
-            deviceEnv,
-        );
     } else if (Object.hasOwn(flows, suite)) {
         requireDevice();
         mkdirSync(join(mobile, "e2e/results"), { recursive: true });
-        execute(
-            "maestro",
-            [
+        const flowArgs = [
+            "--format",
+            "junit",
+            "--output",
+            `e2e/results/${suite}.xml`,
+            ...args,
+            `e2e/flows/${flows[suite]}`,
+        ];
+        if (["cloud", "devices", "account-recovery"].includes(suite)) {
+            execute(process.execPath, ["e2e/run-cloud.mjs", ...flowArgs], {
+                ...deviceEnv,
+                CRYPTEX_E2E_DEVICE_SCENARIO: suite === "devices" ? "1" : "0",
+            });
+        } else if (["security", "passkeys"].includes(suite)) {
+            runFlow("bash", ["e2e/run-biometric-flow.sh", ...flowArgs]);
+        } else {
+            runFlow("maestro", [
                 "test",
                 "--device",
                 serial,
-                ...Object.entries(identityEnv)
-                    .filter(([name]) => name !== "CRYPTEX_APP_PROFILE")
-                    .flatMap(([name, value]) => ["-e", `${name}=${value}`]),
-                "--format",
-                "junit",
-                "--output",
-                `e2e/results/${suite}.xml`,
-                ...args,
-                `e2e/flows/${flows[suite]}`,
-            ],
-            deviceEnv,
-        );
+                ...maestroProfileArgs(profile.name),
+                ...flowArgs,
+            ]);
+        }
     } else {
         throw new Error(`Unknown suite: ${suite}`);
     }

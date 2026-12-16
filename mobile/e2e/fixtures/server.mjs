@@ -47,9 +47,6 @@ const autoLockWaitPage = page(
     `<p id="wait-state">Waiting for the one-minute auto-lock interval</p>`,
     `setTimeout(() => {
       document.querySelector('#wait-state').textContent = 'Auto-lock interval elapsed';
-      const url = new URL(location.href);
-      url.searchParams.set('elapsed', '1');
-      history.replaceState(null, '', url);
     }, 65000);`,
 );
 
@@ -58,7 +55,7 @@ const frameOriginPage = page(
     `<p>The visible framed form uses a different host from the page and off-screen frame. Use test logins only.</p>
      <form><label>Page username <input name="username" autocomplete="username"></label>
      <label>Page password <input name="password" type="password" autocomplete="current-password"></label></form>
-     <p><span id="page-state">Page empty</span> · <span id="frame-state">Visible frame loading</span> · <span id="offscreen-state">Off-screen frame loading</span></p>
+     <p><span id="page-state">Page empty</span> <span id="frame-state">Visible frame loading</span> <span id="offscreen-state">Off-screen frame loading</span></p>
      <iframe title="Different-site login form" src="http://127.0.0.1:${port}/frame-login?context=visible" width="380" height="180"></iframe>
      <iframe title="Off-screen login form" src="http://localhost:${port}/frame-login?context=offscreen" style="position:absolute;left:-10000px;width:1px;height:1px"></iframe>
      <p id="frame-exact-state">Exact frame values loading</p>`,
@@ -89,19 +86,7 @@ window.addEventListener('message', event => {
   document.querySelector('#' + id).textContent = label + ' ' + event.data.state;
   exactFrames[event.data.context] = event.data.values;
   reportExact();
-});
-// Chrome can drop the page from accessibility after Autofill, but the address stays readable.
-setInterval(() => {
-  const state = id => {
-    const text = document.querySelector('#' + id).textContent;
-    return text.endsWith('partially filled') ? 'partial' : text.split(' ').at(-1);
-  };
-  const url = new URL(location.href);
-  url.searchParams.set('page', state('page-state'));
-  url.searchParams.set('visible', state('frame-state'));
-  url.searchParams.set('offscreen', state('offscreen-state'));
-  history.replaceState(null, '', url);
-}, 200);`,
+});`,
 );
 
 const frameLoginPage = page(
@@ -229,7 +214,9 @@ const server = createServer(async (request, response) => {
                   )
                 : page(
                       "Sign-in rejected",
-                      "<p>Credentials were not filled correctly</p>",
+                      url.searchParams.get("empty") === "1"
+                          ? "<p>No credentials submitted</p>"
+                          : "<p>Credentials were not filled correctly</p>",
                   ),
         );
         return;

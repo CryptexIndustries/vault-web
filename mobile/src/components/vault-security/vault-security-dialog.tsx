@@ -786,6 +786,7 @@ export function VaultSecurityDialog({
             ) : null}
             {!isEnvelope ? (
                 <InlineNotice
+                    className={mode === "password" ? "mb-4" : "my-4"}
                     tone="warning"
                     message={t`This vault uses a legacy format. Unlock it once to upgrade before changing security settings.`}
                 />
@@ -793,6 +794,7 @@ export function VaultSecurityDialog({
 
             {webauthnVault ? (
                 <InlineNotice
+                    className={mode === "password" ? "mb-4" : "my-4"}
                     tone="warning"
                     message={t`This vault uses WebAuthn PRF, whose derived output Android does not expose. Reconfigure from desktop or use recovery to re-key it on Android.`}
                 />

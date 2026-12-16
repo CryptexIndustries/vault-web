@@ -126,8 +126,12 @@ export function UnlockedButton({
             size={size}
             loading={labelled ? false : loading}
             disabled={disabled || labelled}
+            // Android can keep "busy" as the button name after loading ends.
+            accessibilityLiveRegion={
+                loadingLabel ? "polite" : props.accessibilityLiveRegion
+            }
             accessibilityState={
-                labelled
+                labelled && Platform.OS === "ios"
                     ? { disabled: true, busy: true }
                     : props.accessibilityState
             }

@@ -481,6 +481,7 @@ function Dialog({
             {placement === "bottom" ? (
                 <ActionSheet
                     ref={sheetRef}
+                    testIDs={{ sheet: "dialog-sheet" }}
                     isModal={deviceModal ? false : modal}
                     animated={!reducedMotion}
                     openAnimationConfig={
@@ -597,6 +598,7 @@ function Dialog({
                         >
                             {bottomBody}
                         </View>
+                        {snackbar}
                         {fixedFooter}
                         {loading ? (
                             <View
@@ -629,7 +631,6 @@ function Dialog({
                                 </Text>
                             </View>
                         ) : null}
-                        {snackbar}
                     </View>
                 </ActionSheet>
             ) : (
@@ -674,8 +675,8 @@ function Dialog({
                                 ) : (
                                     centerBody
                                 )}
-                                {fixedFooter}
                                 {snackbar}
+                                {fixedFooter}
                             </View>
                         </View>
                     </KeyboardAvoidingView>

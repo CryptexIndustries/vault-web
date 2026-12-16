@@ -9,8 +9,7 @@ name: Chrome autofill after explicit vault lock
 - launchApp: com.android.chrome
 - openLink: http://localhost:43110/fresh-login?case=explicit-lock
 - runFlow: autofill-browser-dismiss-tips.yaml
-- assertVisible: Login fields empty
-- tapOn: Username.*
+- runScript: { file: chrome.js, env: { STEP: login } }
 - tapOn: .*${CRYPTEX_APP_NAME}
 - assertVisible: Master password
 - tapOn: Enter master password
@@ -23,6 +22,4 @@ name: Chrome autofill after explicit vault lock
 - tapOn: Fixture Login, fixture@example.test.*
 - assertVisible: Review destination
 - tapOn: Fill once
-# Submit from the focused field so the server checks the posted values.
-- pressKey: Enter
-- assertVisible: localhost:43110/login/otp\?accepted=1&empty=0.*
+- runScript: { file: chrome.js, env: { STEP: submit login } }

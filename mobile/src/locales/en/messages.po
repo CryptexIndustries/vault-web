@@ -1391,6 +1391,11 @@ msgstr "Backed up to {0}"
 msgid "Backing up every change"
 msgstr "Backing up every change"
 
+#: app/(app)/settings/backup-center/managed.tsx
+#: src/components/backup-destinations/backup-destinations-section.tsx
+msgid "Backing up…"
+msgstr "Backing up…"
+
 #: app/(app)/(tabs)/settings.tsx
 #: app/(app)/settings/backup-center/index.tsx
 msgid "Backup Center"
@@ -3539,12 +3544,16 @@ msgid "Download backup"
 msgstr "Download backup"
 
 #: app/(app)/settings/backup-center/managed.tsx
-msgid "Download failed."
-msgstr "Download failed."
+msgid "Download failed"
+msgstr "Download failed"
 
 #: src/components/vault-security/vault-security-dialog.tsx
 msgid "Downloaded backup files are independent copies and may still open with the credentials that protected them when downloaded."
 msgstr "Downloaded backup files are independent copies and may still open with the credentials that protected them when downloaded."
+
+#: app/(app)/settings/backup-center/managed.tsx
+msgid "Downloading…"
+msgstr "Downloading…"
 
 #: src/utils/linking-messages.ts
 msgid "Dropped Signaling Server connection."
@@ -4103,6 +4112,11 @@ msgstr "Export password"
 #: app/(app)/settings/import-export/index.tsx
 msgid "Export readable data"
 msgstr "Export readable data"
+
+#: app/(app)/settings/diagnostics.tsx
+#: app/(app)/settings/import-export/index.tsx
+msgid "Exporting…"
+msgstr "Exporting…"
 
 #. Fallback error when creating or rotating a Recovery Kit fails
 #. Fallback error when creating or rotating a Recovery Kit fails
@@ -5628,10 +5642,6 @@ msgstr "Managed connections, encrypted backups and share links are ready on this
 #: src/components/account/membership-benefits.tsx
 msgid "Managed encrypted backups"
 msgstr "Managed encrypted backups"
-
-#: app/(app)/settings/backup-center/managed.tsx
-msgid "Managed encrypted backups enabled."
-msgstr "Managed encrypted backups enabled."
 
 #: src/components/account/membership-benefits.tsx
 msgid "Managed P2P infrastructure"
@@ -7729,6 +7739,10 @@ msgstr "Retry"
 msgid "Retry connection"
 msgstr "Retry connection"
 
+#: app/(app)/settings/backup-center/managed.tsx
+msgid "Retry download"
+msgstr "Retry download"
+
 #: src/components/unlocked/unlocked-ui.tsx
 msgid "Retry failed ({connectedFailedCount})"
 msgstr "Retry failed ({connectedFailedCount})"
@@ -7952,6 +7966,10 @@ msgstr "Save a password-protected .cryx file"
 msgid "Save again"
 msgstr "Save again"
 
+#: app/(app)/settings/backup-center/managed.tsx
+msgid "Save an encrypted backup after each change to your vault."
+msgstr "Save an encrypted backup after each change to your vault."
+
 #: app/(app)/settings/import-export/index.tsx
 msgid "Save an encrypted copy"
 msgstr "Save an encrypted copy"
@@ -8119,10 +8137,6 @@ msgstr "SAVED LOGIN"
 #: src/components/unlocked/unlocked-ui.tsx
 msgid "Saving failed. Your vault is still unlocked in memory."
 msgstr "Saving failed. Your vault is still unlocked in memory."
-
-#: app/(app)/devices/connect-agent.tsx
-msgid "Saving the agent in your vault…"
-msgstr "Saving the agent in your vault…"
 
 #: app/(app)/devices/agents/[id].tsx
 #: app/(app)/devices/connect-agent.tsx
@@ -8882,10 +8896,6 @@ msgstr "Stops working"
 #: app/(app)/settings/backup-center/index.tsx
 msgid "Storage is full"
 msgstr "Storage is full"
-
-#: app/(app)/settings/backup-center/managed.tsx
-msgid "Store encrypted snapshots using Online Services."
-msgstr "Store encrypted snapshots using Online Services."
 
 #: src/components/account/recovery-kit-text.ts
 msgid "Store offline. Recovery requires BOTH fields below."
@@ -10102,6 +10112,10 @@ msgstr "Try a different name, username, tag, or note."
 #: src/components/vault/copyable-field.tsx
 msgid "Try again"
 msgstr "Try again"
+
+#: app/(app)/settings/backup-center/managed.tsx
+msgid "Try again later."
+msgstr "Try again later."
 
 #: src/components/autofill/request-ui.tsx
 msgid "Try another search or add a login."

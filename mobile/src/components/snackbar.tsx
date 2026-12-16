@@ -1,6 +1,7 @@
 import {
     useCallback,
     useEffect,
+    useLayoutEffect,
     useRef,
     useState,
     useSyncExternalStore,
@@ -11,6 +12,7 @@ import {
     type LayoutChangeEvent,
     Platform,
     Pressable,
+    ScrollView,
     useWindowDimensions,
     View,
 } from "react-native";
@@ -28,17 +30,17 @@ export type FeedbackAction = {
 };
 
 type SnackbarMessage = {
-    id: number;
+    owner: object;
+    shown: boolean;
     message: string;
     action?: FeedbackAction;
 };
 
-// The app shows one message at a time. SnackbarHost draws it inside the
-// topmost open dialog, because dialogs are native windows above the screen.
-let message: (SnackbarMessage & { owner: object }) | null = null;
-let nextId = 0;
-let expiry: ReturnType<typeof setTimeout> | undefined;
-const layers: object[] = [];
+// Dialogs are native windows. Each needs its own message above the screen.
+type Layer = { message: SnackbarMessage | null };
+const screen: Layer = { message: null };
+const layers = [screen];
+const currentLayer = () => layers[layers.length - 1];
 let floors: { height: number; left: number; underKeyboard: boolean }[] = [];
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
@@ -53,49 +55,43 @@ export function showSnackbar(
     action?: FeedbackAction,
     owner: object = appOwner,
 ) {
-    clearTimeout(expiry);
-    const entry = { id: ++nextId, message: text, action, owner };
-    message = entry;
+    currentLayer().message = { message: text, action, owner, shown: false };
     notify();
-    // Android's live region handles its announcement. iOS needs an explicit one.
-    if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(text);
-    if (action) return;
-    const schedule = (duration: number) => {
-        if (message === entry)
-            expiry = setTimeout(
-                () => dismissSnackbar(owner),
-                Math.max(8000, duration),
-            );
-    };
-    if (AccessibilityInfo.getRecommendedTimeoutMillis) {
-        void AccessibilityInfo.getRecommendedTimeoutMillis(8000).then(
-            schedule,
-            () => schedule(8000),
-        );
-    } else schedule(8000);
 }
 
-/** Clears the message, or only the one `owner` showed. */
+/** Background results wait until the screen is visible. */
+export function showBackgroundSnackbar(text: string) {
+    screen.message = { message: text, owner: appOwner, shown: false };
+    notify();
+}
+
 export function dismissSnackbar(owner?: object) {
-    if (!message || (owner && message.owner !== owner)) return;
-    clearTimeout(expiry);
-    message = null;
+    for (const layer of layers) {
+        if (!owner || layer.message?.owner === owner) layer.message = null;
+    }
     notify();
 }
 
 /** Registers an open dialog; true while it is the topmost one. */
 export function useSnackbarLayer(open: boolean) {
-    const [layer] = useState(() => ({}));
-    useEffect(() => {
+    const [layer] = useState<Layer>(() => ({ message: null }));
+    useLayoutEffect(() => {
         if (!open) return;
+        const previous = currentLayer();
+        if (previous.message?.shown && !previous.message.action)
+            previous.message = null;
         layers.push(layer);
         notify();
         return () => {
             layers.splice(layers.indexOf(layer), 1);
+            // A sheet may close in the same update that sends its result.
+            if (layer.message && !layer.message.shown)
+                currentLayer().message = layer.message;
+            layer.message = null;
             notify();
         };
     }, [open, layer]);
-    return useSyncExternalStore(subscribe, () => layers.at(-1) === layer);
+    return useSyncExternalStore(subscribe, () => currentLayer() === layer);
 }
 
 /**
@@ -156,22 +152,62 @@ export function useSnackbar(scope: string | number, active = true) {
     return { show, dismiss };
 }
 
-/**
- * Draws the app's message. The screen's host steps aside while a dialog is
- * open, and the topmost dialog draws it instead.
- */
+/** Shows feedback inline in dialogs and above the bottom bars on screens. */
 export function SnackbarHost({ inDialog = false }: { inDialog?: boolean }) {
     const insets = useSafeAreaInsets();
     const keyboard = useKeyboardHeight();
-    const entry = useSyncExternalStore(subscribe, () => message);
-    const covered = useSyncExternalStore(subscribe, () => layers.length > 0);
+    const layer = useSyncExternalStore(subscribe, currentLayer);
+    const entry = useSyncExternalStore(subscribe, () =>
+        inDialog === (layer !== screen) ? layer.message : null,
+    );
     const bars = useSyncExternalStore(subscribe, () => floors);
     const { height: windowHeight } = useWindowDimensions();
     const [height, setHeight] = useState(0);
     const dismiss = useCallback(() => {
-        if (message === entry) dismissSnackbar();
-    }, [entry]);
-    if (!inDialog && covered) return null;
+        if (!entry || layer.message !== entry) return;
+        layer.message = null;
+        notify();
+    }, [entry, layer]);
+
+    useEffect(() => {
+        if (!entry) return;
+        if (!entry.shown && Platform.OS === "ios")
+            AccessibilityInfo.announceForAccessibility(entry.message);
+        entry.shown = true;
+        if (entry.action) return;
+        let expiry: ReturnType<typeof setTimeout> | undefined;
+        let active = true;
+        const schedule = (duration: number) => {
+            if (active) expiry = setTimeout(dismiss, Math.max(8000, duration));
+        };
+        if (AccessibilityInfo.getRecommendedTimeoutMillis) {
+            void AccessibilityInfo.getRecommendedTimeoutMillis(8000).then(
+                schedule,
+                () => schedule(8000),
+            );
+        } else schedule(8000);
+        return () => {
+            active = false;
+            clearTimeout(expiry);
+        };
+    }, [entry, dismiss]);
+
+    if (!entry) return null;
+    if (inDialog)
+        return (
+            <ScrollView
+                style={{
+                    zIndex: 2,
+                    backgroundColor: colors.background,
+                    maxHeight: windowHeight / 4,
+                    flexGrow: 0,
+                    flexShrink: 0,
+                }}
+                keyboardShouldPersistTaps="handled"
+            >
+                <Snackbar feedback={entry} onDismiss={dismiss} />
+            </ScrollView>
+        );
     // Bars on screen at once stack, like a form's buttons above a tab bar.
     let underKeyboard = insets.bottom;
     let aboveKeyboard = 0;
@@ -190,20 +226,14 @@ export function SnackbarHost({ inDialog = false }: { inDialog?: boolean }) {
             feedback={entry}
             onDismiss={dismiss}
             onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
-            edges={
-                inDialog
-                    ? { bottom: 12, left: 18, right: 18 }
-                    : {
-                          // A short window gets the message over the bar
-                          // rather than off the top of the screen.
-                          bottom: Math.min(
-                              clear + 12,
-                              windowHeight - insets.top - height - 12,
-                          ),
-                          left: left + 18,
-                          right: insets.right + 18,
-                      }
-            }
+            edges={{
+                bottom: Math.min(
+                    clear + 12,
+                    windowHeight - insets.top - height - 12,
+                ),
+                left: left + 18,
+                right: insets.right + 18,
+            }}
         />
     );
 }
@@ -233,37 +263,43 @@ function Snackbar({
     onLayout,
     edges,
 }: {
-    feedback: SnackbarMessage | null;
+    feedback: SnackbarMessage;
     onDismiss: () => void;
-    onLayout: (event: LayoutChangeEvent) => void;
-    edges: { bottom: number; left: number; right: number };
+    onLayout?: (event: LayoutChangeEvent) => void;
+    edges?: { bottom: number; left: number; right: number };
 }) {
     const { t } = useLingui();
-    if (!feedback) return null;
+    const { action } = feedback;
     return (
         <View
             testID="snackbar"
             pointerEvents="box-none"
             onLayout={onLayout}
-            style={{ position: "absolute", ...edges, zIndex: 2 }}
+            style={
+                edges
+                    ? { position: "absolute", ...edges, zIndex: 2 }
+                    : { paddingHorizontal: 16, paddingBottom: 8 }
+            }
         >
             <View
                 style={{
                     width: "100%",
                     maxWidth: layout.contentMaxWidth,
                     alignSelf: "center",
-                    backgroundColor: colors.secondary,
-                    borderColor: colors.border,
-                    borderWidth: 1,
-                    borderRadius: 14,
-                    paddingLeft: 18,
-                    paddingVertical: 10,
-                    paddingRight: 6,
-                    elevation: 8,
-                    shadowColor: "#000",
-                    shadowOffset: { width: 0, height: 3 },
-                    shadowOpacity: 0.25,
-                    shadowRadius: 8,
+                    ...(edges && {
+                        backgroundColor: colors.secondary,
+                        borderColor: colors.border,
+                        borderWidth: 1,
+                        borderRadius: 14,
+                        paddingLeft: 18,
+                        paddingVertical: 10,
+                        paddingRight: 6,
+                        elevation: 8,
+                        shadowColor: "#000",
+                        shadowOffset: { width: 0, height: 3 },
+                        shadowOpacity: 0.25,
+                        shadowRadius: 8,
+                    }),
                     flexDirection: "row",
                     alignItems: "center",
                     gap: 8,
@@ -276,12 +312,11 @@ function Snackbar({
                     >
                         {feedback.message}
                     </Text>
-                    {feedback.action ? (
+                    {action ? (
                         <Pressable
                             accessibilityRole="button"
-                            accessibilityLabel={feedback.action.label}
+                            accessibilityLabel={action.label}
                             onPress={() => {
-                                const action = feedback.action!;
                                 onDismiss();
                                 void action.onPress();
                             }}
@@ -300,7 +335,7 @@ function Snackbar({
                                     fontWeight: "600",
                                 }}
                             >
-                                {feedback.action.label}
+                                {action.label}
                             </Text>
                         </Pressable>
                     ) : null}

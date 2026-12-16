@@ -25,7 +25,7 @@ final class TransferTests: XCTestCase {
     tap(label("Export encrypted vault"))
     saveToFiles(as: "\(exportPrefix)-encrypted")
     assertVisible(label("Encrypted export ready."))
-    tap(label("Close dialog"))
+    dismissSheet()
 
     tap(prefix("Unencrypted export"))
     enter("WrongPassword42", into: label("Master password for cleartext export"))
@@ -178,6 +178,16 @@ final class TransferTests: XCTestCase {
     tap(label("Choose link file"))
     pick("\(exportPrefix)-invitation")
     assertVisible(prefix("Invitation ready"))
+  }
+
+  private func dismissSheet() {
+    let sheet = identified("dialog-sheet")
+    assertVisible(sheet)
+    // A drag at the top edge of a full-height sheet can open Notification Center.
+    let start = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06))
+    let end = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.94))
+    start.press(forDuration: 0.1, thenDragTo: end)
+    XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "The sheet stayed open")
   }
 
   private func unlock() {

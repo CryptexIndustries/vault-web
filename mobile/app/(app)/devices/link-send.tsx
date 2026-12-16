@@ -1634,9 +1634,9 @@ export default function LinkSendScreen() {
                             {t`Create invitation`}
                         </UnlockedButton>
                         {invitationError ? (
-                            <View>
+                            <View className="mt-4">
                                 <InlineNotice
-                                    tone="info"
+                                    tone="error"
                                     message={invitationError}
                                 />
                                 <View className="mt-3 flex-row gap-3">
@@ -1778,6 +1778,7 @@ export default function LinkSendScreen() {
                         />
                         {!selectionsValid ? (
                             <InlineNotice
+                                className="mt-4"
                                 tone="warning"
                                 message={t`Select signaling plus at least one STUN or TURN connection path.`}
                             />

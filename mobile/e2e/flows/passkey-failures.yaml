@@ -2,8 +2,7 @@ appId: ${CRYPTEX_APP_ID}
 name: Android passkey duplicate and cancellation handling
 ---
 - openLink: http://localhost:43110/passkeys
-- assertVisible: Deterministic passkey fixture
-- tapOn: Try duplicate account A
+- runScript: { file: chrome.js, env: { STEP: Try duplicate account A } }
 - runFlow:
       when:
           visible: Continue
@@ -11,9 +10,9 @@ name: Android passkey duplicate and cancellation handling
           - tapOn: Continue
 - assertVisible: Create passkey
 - tapOn: Create and save
-- assertVisible: "Duplicate rejected: InvalidStateError"
+- runScript: { file: chrome.js, env: { STEP: Duplicate rejected } }
 
-- tapOn: Start cancellable create
+- runScript: { file: chrome.js, env: { STEP: Start cancellable create } }
 - runFlow:
       when:
           visible: Continue
@@ -26,5 +25,5 @@ name: Android passkey duplicate and cancellation handling
           visible: Close
       commands:
           - tapOn: Close
-- assertVisible: "Create cancelled: .*Error"
+- runScript: { file: chrome.js, env: { STEP: Create cancelled } }
 - pressKey: back

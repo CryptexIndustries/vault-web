@@ -6,10 +6,9 @@ import {
     type ViewProps,
     type ViewInstance,
 } from "react-native";
-import { AlertCircle, CheckCircle2, Info } from "lucide-react-native";
+import { AlertCircle, TriangleAlert } from "lucide-react-native";
 
-import { Icon } from "@/components/ui/icon";
-import { Text } from "@/components/ui/text";
+import { UnlockedText as Text } from "@/components/unlocked/unlocked-ui";
 import { cn } from "@/lib/utils";
 import { colors } from "@/theme";
 import { useScrollToNode } from "@/components/keyboard-scroll";
@@ -18,6 +17,7 @@ type InlineNoticeTone = "info" | "success" | "error" | "loading" | "warning";
 
 type InlineNoticeProps = ViewProps & {
     tone?: InlineNoticeTone;
+    title?: string;
     message: string;
     className?: string;
     autoScroll?: boolean;
@@ -25,96 +25,68 @@ type InlineNoticeProps = ViewProps & {
     action?: { label: string; onPress: () => void; testID?: string };
 };
 
-const toneStyles: Record<
-    InlineNoticeTone,
-    {
-        border: string;
-        text: string;
-        iconColor: string;
-        /** Null shows a spinner. */
-        Icon: typeof Info | null;
-    }
-> = {
-    info: {
-        border: "border-border",
-        text: "text-muted-foreground",
-        iconColor: colors.muted,
-        Icon: Info,
-    },
-    success: {
-        border: "border-[#25c472]/60",
-        text: "text-[#25c472]",
-        iconColor: colors.success,
-        Icon: CheckCircle2,
-    },
-    error: {
-        border: "border-destructive",
-        text: "text-destructive-foreground",
-        iconColor: colors.destructive,
-        Icon: AlertCircle,
-    },
-    warning: {
-        border: "border-primary/50",
-        text: "text-foreground",
-        iconColor: colors.primary,
-        Icon: AlertCircle,
-    },
-    loading: {
-        border: "border-border",
-        text: "text-muted-foreground",
-        iconColor: colors.muted,
-        Icon: null,
-    },
-};
-
 function InlineNotice({
     tone = "info",
+    title,
     message,
     className,
     autoScroll = false,
     action,
     ...props
 }: InlineNoticeProps) {
-    const style = toneStyles[tone];
     const noticeRef = React.useRef<ViewInstance>(null);
     const scrollToNode = useScrollToNode();
+    const Icon =
+        tone === "error"
+            ? AlertCircle
+            : tone === "warning"
+              ? TriangleAlert
+              : null;
 
     React.useEffect(() => {
         if (!autoScroll) return;
-        requestAnimationFrame(() => scrollToNode(noticeRef.current, 48));
+        const frame = requestAnimationFrame(() =>
+            scrollToNode(noticeRef.current, 48),
+        );
+        return () => cancelAnimationFrame(frame);
     }, [autoScroll, message, scrollToNode]);
 
     return (
         <View
             ref={noticeRef}
             collapsable={false}
-            accessibilityRole="alert"
+            accessibilityRole={Icon ? "alert" : undefined}
             accessibilityLiveRegion="polite"
-            className={cn(
-                "flex-row items-start gap-2 rounded-md border bg-secondary/40 px-3 py-2.5",
-                style.border,
-                className,
-            )}
+            className={cn("flex-row items-start gap-2.5", className)}
             {...props}
         >
-            {style.Icon ? (
+            {Icon ? (
                 <Icon
-                    as={style.Icon}
-                    size={16}
-                    color={style.iconColor}
-                    className="mt-0.5"
+                    size={19}
+                    strokeWidth={1.8}
+                    color={tone === "error" ? "#ff9ba8" : colors.primary}
                     accessibilityElementsHidden
+                    importantForAccessibility="no"
                 />
-            ) : (
+            ) : tone === "loading" ? (
                 <ActivityIndicator
                     size={16}
-                    color={style.iconColor}
+                    color={colors.muted}
                     style={{ marginTop: 2 }}
                     importantForAccessibility="no"
                 />
-            )}
+            ) : null}
             <View className="flex-1">
-                <Text className={cn("text-sm leading-5", style.text)}>
+                {title ? (
+                    <Text className="mb-1 font-medium text-sm">{title}</Text>
+                ) : null}
+                <Text
+                    className={cn(
+                        "text-[13px] leading-5",
+                        (title || tone === "info" || tone === "loading") &&
+                            "text-muted-foreground",
+                    )}
+                >
                     {message}
                 </Text>
                 {action ? (
@@ -122,8 +94,7 @@ function InlineNotice({
                         testID={action.testID}
                         accessibilityRole="button"
                         onPress={action.onPress}
-                        hitSlop={8}
-                        className="mt-2 self-start"
+                        className="min-h-[48px] justify-center self-start"
                     >
                         <Text className="font-semibold text-sm text-primary">
                             {action.label}

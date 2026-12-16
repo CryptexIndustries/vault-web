@@ -63,10 +63,12 @@ export default function ManagedBackupsRoute() {
     const remove = trpcReact.v1.backup.delete.useMutation();
     const removeAll = trpcReact.v1.backup.deleteAll.useMutation();
     const failure = useAtomValue(managedBackupFailureAtom);
-    const [busy, setBusy] = useState(false);
+    const [operation, setOperation] = useState<
+        "settings" | "backup" | "download" | "delete" | null
+    >(null);
+    const busy = operation !== null;
     const [selectedId, setSelectedId] = useState<string | null>(null);
-    // Shown in the snapshot sheet: a snackbar would sit behind it.
-    const [downloadMessage, setDownloadMessage] = useState("");
+    const [downloadError, setDownloadError] = useState("");
     // A downloaded backup on its way to the share sheet; a lock or leaving stops it.
     const startDownloadRelease = useSecretRelease();
 
@@ -84,23 +86,25 @@ export default function ManagedBackupsRoute() {
     };
 
     const run = async (
+        name: NonNullable<typeof operation>,
         work: () => Promise<string | undefined>,
         fallback: string,
-        notify = showSnackbar,
     ) => {
-        setBusy(true);
+        const notify = name === "download" ? setDownloadError : showSnackbar;
+        setOperation(name);
         try {
             const done = await work();
             if (done) notify(done);
         } catch (error) {
             notify(error instanceof Error ? error.message : fallback);
         } finally {
-            setBusy(false);
+            setOperation(null);
         }
     };
 
     const setEnabled = (enabled: boolean) =>
         run(
+            "settings",
             async () => {
                 if (enabled) {
                     await enable.mutateAsync();
@@ -111,9 +115,8 @@ export default function ManagedBackupsRoute() {
                     managedBackupCoordinator.setEnabled(false);
                 }
                 await refresh();
-                return enabled
-                    ? t`Managed encrypted backups enabled.`
-                    : t`Automatic backups paused. Existing history remains.`;
+                if (!enabled)
+                    return t`Automatic backups paused. Existing history remains.`;
             },
             enabled
                 ? t`Could not enable backups.`
@@ -122,13 +125,13 @@ export default function ManagedBackupsRoute() {
 
     const backupNow = () =>
         run(
+            "backup",
             async () => {
                 try {
                     await managedBackupCoordinator.backupNow();
                 } catch (error) {
                     // The status header explains a failed upload.
-                    if (vaultStore.get(managedBackupFailureAtom))
-                        return t`Backup failed.`;
+                    if (vaultStore.get(managedBackupFailureAtom)) return;
                     throw error;
                 } finally {
                     await refresh();
@@ -140,8 +143,9 @@ export default function ManagedBackupsRoute() {
 
     const download = (snapshotId: string) => {
         const release = startDownloadRelease();
-        setDownloadMessage("");
+        setDownloadError("");
         return run(
+            "download",
             async () => {
                 const result = await downloadBackupBytes(snapshotId);
                 const shared = await shareSecretFile(
@@ -158,13 +162,12 @@ export default function ManagedBackupsRoute() {
                 );
                 if (shared === "unavailable")
                     return t`Sharing is unavailable on this device.`;
-                if (shared !== "shared") return undefined;
-                setSelectedId(null);
-                showSnackbar(t`Encrypted backup ready.`);
-                return undefined;
+                if (shared === "shared") {
+                    setSelectedId(null);
+                    showSnackbar(t`Encrypted backup ready.`);
+                }
             },
-            t`Download failed.`,
-            setDownloadMessage,
+            t`Try again later.`,
         );
     };
 
@@ -179,6 +182,7 @@ export default function ManagedBackupsRoute() {
             confirmLabel: t`Delete`,
             onConfirm: () =>
                 void run(
+                    "delete",
                     async () => {
                         await remove.mutateAsync({ snapshotId });
                         await refreshAfterDelete();
@@ -196,6 +200,7 @@ export default function ManagedBackupsRoute() {
             confirmLabel: t`Delete all`,
             onConfirm: () =>
                 void run(
+                    "delete",
                     async () => {
                         await removeAll.mutateAsync();
                         await refreshAfterDelete();
@@ -251,8 +256,9 @@ export default function ManagedBackupsRoute() {
             title={t`Managed backups`}
             footer={
                 <Button
-                    loading={busy}
-                    disabled={!status.data.enabled}
+                    loading={operation === "backup"}
+                    loadingLabel={t`Backing up…`}
+                    disabled={busy || !status.data.enabled}
                     onPress={() => void backupNow()}
                 >
                     {t`Back up now`}
@@ -304,7 +310,7 @@ export default function ManagedBackupsRoute() {
                 <UnlockedSwitchRow
                     testID="managed-backups-switch"
                     label={t`Automatic backups`}
-                    hint={t`Store encrypted snapshots using Online Services.`}
+                    hint={t`Save an encrypted backup after each change to your vault.`}
                     value={status.data.enabled}
                     disabled={busy}
                     onValueChange={(enabled) => void setEnabled(enabled)}
@@ -338,8 +344,9 @@ export default function ManagedBackupsRoute() {
                         },
                     )}
                     subtitle={`${snapshot.sourceLabel} (${formatBytes(snapshot.byteLength, i18n.locale)})`}
+                    disabled={busy}
                     onPress={() => {
-                        setDownloadMessage("");
+                        setDownloadError("");
                         setSelectedId(snapshot.id);
                     }}
                 />
@@ -385,6 +392,38 @@ export default function ManagedBackupsRoute() {
                 placement="bottom"
                 scroll
                 dismissible={!busy}
+                footer={
+                    selected ? (
+                        <View
+                            style={{
+                                paddingHorizontal: 24,
+                                paddingBottom: 20,
+                                gap: 10,
+                            }}
+                        >
+                            <Button
+                                variant="outline"
+                                loading={operation === "download"}
+                                loadingLabel={t`Downloading…`}
+                                onPress={() => void download(selected.id)}
+                            >
+                                {downloadError
+                                    ? t`Retry download`
+                                    : t`Download backup`}
+                            </Button>
+                            <Button
+                                variant="destructive"
+                                disabled={busy}
+                                onPress={() => {
+                                    setSelectedId(null);
+                                    confirmDelete(selected.id);
+                                }}
+                            >
+                                {t`Delete backup`}
+                            </Button>
+                        </View>
+                    ) : null
+                }
             >
                 <DialogHeader>
                     <UnlockedDialogTitle>
@@ -456,29 +495,12 @@ export default function ManagedBackupsRoute() {
                                 </View>
                             ))}
                         </View>
-                        <View style={{ marginTop: 24, gap: 10 }}>
-                            <Button
-                                variant="outline"
-                                loading={busy}
-                                onPress={() => void download(selected.id)}
-                            >
-                                {t`Download backup`}
-                            </Button>
-                            <Button
-                                variant="destructive"
-                                disabled={busy}
-                                onPress={() => {
-                                    setSelectedId(null);
-                                    confirmDelete(selected.id);
-                                }}
-                            >
-                                {t`Delete backup`}
-                            </Button>
-                        </View>
-                        {downloadMessage ? (
+                        {downloadError ? (
                             <InlineNotice
-                                tone="info"
-                                message={downloadMessage}
+                                tone="error"
+                                title={t`Download failed`}
+                                message={downloadError}
+                                autoScroll
                             />
                         ) : null}
                     </>

@@ -70,13 +70,12 @@ export function ImportExportScreen({
     const [importBusy, setImportBusy] = useState(false);
     // Kept outside the sheet, which an approval prompt can close and reopen.
     const [imported, setImported] = useState<ImportSummary | null>(null);
-    const importFeedback = useSnackbar(
-        getVaultSessionGeneration(),
-        pane === "import",
-    );
+    const session = getVaultSessionGeneration();
+    const importFeedback = useSnackbar(session, pane === "import");
     const vault = useAtomValue(unlockedVaultAtom);
     const metadata = useAtomValue(unlockedVaultMetadataAtom);
-    const [status, setStatus] = useState("");
+    const [exportError, setExportError] = useState("");
+    const { show: showExportResult } = useSnackbar(session);
     const [busy, setBusy] = useState(false);
     const [cleartextOpen, setCleartextOpen] = useState(false);
     const [masterPassword, setMasterPassword] = useState("");
@@ -103,15 +102,15 @@ export function ImportExportScreen({
     const handleEncryptedExport = async () => {
         const release = startExport();
         setBusy(true);
-        setStatus("");
+        setExportError("");
         try {
             if (!metadata?.Blob) {
-                setStatus(t`Vault metadata missing.`);
+                setExportError(t`Vault metadata missing.`);
                 return;
             }
             const dekRes = getVaultDEKFromSession();
             if (dekRes.isErr()) {
-                setStatus(t`Session key missing. Unlock again.`);
+                setExportError(t`Session key missing. Unlock again.`);
                 return;
             }
             const raw = await serializeVault(
@@ -120,7 +119,7 @@ export function ImportExportScreen({
                 dekRes.value,
             );
             if (!release.current()) {
-                setStatus(t(SESSION_ENDED));
+                setExportError(t(SESSION_ENDED));
                 return;
             }
             const shared = await shareSecretFile(
@@ -136,15 +135,16 @@ export function ImportExportScreen({
                     dialogTitle: t`Export encrypted vault backup`,
                 },
             );
-            setStatus(
-                shared === "shared"
-                    ? t`Encrypted export ready.`
-                    : shared === "unavailable"
-                      ? t`Sharing is unavailable on this device.`
-                      : t(SESSION_ENDED),
-            );
+            if (shared === "shared")
+                showExportResult(t`Encrypted export ready.`);
+            else
+                setExportError(
+                    shared === "unavailable"
+                        ? t`Sharing is unavailable on this device.`
+                        : t(SESSION_ENDED),
+                );
         } catch (e) {
-            setStatus(e instanceof Error ? e.message : t`Export failed.`);
+            setExportError(e instanceof Error ? e.message : t`Export failed.`);
         } finally {
             setBusy(false);
         }
@@ -234,13 +234,14 @@ export function ImportExportScreen({
                 setCleartextError(t(SESSION_ENDED));
                 return;
             }
-            setStatus(
-                shared === "shared"
-                    ? t`Cleartext export ready. Delete it after use.`
-                    : t`Sharing is unavailable on this device.`,
-            );
             setCleartextOpen(false);
             resetCleartextForm();
+            if (shared === "unavailable")
+                setCleartextError(t`Sharing is unavailable on this device.`);
+            else
+                showExportResult(
+                    t`Cleartext export ready. Delete it after use.`,
+                );
         } catch {
             setCleartextError(t`Cleartext export failed.`);
         } finally {
@@ -329,17 +330,22 @@ export function ImportExportScreen({
                                 {t`Keep your master password and any protection phrase available when restoring this file.`}
                             </UnlockedText>
                         </View>
+                        {exportError ? (
+                            <InlineNotice
+                                tone="error"
+                                message={exportError}
+                                autoScroll
+                            />
+                        ) : null}
                         <Button
                             className="mt-6"
                             loading={busy}
+                            loadingLabel={t`Exporting…`}
                             onPress={() => void handleEncryptedExport()}
                         >
                             {t`Export encrypted vault`}
                         </Button>
                     </View>
-                    {status ? (
-                        <InlineNotice tone="info" message={status} />
-                    ) : null}
                 </Dialog>
                 <View className="mb-[6px] border-b border-border pb-[22px]">
                     <UnlockedText className="mb-[6px] mt-[10px] font-medium text-[22px]">
@@ -366,7 +372,7 @@ export function ImportExportScreen({
                     title={t`Encrypted vault`}
                     subtitle={t`Save a password-protected .cryx file`}
                     onPress={() => {
-                        setStatus("");
+                        setExportError("");
                         setPane("encrypted");
                     }}
                 />
@@ -450,7 +456,7 @@ export function ImportExportScreen({
                         }}
                         label={t`I understand this file is unencrypted and will delete it after use.`}
                     />
-                    {cleartextError ? (
+                    {cleartextError && !cleartextOpen ? (
                         <InlineNotice tone="error" message={cleartextError} />
                     ) : null}
                     <Button
@@ -474,8 +480,6 @@ export function ImportExportScreen({
                 </View>
             ) : null}
 
-            {status ? <InlineNotice tone="success" message={status} /> : null}
-
             <Dialog
                 open={cleartextOpen}
                 onOpenChange={(open) => {
@@ -497,6 +501,13 @@ export function ImportExportScreen({
                     message={t`Anyone with this file can read all vault secrets. Prefer encrypted .cryx backups.`}
                 />
 
+                {cleartextError ? (
+                    <InlineNotice
+                        tone="error"
+                        message={cleartextError}
+                        autoScroll
+                    />
+                ) : null}
                 <DialogFooter>
                     <Button
                         variant="ghost"
@@ -508,6 +519,7 @@ export function ImportExportScreen({
                     <Button
                         variant="destructive"
                         loading={busy}
+                        loadingLabel={t`Exporting…`}
                         onPress={() => void handleCleartextExport()}
                     >
                         {t`Export JSON`}

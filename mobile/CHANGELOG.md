@@ -2,11 +2,17 @@
 
 Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the Android & iOS tab of the changelog page show that version's section.
 
-## 0.9.1 - 2026-12-11
+## 0.10.0 - 2026-12-11
 
 ### Changed
 
 - The Android app starts faster and uses less memory.
+- If a managed backup fails to download or subscription prices don't load, the retry button appears below the error message.
+- Vault export errors appear above the export button.
+
+### Fixed
+
+- Messages no longer cover buttons in confirmation dialogs. After deleting one backup, you can tap Delete all right away.
 
 ## 0.9.0 - 2026-12-10
 

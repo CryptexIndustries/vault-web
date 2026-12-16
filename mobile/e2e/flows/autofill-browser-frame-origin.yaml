@@ -4,11 +4,7 @@ name: Chrome cross-origin frame isolation
 - launchApp: com.android.chrome
 - openLink: http://localhost:43110/fresh-frame-origin?case=frame
 - runFlow: autofill-browser-dismiss-tips.yaml
-- assertVisible: Frame origin fixture
-- assertVisible: .*Page empty.*
-- assertVisible: .*Visible frame empty.*
-- assertVisible: .*Off-screen frame empty.*
-- tapOn: Frame username.*
+- runScript: { file: chrome.js, env: { STEP: focus frame } }
 - tapOn: .*${CRYPTEX_APP_NAME}
 - runFlow: autofill-browser-unlock-if-needed.yaml
 - assertVisible: Android could not confirm.*browser page and login field.*
@@ -26,17 +22,12 @@ name: Chrome cross-origin frame isolation
           visible: Chrome
       commands:
           - tapOn: Chrome
-# Chrome may hide the page's accessibility tree after Autofill returns, so the
-# fixture records the fill states in its address, including the off-screen frame.
-- assertVisible: localhost:43110/frame-origin\?case=frame&fresh=[0-9-]+&page=empty&visible=filled&offscreen=empty.*
+- runScript: { file: chrome.js, env: { STEP: frame only } }
 
 # A fresh page request fills the top-level form, not either frame.
 - openLink: http://localhost:43110/fresh-frame-origin?case=page
 - runFlow: autofill-browser-dismiss-tips.yaml
-- assertVisible: .*Page empty.*
-- assertVisible: .*Visible frame empty.*
-- assertVisible: .*Off-screen frame empty.*
-- tapOn: Page username.*
+- runScript: { file: chrome.js, env: { STEP: focus page } }
 - tapOn: .*${CRYPTEX_APP_NAME}
 - runFlow: autofill-browser-unlock-if-needed.yaml
 - assertVisible: Android could not confirm.*browser page and login field.*
@@ -48,4 +39,4 @@ name: Chrome cross-origin frame isolation
           visible: Chrome
       commands:
           - tapOn: Chrome
-- assertVisible: localhost:43110/frame-origin\?case=page&fresh=[0-9-]+&page=filled&visible=empty&offscreen=empty.*
+- runScript: { file: chrome.js, env: { STEP: page only } }

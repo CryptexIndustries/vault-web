@@ -1,0 +1,97 @@
+diff --git a/apple/RNSkiaModule.mm b/apple/RNSkiaModule.mm
+index 9f761befc4ce3e9da9dceb3b7cb6561a6c6bc69b..61291cba439c8e9d8250a6d7da0c19bb156df509 100644
+--- a/apple/RNSkiaModule.mm
++++ b/apple/RNSkiaModule.mm
+@@ -1,11 +1,13 @@
+ 
+ #import "RNSkiaModule.h"
+-#import <React/RCTBridge+Private.h>
++#import <ReactCommon/RCTTurboModuleWithJSIBindings.h>
+ #import <ReactCommon/RCTTurboModule.h>
+ 
++@interface RNSkiaModule () <RCTTurboModuleWithJSIBindings>
++@end
++
+ @implementation RNSkiaModule {
+   SkiaManager *skiaManager;
+-  std::shared_ptr<facebook::react::CallInvoker> jsInvoker;
+ }
+ 
+ RCT_EXPORT_MODULE()
+@@ -30,24 +32,20 @@ - (void)invalidate {
+   skiaManager = nil;
+ }
+ 
++- (void)installJSIBindingsWithRuntime:(facebook::jsi::Runtime &)runtime
++                          callInvoker:(const std::shared_ptr<facebook::react::CallInvoker> &)jsInvoker {
++  skiaManager = [[SkiaManager alloc] initWithBridge:self.bridge
++                                           runtime:runtime
++                                         jsInvoker:jsInvoker];
++}
++
+ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(install) {
+-  if (skiaManager != nil) {
+-    // Already initialized, ignore call.
+-    return @true;
+-  }
+-  RCTCxxBridge *cxxBridge = (RCTCxxBridge *)self.bridge;
+-  if (!jsInvoker) {
+-    jsInvoker = cxxBridge.jsCallInvoker;
+-  }
+-  skiaManager = [[SkiaManager alloc] initWithBridge:cxxBridge
+-                                          jsInvoker:jsInvoker];
+-  return @true;
++  return @(skiaManager != nil);
+ }
+ 
+ #ifdef RCT_NEW_ARCH_ENABLED
+ - (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:
+     (const facebook::react::ObjCTurboModule::InitParams &)params {
+-  jsInvoker = params.jsInvoker;
+   return std::make_shared<facebook::react::NativeSkiaModuleSpecJSI>(params);
+ }
+ #endif
+diff --git a/apple/SkiaManager.h b/apple/SkiaManager.h
+index 07d41dc18d00177d56b64266717b7d7848faa035..92d06a656a7ee7f8e549e1999564396785023c36 100644
+--- a/apple/SkiaManager.h
++++ b/apple/SkiaManager.h
+@@ -13,6 +13,7 @@
+ - (void)invalidate;
+ 
+ - (instancetype)initWithBridge:(RCTBridge *)bridge
++                       runtime:(facebook::jsi::Runtime &)runtime
+                      jsInvoker:(std::shared_ptr<facebook::react::CallInvoker>)
+                                    jsInvoker;
+ 
+diff --git a/apple/SkiaManager.mm b/apple/SkiaManager.mm
+index e9bc75c1aecedc342baba4e1331b8a319c2ed3be..f26a3f920afe285a53cf267f4d62103498c5060d 100644
+--- a/apple/SkiaManager.mm
++++ b/apple/SkiaManager.mm
+@@ -24,23 +24,15 @@ - (void)invalidate {
+ }
+ 
+ - (instancetype)initWithBridge:(RCTBridge *)bridge
++                       runtime:(facebook::jsi::Runtime &)runtime
+                      jsInvoker:(std::shared_ptr<facebook::react::CallInvoker>)
+                                    jsInvoker {
+   self = [super init];
+   if (self) {
+     sharedInstance = self;
+-    RCTCxxBridge *cxxBridge = (RCTCxxBridge *)bridge;
+-    if (cxxBridge.runtime) {
+-
+-      facebook::jsi::Runtime *jsRuntime =
+-          (facebook::jsi::Runtime *)cxxBridge.runtime;
+-
+-      // Create the RNSkiaManager (cross platform)
+-      _skManager = std::make_shared<RNSkia::RNSkManager>(
+-          jsRuntime, jsInvoker,
+-          std::make_shared<RNSkia::RNSkApplePlatformContext>(bridge,
+-                                                             jsInvoker));
+-    }
++    _skManager = std::make_shared<RNSkia::RNSkManager>(
++        &runtime, jsInvoker,
++        std::make_shared<RNSkia::RNSkApplePlatformContext>(bridge, jsInvoker));
+   }
+   return self;
+ }

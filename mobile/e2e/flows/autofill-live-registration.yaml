@@ -6,17 +6,9 @@ name: Live Android registration save regression
 - runFlow: setup-autofill-vault.yaml
 - launchApp
 - openLink: https://autofill.me/form/registration-simple
-- assertVisible: Register
-- tapOn: Email
-- inputText: hdbjd@jfjr.com
-- tapOn: Username
-- inputText: userrname
-- tapOn: Password
-- inputText: t1234
-- tapOn: Confirm Password
-- inputText: t1234
+- runScript: { file: chrome.js, env: { STEP: live registration } }
 - hideKeyboard
-- tapOn: Register
+- runScript: { file: chrome.js, env: { STEP: submit live registration } }
 - runFlow:
       when:
           visible: Save

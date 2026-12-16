@@ -92,6 +92,7 @@ import {
     setSessionDEKFromVaultMetadata,
 } from "./background/session-dek-store";
 import { registerVaultActionStateIndicator } from "./background/action-icon";
+import { registerContextMenu } from "./background/context-menu";
 import {
     clearCredentialDraft,
     getCredentialDraft,
@@ -150,6 +151,7 @@ const ACTIVE_VAULT_DB_INDEX_KEY = "AVI";
 const backupBlobStore = createIndexedDbBackupBlobStore();
 
 registerVaultActionStateIndicator();
+registerContextMenu();
 
 const backupDestinations = createServiceWorkerBackupDestinations({
     getUnlocked: async () => {

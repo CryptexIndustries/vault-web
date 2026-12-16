@@ -2,6 +2,12 @@
 
 Each `extension-vX.Y.Z` release and the Extension tab of the changelog page show that version's section. The extension's version follows the web app's, so a version can have no extension changes.
 
+## 1.16.0 - 2026-12-18
+
+### Added
+
+- The browser's right-click menu on website text fields opens the password generator. Where it can't open beside the field, the extension's popup opens instead.
+
 ## 1.15.0 - 2026-12-10
 
 ### Changed

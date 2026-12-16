@@ -255,7 +255,8 @@ export class FirefoxLocator {
         );
     }
 
-    async click() {
+    async click({ button = "left" }: { button?: "left" | "right" } = {}) {
+        const buttonCode = button === "right" ? 2 : 0;
         await this.act("click", async (context, element) => {
             const blocker = await this.page.bidi.call(context, PAGE_CALL, [
                 "clickBlocker",
@@ -275,8 +276,8 @@ export class FirefoxLocator {
                                 y: 0,
                                 origin: { type: "element", element },
                             },
-                            { type: "pointerDown", button: 0 },
-                            { type: "pointerUp", button: 0 },
+                            { type: "pointerDown", button: buttonCode },
+                            { type: "pointerUp", button: buttonCode },
                         ],
                     },
                 ],
@@ -684,6 +685,21 @@ const windowsStarted = () =>
         ].map((win) => win.delayedStartupPromise),
     );
 
+async function chooseContextMenuItem(title: string) {
+    const { document } = (globalThis as any).Services.wm.getMostRecentWindow(
+        "navigator:browser",
+    );
+    const find = () =>
+        [...document.querySelectorAll("#contentAreaContextMenu menuitem")].find(
+            (item) => item.label === title,
+        );
+    const menu = document.getElementById("contentAreaContextMenu");
+    while (menu.state !== "open" || !find()) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    menu.activateItem(find());
+}
+
 export class FirefoxContext {
     private readonly events = new EventEmitter();
     private readonly pages = new Map<string, FirefoxPage>();
@@ -942,6 +958,11 @@ export class FirefoxContext {
             return Date.now();
         })();
         return { restartedAt };
+    }
+
+    /** Picks an extension item from the right-click menu that is open. */
+    async chooseContextMenuItem(title: string) {
+        await this.chrome(chooseContextMenuItem.toString(), [title]);
     }
 
     private async logRequests() {

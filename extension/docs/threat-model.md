@@ -3,7 +3,7 @@
 | Field                      | Value                                                                                     |
 | -------------------------- | ----------------------------------------------------------------------------------------- |
 | Product                    | Cryptex Vault browser extension (Chromium and Firefox)                                    |
-| Updated                    | 8 November 2026                                                                           |
+| Updated                    | 16 December 2026                                                                          |
 | Audience                   | Engineering and security reviewers                                                        |
 | Status                     | Internal engineering review                                                               |
 | Risk owners and acceptance | Milivoj Bošnjak (8l4cksmith) owns every risk below; acceptance requires an assigned owner |
@@ -101,6 +101,10 @@ but shares the DOM.
   authenticator IDs, tab, frame, and, in Chromium, document; records expire, are capped, and
   are consumed after signing
 - WAR limited to autofill HTML + assets (not popup/link/logs)
+- Only the browser's right-click menu sends `CONTEXT_MENU_GENERATE`. The message
+  carries no data, the menu title is fixed, and the content script accepts it
+  only from the extension itself. It opens the password generator, and filling
+  still needs a click in that panel
 
 **Residual:** Host can DoS autofill (mount-id race, remove iframes). Host can
 probe `GetState` (locked/unlocked). Host can trigger `SaveCredentialPrompt` with
@@ -109,7 +113,11 @@ cause the toolbar popup to open, but the popup is extension-controlled and the
 vault password never enters the host tab. A login can redirect to another host,
 so any site opened in the same tab within 5 minutes also gets the pending save
 prompt, password included. It goes to our content script there, and the site's
-own scripts can't read it.
+own scripts can't read it. In a cross-origin frame the right-click menu opens
+the toolbar popup, which lists the top page's logins. A user could copy one into
+the frame, as they could after opening the popup from the toolbar. A click in
+the menu grants `activeTab`, so the popup can read that tab's URL, as after a
+toolbar click.
 
 ### B2 — Extension contexts ↔ service worker
 

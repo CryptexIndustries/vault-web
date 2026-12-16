@@ -339,6 +339,9 @@ export interface GetActivePageOriginResponse {
 /** Internal SW-to-content-script query used to validate the current document. */
 export const ACTIVE_PAGE_ORIGIN_QUERY = "cryptex:active-page-origin" as const;
 
+/** Internal SW-to-content-script request from the browser's right-click menu. */
+export const CONTEXT_MENU_GENERATE = "cryptex:context-menu-generate" as const;
+
 /** Response for `MessageType.GetCredentialsForOrigin`. */
 export interface GetCredentialsForOriginResponse {
     ok: boolean;

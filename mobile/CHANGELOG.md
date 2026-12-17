@@ -12,6 +12,7 @@ Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the
 
 ### Fixed
 
+- Linking and syncing work with your own signaling and STUN servers when you have no TURN server.
 - Messages no longer cover buttons in confirmation dialogs. After deleting one backup, you can tap Delete all right away.
 
 ## 0.9.0 - 2026-12-10

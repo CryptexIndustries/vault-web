@@ -2,6 +2,12 @@
 
 Each `web-vX.Y.Z` release and the Web app tab of the changelog page show that version's section.
 
+## 1.16.0 - 2026-12-18
+
+### Fixed
+
+- Linking and syncing work with your own signaling and STUN servers when you have no TURN server.
+
 ## 1.15.0 - 2026-12-10
 
 ### Changed

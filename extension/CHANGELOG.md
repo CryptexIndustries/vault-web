@@ -10,6 +10,7 @@ Each `extension-vX.Y.Z` release and the Extension tab of the changelog page show
 
 ### Fixed
 
+- Linking and syncing work with your own signaling and STUN servers when you have no TURN server.
 - A new passkey sign-in no longer disappears from the popup when an earlier one finishes at the same moment. This was rare.
 
 ## 1.15.0 - 2026-12-10

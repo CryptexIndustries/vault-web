@@ -168,6 +168,24 @@ function createReadySignal(): {
     };
 }
 
+const fetchOnlineServicesTurnServers = async (
+    syncId: string,
+): Promise<RTCIceServer[]> => {
+    await onlineServicesSessionPort().ensureFresh();
+    try {
+        return (await onlineServicesApi().getTurnCredentials(syncId))
+            .iceServers;
+    } catch (error) {
+        if (
+            !isUnauthorizedError(error) ||
+            !(await onlineServicesSessionPort().forceReauthenticate())
+        )
+            throw error;
+        return (await onlineServicesApi().getTurnCredentials(syncId))
+            .iceServers;
+    }
+};
+
 export const initWebRTC = async (
     stunServers: VaultUtilTypes.STUNServerConfiguration[],
     turnServers: VaultUtilTypes.TURNServerConfiguration[],
@@ -188,25 +206,15 @@ export const initWebRTC = async (
             );
         }
 
-        await onlineServicesSessionPort().ensureFresh();
-
-        const syncId = options.syncId;
-        const fetchTurnCredentials = () =>
-            onlineServicesApi().getTurnCredentials(syncId);
-        let turnCredentials: Awaited<ReturnType<typeof fetchTurnCredentials>>;
         try {
-            turnCredentials = await fetchTurnCredentials();
+            _turnServers = await fetchOnlineServicesTurnServers(options.syncId);
         } catch (error) {
-            if (!isUnauthorizedError(error)) throw error;
-            const reauthenticated =
-                await onlineServicesSessionPort().forceReauthenticate();
-            if (!reauthenticated) {
-                throw error;
-            }
-
-            turnCredentials = await fetchTurnCredentials();
+            // The list is also empty when someone uses only their own STUN
+            // server. That works without TURN credentials.
+            if (_stunServers.length === 0) throw error;
+            webrtcLog.warn("Continuing with STUN only", { error });
+            _turnServers = [];
         }
-        _turnServers = turnCredentials.iceServers;
     } else {
         _turnServers = turnServers.map((turnServer) => ({
             urls: iceServerURL("turn", turnServer.Host),

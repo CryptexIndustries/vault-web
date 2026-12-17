@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import {
     Check,
     ChevronDown,
@@ -6,8 +6,10 @@ import {
     FolderRoot,
     Pencil,
     Plus,
+    Search,
     Trash2,
 } from "lucide-react";
+import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -250,6 +252,237 @@ export function DirectoryManagerDialog({
                 </DialogFooter>
             </DialogContent>
         </Dialog>
+    );
+}
+
+const MOVE_ROW_HEIGHT = 40;
+// The half row shows that the list scrolls.
+const MOVE_VISIBLE_ROWS = 5.5;
+
+export function MoveToDirectoryDialog({
+    open,
+    onOpenChange,
+    subject,
+    directories,
+    currentDirectoryID,
+    onMove,
+}: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    /** What is being moved, such as "3 credentials". */
+    subject: string;
+    /** Sorted. */
+    directories: Directory[];
+    /** Undefined when the credentials are in different directories. */
+    currentDirectoryID: string | undefined;
+    onMove: (directoryID: string) => void;
+}) {
+    const returnFocusRef = useRef<HTMLElement | null>(null);
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent
+                className="outline-none"
+                // Typing in the dialog must not trigger the page's shortcuts.
+                onKeyDown={(event) => event.stopPropagation()}
+                onCloseAutoFocus={(event) => {
+                    event.preventDefault();
+                    returnFocusRef.current?.focus();
+                }}
+                onOpenAutoFocus={(event) => {
+                    returnFocusRef.current =
+                        document.activeElement as HTMLElement | null;
+                    // The on-screen keyboard would cover the list.
+                    if (!window.matchMedia("(pointer: coarse)").matches) return;
+                    event.preventDefault();
+                    (event.currentTarget as HTMLElement).focus();
+                }}
+            >
+                <DialogHeader>
+                    <DialogTitle>Move to directory</DialogTitle>
+                    <DialogDescription className="line-clamp-2 break-words">
+                        Choose a directory for {subject}.
+                    </DialogDescription>
+                </DialogHeader>
+                <MoveToDirectoryList
+                    directories={directories}
+                    currentDirectoryID={currentDirectoryID}
+                    onMove={(directoryID) => {
+                        // Keys still arrive while the dialog fades out.
+                        if (open) onMove(directoryID);
+                    }}
+                />
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+// Separate so typing renders only the list, and closing resets the search.
+function MoveToDirectoryList({
+    directories,
+    currentDirectoryID,
+    onMove,
+}: {
+    directories: Directory[];
+    currentDirectoryID: string | undefined;
+    onMove: (directoryID: string) => void;
+}) {
+    const listID = useId();
+    const virtuosoRef = useRef<VirtuosoHandle>(null);
+    const [query, setQuery] = useState("");
+    // An ID, because a sync can shift the rows while the dialog is open.
+    const [pickedID, setPickedID] = useState<string>();
+    const options = [{ ID: "", Name: "Root" }, ...directories];
+    const search = (text: string) =>
+        options.filter(({ Name }) =>
+            Name.toLowerCase().includes(text.trim().toLowerCase()),
+        );
+    const shown = search(query);
+    // Nothing is picked until the user types, so a stray Enter moves nothing.
+    const activeIndex = shown.findIndex(
+        ({ ID }) => ID === pickedID && ID !== currentDirectoryID,
+    );
+    const optionID = (index: number) => `${listID}-${index}`;
+
+    const pickNext = (step: 1 | -1) => {
+        let index = activeIndex + step;
+        if (shown[index]?.ID === currentDirectoryID) index += step;
+        const option = shown[index];
+        if (!option) return;
+        setPickedID(option.ID);
+        virtuosoRef.current?.scrollIntoView({ index });
+    };
+
+    const moveToActive = () => {
+        const option = shown[activeIndex];
+        if (!option) return;
+        if (document.getElementById(optionID(activeIndex))) {
+            onMove(option.ID);
+        } else {
+            // Scrolled out of view, so show it before acting on it.
+            virtuosoRef.current?.scrollIntoView({ index: activeIndex });
+        }
+    };
+
+    const onKeyDown = (event: KeyboardEvent) => {
+        if (event.nativeEvent.isComposing) return;
+        if (event.key === "ArrowDown") pickNext(1);
+        else if (event.key === "ArrowUp") pickNext(-1);
+        else if (event.key === "Enter") moveToActive();
+        else return;
+        event.preventDefault();
+    };
+
+    return (
+        <div className="space-y-2">
+            <div className="relative">
+                <Search
+                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                    aria-hidden="true"
+                />
+                <Input
+                    role="combobox"
+                    aria-label="Search directories"
+                    aria-autocomplete="list"
+                    aria-expanded
+                    aria-controls={listID}
+                    aria-activedescendant={
+                        activeIndex < 0 ? undefined : optionID(activeIndex)
+                    }
+                    placeholder="Search directories"
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="pl-9"
+                    value={query}
+                    onChange={(event) => {
+                        const { value } = event.target;
+                        setQuery(value);
+                        setPickedID(
+                            value.trim()
+                                ? search(value).find(
+                                      ({ ID }) => ID !== currentDirectoryID,
+                                  )?.ID
+                                : undefined,
+                        );
+                        virtuosoRef.current?.scrollToIndex(0);
+                    }}
+                    onKeyDown={onKeyDown}
+                />
+            </div>
+            {/* The height ignores the search, so the dialog doesn't jump. */}
+            <div
+                className="overflow-hidden rounded-md border"
+                style={{
+                    height:
+                        Math.min(options.length, MOVE_VISIBLE_ROWS) *
+                            MOVE_ROW_HEIGHT +
+                        2,
+                }}
+            >
+                {shown.length === 0 ? (
+                    <p
+                        className="p-3 text-sm text-muted-foreground"
+                        role="status"
+                    >
+                        No directories match.
+                    </p>
+                ) : (
+                    <Virtuoso
+                        ref={virtuosoRef}
+                        id={listID}
+                        role="listbox"
+                        aria-label="Directories"
+                        tabIndex={-1}
+                        data={shown}
+                        fixedItemHeight={MOVE_ROW_HEIGHT}
+                        computeItemKey={(_, { ID }) => ID}
+                        itemContent={(index, { ID, Name }) => {
+                            const current = ID === currentDirectoryID;
+                            const Icon = ID ? Folder : FolderRoot;
+                            return (
+                                <div
+                                    id={optionID(index)}
+                                    role="option"
+                                    aria-selected={index === activeIndex}
+                                    aria-disabled={current}
+                                    aria-setsize={shown.length}
+                                    aria-posinset={index + 1}
+                                    title={Name}
+                                    className={cn(
+                                        "flex h-10 select-none items-center gap-3 px-3 text-sm",
+                                        current
+                                            ? "opacity-50"
+                                            : "cursor-pointer",
+                                        index === activeIndex &&
+                                            "bg-accent text-accent-foreground",
+                                    )}
+                                    // Keeps focus in the search field.
+                                    onMouseDown={(event) =>
+                                        event.preventDefault()
+                                    }
+                                    onMouseMove={() => {
+                                        if (!current) setPickedID(ID);
+                                    }}
+                                    onClick={() => {
+                                        if (!current) onMove(ID);
+                                    }}
+                                >
+                                    <Icon className="h-4 w-4 shrink-0" />
+                                    <span className="min-w-0 flex-1 truncate">
+                                        {Name}
+                                    </span>
+                                    {current ? (
+                                        <Check
+                                            className="h-4 w-4 shrink-0"
+                                            aria-label="Current directory"
+                                        />
+                                    ) : null}
+                                </div>
+                            );
+                        }}
+                    />
+                )}
+            </div>
+        </div>
     );
 }
 

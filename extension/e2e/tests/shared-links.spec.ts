@@ -99,7 +99,7 @@ test("keeps 1000 shared links searchable, filterable and virtualized", async ({
         "Shared link 995, Active",
     );
     await popup.getByRole("button", { name: /^Sort: / }).click();
-    await popup.getByRole("menuitemradio", { name: "Name A–Z" }).click();
+    await popup.getByRole("menuitemradio", { name: "Name A to Z" }).click();
     await expect(rows.first()).toHaveAttribute(
         "aria-label",
         "Shared link 0, Active",

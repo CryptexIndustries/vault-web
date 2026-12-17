@@ -150,6 +150,15 @@ test("creates a vault and manages a credential through lock and unlock", async (
     await expect(editedCredentialActions).toBeVisible();
 
     await editedCredentialActions.click();
+    await expect(
+        page.getByRole("menuitem", { name: "Copy TOTP code" }),
+    ).toBeVisible();
+    await editedCredentialActions.click();
+    await expect(page.getByRole("menu")).toBeHidden();
+
+    await page
+        .getByText(editedCredentialName, { exact: true })
+        .click({ button: "right" });
     await page.getByRole("menuitem", { name: "Delete" }).click();
     const deleteDialog = page.getByRole("dialog", { name: "Warning" });
     await deleteDialog

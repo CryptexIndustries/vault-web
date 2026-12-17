@@ -35,10 +35,17 @@ import {
     TooltipTrigger,
 } from "@/components/ui/tooltip";
 import {
+    ContextMenu,
+    ContextMenuButton,
+    ContextMenuContent,
+    ContextMenuItem,
+    ContextMenuSeparator,
+    ContextMenuTrigger,
+} from "@/components/ui/context-menu";
+import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
-    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -63,7 +70,6 @@ import {
     WebRTCStatus,
 } from "@cryptex-industries/vault-core/synchronization-utils";
 import { SyncConnectionController } from "@cryptex-industries/vault-core/synchronization";
-import { useDeviceLongPress } from "./use-device-long-press";
 
 import { isCloudServicesEnabled } from "@/utils/online-services-api-url";
 import { ConnectedAgentsSection } from "@/components/agents/connected-agents-section";
@@ -532,8 +538,6 @@ function DeviceItem({
     onRemoveDevice: () => void;
     onViewDetails: () => void;
 }) {
-    const [menuOpen, setMenuOpen] = useState(false);
-    const longPress = useDeviceLongPress(() => setMenuOpen(true));
     const Icon = deviceIcons[inferDeviceType(device.Name)];
     const { signalingServerStatus, webRTCStatus, lastSync } = connectionStatus;
 
@@ -551,149 +555,135 @@ function DeviceItem({
     const canSync = webRTCStatus === WebRTCStatus.Connected;
 
     return (
-        <div
-            key={device.ID}
-            {...longPress}
-            onContextMenu={(event) => {
-                event.preventDefault();
-                setMenuOpen(true);
-            }}
-            className="hover:bg-sidebar-accent group grid cursor-pointer select-none grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-lg px-3 py-2.5 transition-colors"
-        >
-            <div className="relative">
+        <ContextMenu>
+            <ContextMenuTrigger asChild>
                 <div
-                    className={cn(
-                        "flex h-8 w-8 items-center justify-center rounded-md",
-                        connectionDisplay.tone === "connected"
-                            ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-                            : connectionDisplay.tone === "connecting"
-                              ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
-                              : connectionDisplay.tone === "error"
-                                ? "bg-destructive/10 text-destructive"
-                                : "bg-muted text-muted-foreground",
-                    )}
+                    key={device.ID}
+                    className="hover:bg-sidebar-accent group grid cursor-pointer select-none grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-lg px-3 py-2.5 transition-colors"
                 >
-                    <Icon className="h-4 w-4" />
-                </div>
-                {isCustomSignaling(device) && (
-                    <span
-                        title="Uses custom signaling"
-                        className="bg-sidebar absolute -right-1 -top-1 rounded-sm p-0.5"
-                    >
-                        <Server
-                            className="h-3 w-3 text-muted-foreground"
-                            aria-label="Uses custom signaling"
-                        />
-                    </span>
-                )}
-                <div
-                    className={cn(
-                        "border-sidebar absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2",
-                        connectionDisplay.tone === "connected"
-                            ? "bg-emerald-500"
-                            : connectionDisplay.tone === "connecting"
-                              ? "bg-amber-500"
-                              : connectionDisplay.tone === "error"
-                                ? "bg-destructive"
-                                : "bg-muted-foreground",
-                    )}
-                />
-            </div>
-
-            <div className="min-w-0 flex-1">
-                <button
-                    type="button"
-                    onClick={onViewDetails}
-                    className="block max-w-full text-left"
-                >
-                    <p
-                        className="truncate text-sm font-medium text-foreground"
-                        title={device.Name || "Unnamed Device"}
-                    >
-                        {device.Name || "Unnamed Device"}
-                    </p>
-                </button>
-                <p
-                    className={cn(
-                        "text-xs",
-                        connectionDisplay.tone === "error"
-                            ? "text-destructive"
-                            : connectionDisplay.tone === "connected"
-                              ? "text-emerald-700 dark:text-emerald-400"
-                              : connectionDisplay.tone === "connecting"
-                                ? "text-amber-600 dark:text-amber-400"
-                                : "text-muted-foreground",
-                    )}
-                    title={connectionDisplay.title}
-                >
-                    {connectionDisplay.label}
-                </p>
-            </div>
-
-            <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-                <DropdownMenuTrigger asChild>
-                    <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-6 w-6 justify-self-end opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100"
-                        data-device-menu-trigger
-                        aria-label={`Actions for ${device.Name || "device"}`}
-                    >
-                        <MoreVertical className="h-3.5 w-3.5" />
-                    </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                    align="end"
-                    className="w-48"
-                    onCloseAutoFocus={(e) => e.preventDefault()}
-                >
-                    {/* Connect to device */}
-                    {webRTCStatus !== WebRTCStatus.Connected ? (
-                        <DropdownMenuItem
-                            onClick={() => {
-                                syncConnectionController.connectDevice(
-                                    device.ID,
-                                );
-                            }}
-                            disabled={isConnecting}
-                        >
-                            <ArrowRightToLine className="mr-2 h-4 w-4" />
-                            Connect
-                        </DropdownMenuItem>
-                    ) : null}
-
-                    <DropdownMenuItem
-                        disabled={!canSync || isConnecting}
-                        onClick={() => {
-                            syncConnectionController.transmitSyncHello(
-                                device.ID,
-                            );
-                        }}
-                    >
-                        <RefreshCw
+                    <div className="relative">
+                        <div
                             className={cn(
-                                "mr-2 h-4 w-4",
-                                isConnecting && "animate-spin",
+                                "flex h-8 w-8 items-center justify-center rounded-md",
+                                connectionDisplay.tone === "connected"
+                                    ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                                    : connectionDisplay.tone === "connecting"
+                                      ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                                      : connectionDisplay.tone === "error"
+                                        ? "bg-destructive/10 text-destructive"
+                                        : "bg-muted text-muted-foreground",
+                            )}
+                        >
+                            <Icon className="h-4 w-4" />
+                        </div>
+                        {isCustomSignaling(device) && (
+                            <span
+                                title="Uses custom signaling"
+                                className="bg-sidebar absolute -right-1 -top-1 rounded-sm p-0.5"
+                            >
+                                <Server
+                                    className="h-3 w-3 text-muted-foreground"
+                                    aria-label="Uses custom signaling"
+                                />
+                            </span>
+                        )}
+                        <div
+                            className={cn(
+                                "border-sidebar absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2",
+                                connectionDisplay.tone === "connected"
+                                    ? "bg-emerald-500"
+                                    : connectionDisplay.tone === "connecting"
+                                      ? "bg-amber-500"
+                                      : connectionDisplay.tone === "error"
+                                        ? "bg-destructive"
+                                        : "bg-muted-foreground",
                             )}
                         />
-                        Sync now
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={onViewDetails}>
-                        View details
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={onEditDevice}>
-                        Edit name and sync settings
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                        className="text-destructive"
-                        onSelect={onRemoveDevice}
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                        <button
+                            type="button"
+                            onClick={onViewDetails}
+                            className="block max-w-full text-left"
+                        >
+                            <p
+                                className="truncate text-sm font-medium text-foreground"
+                                title={device.Name || "Unnamed Device"}
+                            >
+                                {device.Name || "Unnamed Device"}
+                            </p>
+                        </button>
+                        <p
+                            className={cn(
+                                "text-xs",
+                                connectionDisplay.tone === "error"
+                                    ? "text-destructive"
+                                    : connectionDisplay.tone === "connected"
+                                      ? "text-emerald-700 dark:text-emerald-400"
+                                      : connectionDisplay.tone === "connecting"
+                                        ? "text-amber-600 dark:text-amber-400"
+                                        : "text-muted-foreground",
+                            )}
+                            title={connectionDisplay.title}
+                        >
+                            {connectionDisplay.label}
+                        </p>
+                    </div>
+
+                    <ContextMenuButton
+                        icon={MoreVertical}
+                        className="h-6 w-6 justify-self-end opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100"
+                        aria-label={`Actions for ${device.Name || "device"}`}
+                    />
+                </div>
+            </ContextMenuTrigger>
+            <ContextMenuContent
+                className="w-48"
+                onCloseAutoFocus={(e) => e.preventDefault()}
+            >
+                {/* Connect to device */}
+                {webRTCStatus !== WebRTCStatus.Connected ? (
+                    <ContextMenuItem
+                        shortcut="c"
+                        onClick={() => {
+                            syncConnectionController.connectDevice(device.ID);
+                        }}
+                        disabled={isConnecting}
                     >
-                        Remove device…
-                    </DropdownMenuItem>
-                </DropdownMenuContent>
-            </DropdownMenu>
-        </div>
+                        <ArrowRightToLine />
+                        Connect
+                    </ContextMenuItem>
+                ) : null}
+
+                <ContextMenuItem
+                    shortcut="s"
+                    disabled={!canSync || isConnecting}
+                    onClick={() => {
+                        syncConnectionController.transmitSyncHello(device.ID);
+                    }}
+                >
+                    <RefreshCw
+                        className={isConnecting ? "animate-spin" : undefined}
+                    />
+                    Sync now
+                </ContextMenuItem>
+                <ContextMenuItem shortcut="v" onSelect={onViewDetails}>
+                    View details
+                </ContextMenuItem>
+                <ContextMenuItem shortcut="e" onSelect={onEditDevice}>
+                    Edit name and sync settings
+                </ContextMenuItem>
+                <ContextMenuSeparator />
+                <ContextMenuItem
+                    shortcut="d"
+                    className="text-destructive"
+                    onSelect={onRemoveDevice}
+                >
+                    Remove device…
+                </ContextMenuItem>
+            </ContextMenuContent>
+        </ContextMenu>
     );
 }
 

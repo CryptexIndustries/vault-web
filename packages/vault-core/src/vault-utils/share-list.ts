@@ -28,7 +28,7 @@ export const SHARE_LIST_SORTS: { value: ShareListSort; label: string }[] = [
     { value: "newest", label: "Newest first" },
     { value: "oldest", label: "Oldest first" },
     { value: "expiring", label: "Expiring soonest" },
-    { value: "name", label: "Name A–Z" },
+    { value: "name", label: "Name A to Z" },
 ];
 
 export const SHARE_STATUS_LABELS: Record<ShareStatus, string> = {

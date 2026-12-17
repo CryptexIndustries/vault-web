@@ -86,7 +86,7 @@ export function isAutofillCandidate(c: VaultUtilTypes.Credential): boolean {
     return !c.Deleted && c.Type !== VaultUtilTypes.ItemType.SSHKey;
 }
 
-/** Adds non-secret search fields for privileged extension UI surfaces. */
+/** Adds non-secret search and menu fields for privileged extension views. */
 export function toSearchableLiteCredential(
     credential: VaultUtilTypes.Credential,
 ): LiteCredential {
@@ -94,6 +94,7 @@ export function toSearchableLiteCredential(
         ...toLiteCredential(credential),
         tags: credential.Tags ?? "",
         notes: credential.Notes ?? "",
+        hasPassword: Boolean(credential.Password),
     };
 }
 

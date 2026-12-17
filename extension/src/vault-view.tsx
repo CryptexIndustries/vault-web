@@ -6,7 +6,10 @@ import {
     CredentialFormSchemaType,
     VaultCredential,
 } from "@cryptex-industries/vault-core/vault-utils/vault";
-import { credentialMatchesPageUrl } from "@cryptex-industries/vault-core/credential-url";
+import {
+    credentialMatchesPageUrl,
+    normalizeCredentialUrl,
+} from "@cryptex-industries/vault-core/credential-url";
 import { sshPublicKeyLine } from "@cryptex-industries/vault-core/vault-utils/ssh-key-info";
 import { CredentialDetail } from "@/components/vault-dashboard/credential-detail";
 import { CredentialSearch } from "@/components/vault-dashboard/credential-search";
@@ -62,6 +65,7 @@ import {
     GetCredentialDraftResponse,
     LiteCredential,
     MessageType,
+    MoveCredentialRequest,
     SaveCredentialDraftRequest,
     SyncSetLastSyncRequest,
     UpdateDirectoryRequest,
@@ -121,11 +125,13 @@ import {
     DirectoryEditorDialog,
     DirectoryManagerDialog,
     DirectoryPicker,
+    MoveToDirectoryDialog,
 } from "@/components/vault-dashboard/directory-dialogs";
 import { CredentialListIcon } from "./components/credential-list-icon";
 import {
     type CredentialListActions,
     PopupCredentialList,
+    PopupCredentialMenu,
 } from "./components/popup-credential-list";
 import { SSHKeyEditor } from "./components/ssh-key-editor";
 import { PopupPasswordGeneratorDialog } from "./components/popup-password-generator-dialog";
@@ -486,6 +492,8 @@ const VaultView: React.FC<VaultViewProps> = ({
     const [showPasswordGenerator, setShowPasswordGenerator] = useState(false);
     const [showBackupCenter, setShowBackupCenter] = useState(false);
     const [showVaultSecurity, setShowVaultSecurity] = useState(false);
+    const [moveTarget, setMoveTarget] = useState<LiteCredential | null>(null);
+    const [moveDialogOpen, setMoveDialogOpen] = useState(false);
     const [shareTarget, setShareTarget] = useState<ShareDialogTarget | null>(
         null,
     );
@@ -1432,11 +1440,13 @@ const VaultView: React.FC<VaultViewProps> = ({
             type:
                 | MessageType.CreateDirectory
                 | MessageType.UpdateDirectory
-                | MessageType.DeleteDirectory,
+                | MessageType.DeleteDirectory
+                | MessageType.MoveCredential,
             payload:
                 | CreateDirectoryRequest
                 | UpdateDirectoryRequest
-                | DeleteDirectoryRequest,
+                | DeleteDirectoryRequest
+                | MoveCredentialRequest,
         ): Promise<Result<T, string>> => {
             const response = await sendEncryptedEnvelopeToSW<
                 ({ ok: true } & T) | { ok: false; error: string }
@@ -2162,6 +2172,8 @@ const VaultView: React.FC<VaultViewProps> = ({
     const handleQuickCopy = async (
         credential: LiteCredential,
         field: "username" | "password" | "totp",
+        /** A menu copy isn't tied to the active site. */
+        fromMenu = false,
     ) => {
         const copyKey = `${credential.id}:${field}`;
         setQuickCopyKey(copyKey);
@@ -2196,28 +2208,30 @@ const VaultView: React.FC<VaultViewProps> = ({
                 }
             }
 
-            // Revalidate after any secret fetch/TOTP calculation and
-            // immediately before the clipboard write. A redirect while this
-            // async action is running must not copy the previous site's data.
-            const liveContext = await requestActivePageOrigin();
-            if (
-                !currentSiteContext ||
-                !liveContext ||
-                liveContext.tabId !== currentSiteContext.tabId ||
-                !credentialMatchesPageUrl(
-                    {
-                        URL: credential.url,
-                        URLMatchMode: credential.urlMatchMode,
-                        AdditionalURLs: credential.additionalUrls,
-                    },
-                    liveContext.url,
-                )
-            ) {
-                setCurrentSiteContext(liveContext);
-                toast.error(
-                    "The active site changed. Review its matching credential.",
-                );
-                return;
+            if (!fromMenu) {
+                // Revalidate after any secret fetch/TOTP calculation and
+                // immediately before the clipboard write. A redirect while this
+                // async action is running must not copy the previous site's data.
+                const liveContext = await requestActivePageOrigin();
+                if (
+                    !currentSiteContext ||
+                    !liveContext ||
+                    liveContext.tabId !== currentSiteContext.tabId ||
+                    !credentialMatchesPageUrl(
+                        {
+                            URL: credential.url,
+                            URLMatchMode: credential.urlMatchMode,
+                            AdditionalURLs: credential.additionalUrls,
+                        },
+                        liveContext.url,
+                    )
+                ) {
+                    setCurrentSiteContext(liveContext);
+                    toast.error(
+                        "The active site changed. Review its matching credential.",
+                    );
+                    return;
+                }
             }
 
             if (!value) {
@@ -2248,9 +2262,39 @@ const VaultView: React.FC<VaultViewProps> = ({
         }
     };
 
+    const moveCredential = async (id: string, directoryId: string) => {
+        const result = await mutateDirectory(MessageType.MoveCredential, {
+            id,
+            directoryId,
+        }).catch((error: unknown) => err(String(error)));
+        if (result.isErr()) {
+            vaultLog.error("Failed to move credential: " + result.error);
+            toast.error("Could not move the credential.");
+            return;
+        }
+        setSelectedCredential((current) =>
+            current?.ID === id
+                ? Object.assign(new VaultCredential(), current, {
+                      DirectoryID: directoryId,
+                  })
+                : current,
+        );
+        toast.success("Credential moved.");
+        await refreshCredentials();
+    };
+
+    const requestShareCredential = async (id: string) => {
+        const result = await loadFullCredential(id);
+        if (result.isErr()) {
+            toast.error("Could not load this credential");
+            return;
+        }
+        setShareTarget({ kind: "credential", credential: result.value });
+    };
+
     const handleOpenUrl = (url: string) => {
-        if (!url) return;
-        const fullUrl = url.startsWith("http") ? url : `https://${url}`;
+        const fullUrl = normalizeCredentialUrl(url);
+        if (!fullUrl) return;
         window.open(fullUrl, "_blank", "noopener,noreferrer");
     };
 
@@ -2272,7 +2316,14 @@ const VaultView: React.FC<VaultViewProps> = ({
             edit: (id) => void requestEditCredential(id),
             remove: requestDeleteCredential,
             copySSHPublicKey: (id) => void handleCopySSHPublicKey(id),
-            copyUsername: (username) => void copyToClipboard(username),
+            copyField: (credential, field) =>
+                void handleQuickCopy(credential, field, true),
+            openUrl: handleOpenUrl,
+            move: (credential) => {
+                setMoveTarget(credential);
+                setMoveDialogOpen(true);
+            },
+            share: (id) => void requestShareCredential(id),
         };
     });
     const credentialListActions = useMemo<CredentialListActions>(
@@ -2283,8 +2334,12 @@ const VaultView: React.FC<VaultViewProps> = ({
                 credentialListHandlersRef.current?.remove(id, name),
             copySSHPublicKey: (id) =>
                 credentialListHandlersRef.current?.copySSHPublicKey(id),
-            copyUsername: (username) =>
-                credentialListHandlersRef.current?.copyUsername(username),
+            copyField: (credential, field) =>
+                credentialListHandlersRef.current?.copyField(credential, field),
+            openUrl: (url) => credentialListHandlersRef.current?.openUrl(url),
+            move: (credential) =>
+                credentialListHandlersRef.current?.move(credential),
+            share: (id) => credentialListHandlersRef.current?.share(id),
         }),
         [],
     );
@@ -2812,159 +2867,175 @@ const VaultView: React.FC<VaultViewProps> = ({
                                 <div className="space-y-1 pr-0.5">
                                     {currentSiteCredentials.map(
                                         (credential) => (
-                                            <div
+                                            <PopupCredentialMenu
                                                 key={credential.id}
-                                                className={cn(
-                                                    "flex items-center gap-1 rounded-lg border bg-card p-1.5 transition-colors",
-                                                    selectedCredential?.ID ===
-                                                        credential.id
-                                                        ? "border-primary/60"
-                                                        : "border-border/80 hover:border-primary/40",
-                                                )}
+                                                credential={credential}
+                                                canMove={
+                                                    sortedDirectories.length > 0
+                                                }
+                                                actions={credentialListActions}
                                             >
-                                                <button
-                                                    type="button"
-                                                    className="flex min-w-0 flex-1 items-center gap-3 rounded-md px-1 py-1 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                                                    onClick={() => {
-                                                        if (isRefreshing)
-                                                            return;
-                                                        void selectCredential(
-                                                            credential.id,
-                                                        );
-                                                    }}
-                                                    disabled={isRefreshing}
-                                                    aria-label={`Open ${credential.name}`}
+                                                <div
+                                                    className={cn(
+                                                        "flex items-center gap-1 rounded-lg border bg-card p-1.5 transition-colors",
+                                                        selectedCredential?.ID ===
+                                                            credential.id
+                                                            ? "border-primary/60"
+                                                            : "border-border/80 hover:border-primary/40 data-[state=open]:border-primary/40",
+                                                    )}
                                                 >
-                                                    <CredentialListIcon
-                                                        type={credential.type}
-                                                        hasPasskey={Boolean(
-                                                            credential.passkey,
-                                                        )}
-                                                    />
-                                                    <span className="min-w-0 flex-1">
-                                                        <span className="block truncate text-sm font-medium leading-tight text-foreground">
-                                                            {credential.name}
+                                                    <button
+                                                        type="button"
+                                                        className="flex min-w-0 flex-1 items-center gap-3 rounded-md px-1 py-1 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                                                        onClick={() => {
+                                                            if (isRefreshing)
+                                                                return;
+                                                            void selectCredential(
+                                                                credential.id,
+                                                            );
+                                                        }}
+                                                        disabled={isRefreshing}
+                                                        aria-label={`Open ${credential.name}`}
+                                                    >
+                                                        <CredentialListIcon
+                                                            type={
+                                                                credential.type
+                                                            }
+                                                            hasPasskey={Boolean(
+                                                                credential.passkey,
+                                                            )}
+                                                        />
+                                                        <span className="min-w-0 flex-1">
+                                                            <span className="block truncate text-sm font-medium leading-tight text-foreground">
+                                                                {
+                                                                    credential.name
+                                                                }
+                                                            </span>
+                                                            <span className="mt-1 block truncate text-xs leading-tight text-muted-foreground">
+                                                                {credential.type ===
+                                                                VaultUtilTypes
+                                                                    .ItemType
+                                                                    .Passkey
+                                                                    ? credential
+                                                                          .passkey
+                                                                          ?.UserDisplayName ||
+                                                                      credential
+                                                                          .passkey
+                                                                          ?.UserName ||
+                                                                      "Passkey"
+                                                                    : credential.username ||
+                                                                      "No username"}
+                                                            </span>
                                                         </span>
-                                                        <span className="mt-1 block truncate text-xs leading-tight text-muted-foreground">
-                                                            {credential.type ===
-                                                            VaultUtilTypes
-                                                                .ItemType
-                                                                .Passkey
-                                                                ? credential
-                                                                      .passkey
-                                                                      ?.UserDisplayName ||
-                                                                  credential
-                                                                      .passkey
-                                                                      ?.UserName ||
-                                                                  "Passkey"
-                                                                : credential.username ||
-                                                                  "No username"}
-                                                        </span>
-                                                    </span>
-                                                </button>
+                                                    </button>
 
-                                                <TooltipProvider
-                                                    delayDuration={250}
-                                                >
-                                                    <div className="flex flex-shrink-0 items-center gap-0.5">
-                                                        {(
-                                                            [
-                                                                {
-                                                                    field: "username",
-                                                                    label: "Copy username",
-                                                                    icon: User,
-                                                                    visible:
-                                                                        Boolean(
-                                                                            credential.username,
-                                                                        ),
-                                                                },
-                                                                {
-                                                                    field: "password",
-                                                                    label: "Copy password",
-                                                                    icon: Key,
-                                                                    visible:
-                                                                        credential.type !==
-                                                                        VaultUtilTypes
-                                                                            .ItemType
-                                                                            .Passkey,
-                                                                },
-                                                                {
-                                                                    field: "totp",
-                                                                    label: "Copy TOTP code",
-                                                                    icon: Shield,
-                                                                    visible:
-                                                                        Boolean(
-                                                                            credential.hasTOTP,
-                                                                        ),
-                                                                },
-                                                            ] as const
-                                                        )
-                                                            .filter(
-                                                                (action) =>
-                                                                    action.visible,
+                                                    <TooltipProvider
+                                                        delayDuration={250}
+                                                    >
+                                                        <div className="flex flex-shrink-0 items-center gap-0.5">
+                                                            {(
+                                                                [
+                                                                    {
+                                                                        field: "username",
+                                                                        label: "Copy username",
+                                                                        icon: User,
+                                                                        visible:
+                                                                            Boolean(
+                                                                                credential.username,
+                                                                            ),
+                                                                    },
+                                                                    {
+                                                                        field: "password",
+                                                                        label: "Copy password",
+                                                                        icon: Key,
+                                                                        visible:
+                                                                            credential.type !==
+                                                                            VaultUtilTypes
+                                                                                .ItemType
+                                                                                .Passkey,
+                                                                    },
+                                                                    {
+                                                                        field: "totp",
+                                                                        label: "Copy TOTP code",
+                                                                        icon: Shield,
+                                                                        visible:
+                                                                            Boolean(
+                                                                                credential.hasTOTP,
+                                                                            ),
+                                                                    },
+                                                                ] as const
                                                             )
-                                                            .map((action) => {
-                                                                const Icon =
-                                                                    action.icon;
-                                                                const copyKey = `${credential.id}:${action.field}`;
-                                                                const isCopying =
-                                                                    quickCopyKey ===
-                                                                    copyKey;
+                                                                .filter(
+                                                                    (action) =>
+                                                                        action.visible,
+                                                                )
+                                                                .map(
+                                                                    (
+                                                                        action,
+                                                                    ) => {
+                                                                        const Icon =
+                                                                            action.icon;
+                                                                        const copyKey = `${credential.id}:${action.field}`;
+                                                                        const isCopying =
+                                                                            quickCopyKey ===
+                                                                            copyKey;
 
-                                                                return (
-                                                                    <Tooltip
-                                                                        key={
-                                                                            action.field
-                                                                        }
-                                                                    >
-                                                                        <TooltipTrigger
-                                                                            asChild
-                                                                        >
-                                                                            <Button
-                                                                                type="button"
-                                                                                variant="ghost"
-                                                                                size="icon"
-                                                                                className={cn(
-                                                                                    "h-7 w-7 text-muted-foreground hover:bg-primary/10 hover:text-primary",
-                                                                                    action.field ===
-                                                                                        "totp" &&
-                                                                                        "w-10 px-1 text-[9px] font-semibold text-primary",
-                                                                                )}
-                                                                                onClick={() =>
-                                                                                    void handleQuickCopy(
-                                                                                        credential,
-                                                                                        action.field,
-                                                                                    )
-                                                                                }
-                                                                                disabled={
-                                                                                    quickCopyKey !==
-                                                                                    null
-                                                                                }
-                                                                                aria-label={
-                                                                                    action.label
+                                                                        return (
+                                                                            <Tooltip
+                                                                                key={
+                                                                                    action.field
                                                                                 }
                                                                             >
-                                                                                {isCopying ? (
-                                                                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                                                                ) : action.field ===
-                                                                                  "totp" ? (
-                                                                                    "TOTP"
-                                                                                ) : (
-                                                                                    <Icon className="h-3.5 w-3.5" />
-                                                                                )}
-                                                                            </Button>
-                                                                        </TooltipTrigger>
-                                                                        <TooltipContent>
-                                                                            {
-                                                                                action.label
-                                                                            }
-                                                                        </TooltipContent>
-                                                                    </Tooltip>
-                                                                );
-                                                            })}
-                                                    </div>
-                                                </TooltipProvider>
-                                            </div>
+                                                                                <TooltipTrigger
+                                                                                    asChild
+                                                                                >
+                                                                                    <Button
+                                                                                        type="button"
+                                                                                        variant="ghost"
+                                                                                        size="icon"
+                                                                                        className={cn(
+                                                                                            "h-7 w-7 text-muted-foreground hover:bg-primary/10 hover:text-primary",
+                                                                                            action.field ===
+                                                                                                "totp" &&
+                                                                                                "w-10 px-1 text-[9px] font-semibold text-primary",
+                                                                                        )}
+                                                                                        onClick={() =>
+                                                                                            void handleQuickCopy(
+                                                                                                credential,
+                                                                                                action.field,
+                                                                                            )
+                                                                                        }
+                                                                                        disabled={
+                                                                                            quickCopyKey !==
+                                                                                            null
+                                                                                        }
+                                                                                        aria-label={
+                                                                                            action.label
+                                                                                        }
+                                                                                    >
+                                                                                        {isCopying ? (
+                                                                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                                                        ) : action.field ===
+                                                                                          "totp" ? (
+                                                                                            "TOTP"
+                                                                                        ) : (
+                                                                                            <Icon className="h-3.5 w-3.5" />
+                                                                                        )}
+                                                                                    </Button>
+                                                                                </TooltipTrigger>
+                                                                                <TooltipContent>
+                                                                                    {
+                                                                                        action.label
+                                                                                    }
+                                                                                </TooltipContent>
+                                                                            </Tooltip>
+                                                                        );
+                                                                    },
+                                                                )}
+                                                        </div>
+                                                    </TooltipProvider>
+                                                </div>
+                                            </PopupCredentialMenu>
                                         ),
                                     )}
                                 </div>
@@ -2990,7 +3061,7 @@ const VaultView: React.FC<VaultViewProps> = ({
                             <PopupCredentialList
                                 credentials={filteredCredentials}
                                 selectedId={selectedCredential?.ID}
-                                isDeleting={isDeleting}
+                                canMove={sortedDirectories.length > 0}
                                 actions={credentialListActions}
                                 scrollParent={listScrollParent}
                             />
@@ -4024,6 +4095,23 @@ const VaultView: React.FC<VaultViewProps> = ({
                 onEditDirectory={openDirectoryEditor}
                 onCreateDirectory={() => openDirectoryEditor(null)}
             />
+
+            {moveTarget ? (
+                <MoveToDirectoryDialog
+                    open={moveDialogOpen}
+                    onOpenChange={setMoveDialogOpen}
+                    subject={`"${moveTarget.name}"`}
+                    directories={sortedDirectories}
+                    currentDirectoryID={
+                        credentials.find(({ id }) => id === moveTarget.id)
+                            ?.directoryId
+                    }
+                    onMove={(directoryID) => {
+                        setMoveDialogOpen(false);
+                        void moveCredential(moveTarget.id, directoryID);
+                    }}
+                />
+            ) : null}
 
             <WarningDialog showFnRef={showWarningDialogFnRef} />
         </div>

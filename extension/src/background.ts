@@ -261,6 +261,7 @@ const POPUP_MESSAGE_TYPES = new Set<MessageType>([
     MessageType.CreateCredential,
     MessageType.UpdateCredential,
     MessageType.DeleteCredential,
+    MessageType.MoveCredential,
     MessageType.CreateDirectory,
     MessageType.UpdateDirectory,
     MessageType.DeleteDirectory,
@@ -592,6 +593,7 @@ const VAULT_WRITE_MESSAGE_TYPES: Partial<Record<MessageType, VaultWriteKind>> =
         [MessageType.UpdateCredential]: "credential.upsert",
         [MessageType.AttachPasskey]: "credential.upsert",
         [MessageType.DeleteCredential]: "credential.delete",
+        [MessageType.MoveCredential]: "credentials.move",
         [MessageType.CreateDirectory]: "directory.create",
         [MessageType.UpdateDirectory]: "directory.rename",
         [MessageType.DeleteDirectory]: "directory.delete",
@@ -1084,6 +1086,47 @@ async function processMessageUncoordinated(
                 );
 
                 return { ok: true, ...result };
+            }
+
+            case MessageType.MoveCredential: {
+                if (
+                    !payload ||
+                    typeof payload.id !== "string" ||
+                    typeof payload.directoryId !== "string"
+                ) {
+                    return { ok: false, error: "INVALID_MOVE_PAYLOAD" };
+                }
+                const vault = await getVaultFromSessionStorage();
+                const metadata = await getVaultMetadataFromSessionStorage();
+                const dek = await getVaultDEKFromSessionStorage();
+
+                if (!vault || !metadata || !dek) {
+                    return { ok: false, error: "VAULT_NOT_UNLOCKED" };
+                }
+
+                const found = vault.Credentials.some(
+                    (c) => c.ID === payload.id && !c.Deleted,
+                );
+                if (!found) return { ok: false, error: "NOT_FOUND" };
+
+                await Vault.moveCredentialsToDirectory(
+                    vault.Credentials,
+                    [payload.id],
+                    payload.directoryId,
+                    vault.Directories,
+                );
+                const metadataInstance = Object.assign(
+                    new Storage.VaultMetadata(),
+                    metadata,
+                );
+                await metadataInstance.save(vault, dek);
+                await setVaultInSessionStorage(
+                    metadataInstance,
+                    vault,
+                    metadata.DBIndex!,
+                );
+
+                return { ok: true };
             }
 
             case MessageType.GetLinkedDevices: {

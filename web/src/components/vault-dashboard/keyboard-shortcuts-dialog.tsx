@@ -18,6 +18,9 @@ const shortcuts = [
     { key: "G", description: "Jump to last credential" },
     { key: "/", description: "Focus credential search" },
     { key: "Space", description: "Toggle checkbox on selected credential" },
+    { key: "l", description: "Open menu for selected credential" },
+    { key: "h", description: "Close menu" },
+    { key: "Esc", description: "Unselect credential" },
     { key: "?", description: "Open this shortcuts dialog" },
 ];
 

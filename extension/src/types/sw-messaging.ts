@@ -209,6 +209,9 @@ export enum MessageType {
 
     /** Popup: clear the worker's in-memory logs. */
     ClearLogs = 59,
+
+    /** Popup: move one credential to another directory. */
+    MoveCredential = 60,
 }
 
 /**
@@ -297,6 +300,8 @@ export type LiteCredential = {
     urlMatchMode: CredentialURLMatchMode;
     additionalUrls: CredentialURL[];
     hasTOTP?: boolean;
+    /** Returned only to privileged extension views. */
+    hasPassword?: boolean;
     directoryId: string;
     type: ItemType;
     passkey?: Pick<PasskeyData, "RPID" | "UserName" | "UserDisplayName">;
@@ -322,6 +327,12 @@ export interface UpdateDirectoryRequest {
 
 export interface DeleteDirectoryRequest {
     id: string;
+}
+
+export interface MoveCredentialRequest {
+    id: string;
+    /** Empty for Root. */
+    directoryId: string;
 }
 
 export interface ActivePageOrigin {

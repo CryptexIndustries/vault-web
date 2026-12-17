@@ -7,6 +7,8 @@ Each `extension-vX.Y.Z` release and the Extension tab of the changelog page show
 ### Added
 
 - The browser's right-click menu on website text fields opens the password generator. Where it can't open beside the field, the extension's popup opens instead.
+- Right-click a credential or a shared link to open its actions. The "..." button opens the same menu. "j" and "k" move down and up, "h" closes it, and each item shows its own shortcut letter.
+- Move a credential to another directory from its menu, in a dialog with a search field.
 
 ### Fixed
 

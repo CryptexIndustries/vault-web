@@ -869,6 +869,10 @@ export function VaultDashboard({
             const mutationResult = await persistVaultMutation(
                 "credentials.move",
                 async (currentVault) => {
+                    const found = currentVault.Credentials.some(
+                        (c) => !c.Deleted && credentialIDs.includes(c.ID),
+                    );
+                    if (!found) throw new Error("Credentials not found");
                     const updatedVault = Object.assign(
                         new Vault(),
                         currentVault,
@@ -894,7 +898,9 @@ export function VaultDashboard({
             if (mutationResult.isErr()) {
                 throw new Error("Failed to save credential move");
             }
-            toast.success("Credentials moved.");
+            toast.success(
+                `Credential${credentialIDs.length === 1 ? "" : "s"} moved.`,
+            );
         },
         [],
     );
@@ -1601,6 +1607,13 @@ export function VaultDashboard({
 
             if (isKeyboardShortcutsOpen) return;
 
+            // Holding Escape to close a dialog must not also clear the selection.
+            if (event.key === "Escape" && !event.repeat) {
+                handleCloseDetail();
+                clearPendingKeySequence();
+                return;
+            }
+
             if (event.key === "/") {
                 event.preventDefault();
                 setSearchFocusRequestToken((prev) => prev + 1);
@@ -1659,6 +1672,7 @@ export function VaultDashboard({
         clearPendingKeySequence,
         dashboardView,
         filteredCredentials.length,
+        handleCloseDetail,
         isAccountDialogOpen,
         isEditDrawerOpen,
         isKeyboardShortcutsOpen,
@@ -1841,6 +1855,8 @@ export function VaultDashboard({
                             onCopyPassword={handleCopyPassword}
                             onCopyTOTP={handleCopyTOTP}
                             onOpenUrl={handleOpenCredentialUrl}
+                            onEdit={handleEditCredential}
+                            onShare={handleShareCredential}
                             onDeleteCredential={handleDeleteCredential}
                             directories={unlockedVault.Directories}
                             credentialCounts={credentialCounts}

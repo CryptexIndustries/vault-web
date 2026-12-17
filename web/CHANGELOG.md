@@ -4,6 +4,15 @@ Each `web-vX.Y.Z` release and the Web app tab of the changelog page show that ve
 
 ## 1.16.0 - 2026-12-18
 
+### Added
+
+- Right-click a credential or a shared link to open its actions, or press and hold on a touchscreen. The "..." button opens the same menu.
+- Press "l" to open the selected credential's menu and Escape to unselect the credential. In a menu, "j" and "k" move down and up, "h" closes it, and each item shows its own shortcut letter.
+
+### Changed
+
+- "Move to directory" opens a dialog with a search field instead of a dropdown.
+
 ### Fixed
 
 - Linking and syncing work with your own signaling and STUN servers when you have no TURN server.

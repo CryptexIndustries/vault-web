@@ -32,6 +32,10 @@ jest.mock("@/utils/online-services-api-url", () => ({
 (
     globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
+// jsdom has no DOMRect, which the menu uses for the pointer position.
+globalThis.DOMRect = {
+    fromRect: (rect: DOMRectInit) => rect,
+} as unknown as typeof DOMRect;
 const peer = {
     ID: "home",
     Name: "Home desktop",
@@ -48,6 +52,9 @@ const peer = {
     RemoteSyncKemPublicKey: "",
     LastSync: undefined,
 } satisfies LinkedDevice;
+/** The item's text without its shortcut hint. */
+const itemLabel = (item: Element) =>
+    item.querySelector("kbd")?.previousSibling?.textContent;
 describe("device sidebar shortcuts", () => {
     let container: HTMLDivElement, root: Root;
     const sync = jest.fn(),
@@ -116,16 +123,16 @@ describe("device sidebar shortcuts", () => {
             isPrimary: true,
         });
         act(() => button.dispatchEvent(down));
-        act(() => jest.advanceTimersByTime(500));
+        act(() => jest.advanceTimersByTime(700));
         act(() =>
             button.dispatchEvent(new Event("pointerup", { bubbles: true })),
         );
     }
-    it("opens the actual dropdown on long press and retains sync, details, edit and unlink", async () => {
+    it("opens the actual menu on long press and retains sync, details, edit and unlink", async () => {
         render(true);
         longPress();
         const items = [...document.querySelectorAll('[role="menuitem"]')];
-        expect(items.map((i) => i.textContent)).toEqual(
+        expect(items.map(itemLabel)).toEqual(
             expect.arrayContaining([
                 "Sync now",
                 "View details",
@@ -133,7 +140,7 @@ describe("device sidebar shortcuts", () => {
                 "Remove device…",
             ]),
         );
-        const item = items.find((i) => i.textContent === "Sync now")!;
+        const item = items.find((i) => itemLabel(i) === "Sync now")!;
         await act(async () =>
             item.dispatchEvent(new MouseEvent("click", { bubbles: true })),
         );
@@ -141,7 +148,7 @@ describe("device sidebar shortcuts", () => {
         longPress();
         const editItem = [
             ...document.querySelectorAll('[role="menuitem"]'),
-        ].find((i) => i.textContent === "Edit name and sync settings")!;
+        ].find((i) => itemLabel(i) === "Edit name and sync settings")!;
         await act(async () =>
             editItem.dispatchEvent(new MouseEvent("click", { bubbles: true })),
         );
@@ -153,7 +160,7 @@ describe("device sidebar shortcuts", () => {
         render(true);
         longPress();
         const item = [...document.querySelectorAll('[role="menuitem"]')].find(
-            (i) => i.textContent === "Remove device…",
+            (i) => itemLabel(i) === "Remove device…",
         )!;
         await act(async () =>
             item.dispatchEvent(new MouseEvent("click", { bubbles: true })),
@@ -170,9 +177,7 @@ describe("device sidebar shortcuts", () => {
         expect(details).toHaveBeenCalledWith("home");
         longPress();
         expect(
-            [...document.querySelectorAll('[role="menuitem"]')].map(
-                (i) => i.textContent,
-            ),
+            [...document.querySelectorAll('[role="menuitem"]')].map(itemLabel),
         ).toContain("Connect");
         expect(
             container.querySelector('[aria-label="Actions for Home desktop"]'),

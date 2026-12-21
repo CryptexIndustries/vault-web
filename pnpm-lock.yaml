@@ -57,7 +57,7 @@ patchedDependencies:
   expo-camera@58.0.14: 5078fd2e8ffbf4420711ee7aad9eb04d00e3feaee121085feb7466cec6384838
   expo-updates@58.0.23: d9cdd1ad6032526dad2a0184083ebdba7cbc4275c8e43b499269958893e6e958
   query-string@7.1.3: 3c5b7131248a0de4b1888f130d2d92048170e2010222165462377a212a5d794d
-  react-native-actions-sheet@10.1.1: f780cd98843a4cbac98f633180ad3e8bac2b251549143483e72dee7d54f4eb1b
+  react-native-actions-sheet@10.1.1: a67e75fb3aaeed1c5b71511a537d6ccf8761c5ed2eca305bbb6c3899ea678156
   react-native-nitro-modules@0.33.2: 215d168eb0c395bbfb34c2f2545a6768a9f320fed5e3667064ea4a652a901dc9
   react-native-quick-crypto@1.1.7: f419677efad05e54f20cf71974904d56aee48f47f6f93dc7e87d0e830af96889
   react-native-safe-area-context@5.11.1: 9a1085437260a342368e38881aa1de910c2d13a1108ee2f51ebb8f920903da68
@@ -391,7 +391,7 @@ importers:
         version: 0.88.2(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1)
       react-native-actions-sheet:
         specifier: 10.1.1
-        version: 10.1.1(patch_hash=f780cd98843a4cbac98f633180ad3e8bac2b251549143483e72dee7d54f4eb1b)(187bce311f7ab9864173242ed2468495)
+        version: 10.1.1(patch_hash=a67e75fb3aaeed1c5b71511a537d6ccf8761c5ed2eca305bbb6c3899ea678156)(187bce311f7ab9864173242ed2468495)
       react-native-css-interop:
         specifier: 0.2.6
         version: 0.2.6(1bd157843a687d4a8843ffe69dc4570b)
@@ -17609,7 +17609,7 @@ snapshots:
 
   react-is@19.3.1: {}
 
-  react-native-actions-sheet@10.1.1(patch_hash=f780cd98843a4cbac98f633180ad3e8bac2b251549143483e72dee7d54f4eb1b)(187bce311f7ab9864173242ed2468495):
+  react-native-actions-sheet@10.1.1(patch_hash=a67e75fb3aaeed1c5b71511a537d6ccf8761c5ed2eca305bbb6c3899ea678156)(187bce311f7ab9864173242ed2468495):
     dependencies:
       react-native: 0.88.2(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1)
       react-native-gesture-handler: 3.3.0(react-native@0.88.2(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)

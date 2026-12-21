@@ -14,6 +14,7 @@ Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the
 
 - The app stays responsive while it prepares an invitation, checks the 12 words, unlocks a vault or creates a password-protected share link.
 - Linking and syncing work with your own signaling and STUN servers when you have no TURN server.
+- If you refuse camera access and later allow it in Android settings, you can scan invitations and agent pairing codes without reopening the screen.
 - On Android with animations off, buttons stay on screen when a sheet grows.
 - Messages no longer cover buttons in confirmation dialogs. After deleting one backup, you can tap Delete all right away.
 

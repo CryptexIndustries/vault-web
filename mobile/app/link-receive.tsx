@@ -584,9 +584,8 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
             setCameraError("");
         }
         setMethod("scan");
-        if (!permission?.granted && permission?.canAskAgain !== false) {
-            await requestPermission();
-        }
+        // The user may have allowed camera access in system settings.
+        if (!permission?.granted) await requestPermission();
     };
 
     // An unlocked vault opens straight into the scanner; file and paste are

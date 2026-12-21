@@ -267,6 +267,7 @@ export function RestoreTab({ onRestored }: RestoreTabProps) {
 
     const pickFile = async () => {
         clearError("file");
+        setLoading(true);
         try {
             await ensureSecretTempFilesReady();
             const result = await DocumentPicker.getDocumentAsync({
@@ -295,6 +296,8 @@ export function RestoreTab({ onRestored }: RestoreTabProps) {
                 t`This file is not a readable Cryptex Vault backup.`,
                 "file",
             );
+        } finally {
+            setLoading(false);
         }
     };
 

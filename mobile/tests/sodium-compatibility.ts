@@ -8,14 +8,6 @@ const utf8 = (s: string) => new TextEncoder().encode(s);
 function check(value: unknown, message: string): asserts value {
     if (!value) throw new Error(message);
 }
-function rejects(operation: () => unknown) {
-    try {
-        operation();
-    } catch {
-        return;
-    }
-    throw new Error("Invalid Argon2id parameters accepted");
-}
 
 // Public known answers generated with libsodium-wrappers-sumo 0.7.15.
 // Shared by Jest/Node and the Hermes/native test entry point.
@@ -60,7 +52,7 @@ export async function testSodiumCompatibility() {
     ];
     for (const fixture of fixtures) {
         const before = hex(fixture.password);
-        const actual = sodium.crypto_pwhash(
+        const actual = await sodium.crypto_pwhash(
             fixture.length,
             fixture.password,
             salt,
@@ -108,16 +100,19 @@ export async function testSodiumCompatibility() {
         [32, 16, 1, Infinity, 2],
         [32, 16, 1, 8192.5, 2],
     ]) {
-        rejects(() =>
-            sodium.crypto_pwhash(
+        try {
+            await sodium.crypto_pwhash(
                 length,
                 utf8("password"),
                 new Uint8Array(saltLength),
                 passes,
                 memory,
                 algorithm,
-            ),
-        );
+            );
+        } catch {
+            continue;
+        }
+        throw new Error("Invalid Argon2id parameters accepted");
     }
     const random = sodium.randombytes_buf(32);
     check(random.length === 32, "Random byte length changed");

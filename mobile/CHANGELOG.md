@@ -12,6 +12,7 @@ Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the
 
 ### Fixed
 
+- The app stays responsive while it prepares an invitation, checks the 12 words, unlocks a vault or creates a password-protected share link.
 - Linking and syncing work with your own signaling and STUN servers when you have no TURN server.
 - Messages no longer cover buttons in confirmation dialogs. After deleting one backup, you can tap Delete all right away.
 

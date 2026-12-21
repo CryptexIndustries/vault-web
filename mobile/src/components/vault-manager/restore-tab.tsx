@@ -71,7 +71,11 @@ export function RestoreTab({ onRestored }: RestoreTabProps) {
     >("info");
     const [cloudUserId, setCloudUserId] = useState("");
     const [cloudRecoveryPhrase, setCloudRecoveryPhrase] = useState("");
-    const [recoverySession, setRecoverySession] = useState("");
+    const recoverySession = useRef<{
+        token: string;
+        phrase: string;
+        confirmed: boolean;
+    } | null>(null);
     const [snapshots, setSnapshots] = useState<
         Array<{
             id: string;
@@ -159,12 +163,31 @@ export function RestoreTab({ onRestored }: RestoreTabProps) {
         }
     };
 
+    const userId = cloudUserId.trim();
+
+    const clearBackupSelection = () => {
+        setFileBytes(null);
+        setFileName(null);
+        setBackupGuidance("");
+    };
+
+    const resetRecovery = () => {
+        recoverySession.current = null;
+        setCloudRecoveryPhrase("");
+        setSnapshots([]);
+        if (source === "managed") clearBackupSelection();
+    };
+
     const startCloudRecovery = async () => {
+        const phrase = cloudRecoveryPhrase.trim().replace(/\s+/g, " ");
+        let session = recoverySession.current;
+        if (phrase && phrase !== session?.phrase) session = null;
         const next = {
-            cloudUserId: cloudUserId.trim() ? "" : t`Enter your user ID.`,
-            cloudRecoveryPhrase: cloudRecoveryPhrase.trim()
-                ? ""
-                : t`Enter your Recovery Kit phrase.`,
+            cloudUserId: userId ? "" : t`Enter your user ID.`,
+            cloudRecoveryPhrase:
+                phrase || session?.confirmed
+                    ? ""
+                    : t`Enter your Recovery Kit phrase.`,
         };
         setFieldErrors((current) => ({ ...current, ...next }));
         if (next.cloudUserId) {
@@ -180,29 +203,39 @@ export function RestoreTab({ onRestored }: RestoreTabProps) {
         setLoading(true);
         clearError("managed");
         try {
-            const captchaToken = await requestToken("backup_recovery");
-            if (captchaToken == null) return;
-            const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
-            const sessionToken = uint8ToBase64Url(tokenBytes);
-            tokenBytes.fill(0);
-            await createRecoverySession.mutateAsync({
-                sessionToken,
-                userId: cloudUserId.trim(),
-                recoveryPhrase: cloudRecoveryPhrase.trim(),
-                captchaToken,
-            });
+            if (!session?.confirmed) {
+                const captchaToken = await requestToken("backup_recovery");
+                if (captchaToken == null) return;
+                // The server can spend the Kit even if its reply never arrives.
+                if (!session) {
+                    const bytes = crypto.getRandomValues(new Uint8Array(32));
+                    session = {
+                        token: uint8ToBase64Url(bytes),
+                        phrase,
+                        confirmed: false,
+                    };
+                    bytes.fill(0);
+                    recoverySession.current = session;
+                }
+                await createRecoverySession.mutateAsync({
+                    sessionToken: session.token,
+                    userId,
+                    recoveryPhrase: phrase,
+                    captchaToken,
+                });
+                session.confirmed = true;
+            }
             setCloudRecoveryPhrase("");
+            const sessionToken = session.token;
             const page = await recoveryList.mutateAsync({ sessionToken });
             const remaining = page.nextCursor
                 ? await listAllRecoverySnapshots(sessionToken, page.nextCursor)
                 : [];
             const allSnapshots = [...page.items, ...remaining];
-            setRecoverySession(sessionToken);
             setSnapshots(allSnapshots);
             if (allSnapshots.length === 0)
                 showError(t`No managed backups are available.`, "managed");
         } catch {
-            setCloudRecoveryPhrase("");
             showError(
                 t`Could not open managed recovery. Check the Recovery Kit.`,
                 "managed",
@@ -213,11 +246,12 @@ export function RestoreTab({ onRestored }: RestoreTabProps) {
     };
 
     const chooseCloudSnapshot = async (snapshotId: string) => {
+        if (!recoverySession.current) return;
         setLoading(true);
         clearError("managed");
         try {
             const result = await downloadRecoveryBackupBytes(
-                recoverySession,
+                recoverySession.current.token,
                 snapshotId,
             );
             const createdAt = new Date(
@@ -294,6 +328,7 @@ export function RestoreTab({ onRestored }: RestoreTabProps) {
             metadata.Description = description;
             metadata.Blob = blob;
             await metadata.save(null, new Uint8Array(0));
+            resetRecovery();
             setSuccess(true);
             onRestored?.(metadata.DBIndex);
         } catch {
@@ -359,9 +394,7 @@ export function RestoreTab({ onRestored }: RestoreTabProps) {
                         onPress={() => {
                             if (source === option.id) return;
                             setSource(option.id);
-                            setFileBytes(null);
-                            setFileName(null);
-                            setBackupGuidance("");
+                            clearBackupSelection();
                             setSuccess(false);
                             clearError();
                             setFieldErrors({
@@ -478,8 +511,14 @@ export function RestoreTab({ onRestored }: RestoreTabProps) {
                         </Text>
                         <Input
                             ref={cloudUserIdRef}
+                            editable={!loading}
                             value={cloudUserId}
                             onChangeText={(value) => {
+                                if (
+                                    recoverySession.current &&
+                                    value.trim() !== userId
+                                )
+                                    resetRecovery();
                                 setCloudUserId(value);
                                 setFieldErrors((current) => ({
                                     ...current,
@@ -497,8 +536,13 @@ export function RestoreTab({ onRestored }: RestoreTabProps) {
                         />
                         <Input
                             ref={cloudRecoveryPhraseRef}
+                            editable={!loading}
                             value={cloudRecoveryPhrase}
                             onChangeText={(value) => {
+                                if (recoverySession.current && value.trim()) {
+                                    setSnapshots([]);
+                                    clearBackupSelection();
+                                }
                                 setCloudRecoveryPhrase(value);
                                 setFieldErrors((current) => ({
                                     ...current,

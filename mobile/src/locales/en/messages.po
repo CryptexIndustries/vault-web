@@ -2777,6 +2777,10 @@ msgstr "Could not test this server. Check its configuration."
 msgid "Could not unlink connection"
 msgstr "Could not unlink connection"
 
+#: src/components/vault-manager/unlock-tab.tsx
+msgid "Could not unlock this vault. Try again."
+msgstr "Could not unlock this vault. Try again."
+
 #: app/(app)/(tabs)/devices.tsx
 msgid "Could not update the account device."
 msgstr "Could not update the account device."

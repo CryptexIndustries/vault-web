@@ -9,7 +9,7 @@ import {
     Vault as VaultProto,
 } from "@cryptex-industries/vault-core/proto";
 import { Vault } from "@cryptex-industries/vault-core/vault-utils/vault";
-import { VaultMetadata } from "@/app_lib/vault-utils/storage";
+import { listVaults, VaultMetadata } from "@/app_lib/vault-utils/storage";
 import { UnlockTab } from "@/components/vault-manager/unlock-tab";
 import {
     unlockedVaultAtom,
@@ -31,12 +31,16 @@ jest.mock("react-native", () => ({
     Alert: { alert: jest.fn() },
     Platform: { OS: "ios" },
 }));
+let mockBlur: (() => void) | undefined;
 jest.mock("expo-router", () => ({
     router: { replace: jest.fn() },
-    useFocusEffect: (callback: () => void) => {
+    useFocusEffect: (callback: () => () => void) => {
         const { useEffect } =
             jest.requireActual<typeof import("react")>("react");
-        useEffect(callback, [callback]);
+        useEffect(() => {
+            mockBlur = callback();
+            return mockBlur;
+        }, [callback]);
     },
 }));
 jest.mock("lucide-react-native", () => ({
@@ -47,7 +51,7 @@ jest.mock("lucide-react-native", () => ({
 }));
 jest.mock("@/app_lib/vault-utils/storage", () => ({
     VaultMetadata: class {},
-    listVaults: async () => [mockMetadata, mockOtherMetadata],
+    listVaults: jest.fn(async () => [mockMetadata, mockOtherMetadata]),
     deleteVault: jest.fn(),
 }));
 jest.mock("@/utils/atoms", () => {
@@ -135,6 +139,7 @@ jest.mock("@/components/keyboard-scroll", () => ({
 }));
 
 const mockSave = jest.fn<(...args: unknown[]) => Promise<void>>();
+const mockDecrypt = jest.fn<VaultMetadata["decryptVault"]>();
 const mockMetadata = Object.assign(new VaultMetadata(), {
     DBIndex: 7,
     Name: "Stored vault",
@@ -144,6 +149,7 @@ const mockMetadata = Object.assign(new VaultMetadata(), {
         HeaderIV: "Ag==",
     }),
     save: mockSave,
+    decryptVault: mockDecrypt,
 });
 const mockOtherMetadata = Object.assign(new VaultMetadata(), {
     DBIndex: 8,
@@ -292,6 +298,45 @@ it("installs the biometric session only after the generated keys are saved", asy
     expect(vaultStore.get(unlockedVaultMetadataAtom)).toBe(mockMetadata);
     expect(vaultStore.get(unlockedVaultAtom)).toBeInstanceOf(Vault);
     expect(router.replace).toHaveBeenCalledWith("/(app)/(tabs)/vault");
+});
+
+it("ignores repeat password submissions and a result after switching tabs", async () => {
+    let finish!: () => void;
+    mockDecrypt.mockImplementationOnce(
+        () =>
+            new Promise((resolve) => {
+                finish = () =>
+                    resolve(ok({ vault: new Vault(), dek: mockDek }));
+            }),
+    );
+    const field = renderer!.root.findByProps({
+        testID: "unlock-master-password",
+    });
+    await act(async () => field.props.onChangeText("password"));
+    await act(async () => field.props.onSubmitEditing());
+    await act(async () => field.props.onSubmitEditing());
+    expect(mockDecrypt).toHaveBeenCalledTimes(1);
+    await act(async () => mockBlur?.());
+    await act(async () => finish());
+    expect(getVaultDEKFromSession().isErr()).toBe(true);
+    expect(router.replace).not.toHaveBeenCalled();
+});
+
+it("retries with the saved vault after an upgrade fails to save", async () => {
+    mockDecrypt.mockRejectedValueOnce(new Error("save failed"));
+    const saved = Object.assign(new VaultMetadata(), mockMetadata, {
+        decryptVault: async () => ok({ vault: new Vault(), dek: mockDek }),
+    });
+    jest.mocked(listVaults).mockResolvedValueOnce([saved]);
+    const field = renderer!.root.findByProps({
+        testID: "unlock-master-password",
+    });
+    await act(async () => field.props.onChangeText("password"));
+    await act(async () => field.props.onSubmitEditing());
+    expect(feedback).toHaveBeenCalled();
+    await act(async () => field.props.onSubmitEditing());
+    expect(router.replace).toHaveBeenCalledWith("/(app)/(tabs)/vault");
+    expect(vaultStore.get(unlockedVaultMetadataAtom)).toBe(saved);
 });
 
 it("opens the biometric session without saving when synchronization keys already exist", async () => {

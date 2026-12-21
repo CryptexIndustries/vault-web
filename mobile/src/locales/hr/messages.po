@@ -2777,6 +2777,10 @@ msgstr "Nije moguće testirati ovaj poslužitelj. Provjeri njegovu konfiguraciju
 msgid "Could not unlink connection"
 msgstr "Uklanjanje veze nije uspjelo"
 
+#: src/components/vault-manager/unlock-tab.tsx
+msgid "Could not unlock this vault. Try again."
+msgstr "Otključavanje ovog trezora nije uspjelo. Pokušaj ponovno."
+
 #: app/(app)/(tabs)/devices.tsx
 msgid "Could not update the account device."
 msgstr "Ažuriranje uređaja na računu nije uspjelo."

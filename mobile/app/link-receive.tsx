@@ -1,4 +1,3 @@
-import { vars } from "nativewind";
 import {
     useCallback,
     useEffect,
@@ -8,16 +7,16 @@ import {
 } from "react";
 import {
     AppState,
+    Linking,
     Platform,
     Pressable,
     View,
-    type ViewInstance,
     type TextInputInstance,
 } from "react-native";
 import { router, useNavigation } from "expo-router";
 import { useIsFocused, usePreventRemove } from "expo-router/react-navigation";
 import { useAtomValue, useSetAtom } from "jotai";
-import { FileText, Link2, QrCode } from "lucide-react-native";
+import { QrCode } from "lucide-react-native";
 import * as DocumentPicker from "expo-document-picker";
 import {
     CameraView,
@@ -25,8 +24,7 @@ import {
     type BarcodeScanningResult,
 } from "expo-camera";
 import { ulid } from "ulidx";
-import type { MessageDescriptor } from "@lingui/core";
-import { msg, plural } from "@lingui/core/macro";
+import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 
 import { type ChunkedQRCodeProgress } from "@ui/lib/chunked-qr";
@@ -51,12 +49,12 @@ import {
 } from "@cryptex-industries/vault-core/vault-utils/vault";
 import {
     establishOnlineServicesSession,
+    logoutOnlineServicesSession,
     setOnlineServicesSessionIdentityTransition,
     syncOnlineServicesRemoteConfiguration,
 } from "@/app_lib/auth-session";
 import { deleteOnlineServicesAccount } from "@/app_lib/online-services-account";
 import * as VaultUtilTypes from "@cryptex-industries/vault-core/proto";
-import { LINK_FILE_EXTENSION } from "@cryptex-industries/vault-core/consts";
 import { base64ToUint8 } from "@cryptex-industries/vault-core/encoding";
 import { readPickedImportFile } from "@/utils/mobile-import-picker";
 import { ensureSecretTempFilesReady } from "@/utils/secret-temp-files";
@@ -69,8 +67,14 @@ import {
     setOnlineServicesData,
     unlockedVaultAtom,
     unlockedVaultMetadataAtom,
+    vaultStore,
 } from "@/utils/atoms";
-import { setVaultDEKInSessionForMetadata } from "@/utils/vault-session";
+import {
+    getVaultSessionGeneration,
+    isSameActiveVaultSession,
+    setVaultDEKInSessionForMetadata,
+} from "@/utils/vault-session";
+import { holdAutoLock } from "@/utils/session-timeout";
 import { persistVaultMutation } from "@/utils/vault-mutations";
 import {
     createLinkedVaultEnvelope,
@@ -80,6 +84,8 @@ import {
     ensureActiveVaultSyncKeyMaterial,
     mergeReceivedVaultIntoActive,
     receiverSyncKeyMaterial,
+    type ReceiveMergeSummary,
+    type ReceiverSyncKeyMaterial,
 } from "@/utils/link-merge";
 import { decodeReceivedVault } from "@/utils/received-vault";
 import { linkingLogText } from "@/utils/linking-messages";
@@ -87,34 +93,26 @@ import { onlineServicesLog } from "@/utils/logging";
 import { Screen } from "@/components/screen";
 import {
     UnlockedButton,
+    UnlockedDialogTitle,
     UnlockedInput,
     UnlockedLabel,
     UnlockedText,
+    VaultLockScreen,
 } from "@/components/unlocked/unlocked-ui";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Text } from "@/components/ui/text";
 import { InlineNotice } from "@/components/inline-notice";
 import { InvitationHeader } from "@/components/invitation-header";
 import { LinkResult } from "@/components/link-result";
-import { useSnackbar } from "@/components/snackbar";
+import { showBackgroundSnackbar, useSnackbar } from "@/components/snackbar";
+import { VaultEntryFieldError } from "@/components/vault-entry-ui";
 import {
-    VaultEntryAction,
-    VaultEntryAssurance,
-    VaultEntryFieldError,
-    VaultEntryHeader,
-    VaultEntryNotice,
-    VaultEntrySteps,
-} from "@/components/vault-entry-ui";
-import {
-    LinkActivityLog,
+    LinkingFailure,
     LinkingProgress,
+    LinkNote,
     type LinkActivityEntry,
-    type LinkFailure,
-    type LinkProgressItem,
+    type LinkStep,
 } from "@/components/linking-progress";
-import { Icon } from "@/components/ui/icon";
+import { VerificationWordsInput } from "@/components/verification-words-input";
 import { PasswordStrengthMeter } from "@/components/vault/password-strength-meter";
 import { SecretReveal } from "@/components/vault-security/secret-reveal";
 import {
@@ -125,8 +123,23 @@ import {
 import { useVaultScreenPrivacy } from "@/hooks/use-vault-screen-privacy";
 import { useAutoLock } from "@/hooks/use-auto-lock";
 import { vaultLockStateAtom } from "@/utils/vault-lock";
-import { VaultLockScreen } from "@/components/unlocked/unlocked-ui";
 import { shouldCancelReceiveLinkOnBackground } from "@/utils/link-receive-background";
+import {
+    causeForError,
+    causeForLinkingCode,
+    causeForSignInError,
+    LINK_LOCK_HOLD_MS,
+    receiveNextStep,
+    technicalText,
+    type LinkFailure,
+    type LinkFailureCause,
+    type ReceiveNextStep,
+} from "@/utils/link-failure";
+import {
+    readVerificationWords,
+    VERIFICATION_WORD_COUNT,
+} from "@/utils/verification-words";
+import { colors } from "@/theme";
 import {
     Dialog,
     DialogContent,
@@ -135,11 +148,9 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
-import { useScrollToNode } from "@/components/keyboard-scroll";
 
 type Stage =
     | "input"
-    | "confirm-merge"
     | "linking"
     | "passphrase"
     | "recovery"
@@ -156,24 +167,6 @@ type ConfirmRequest = {
     onConfirm?: () => void;
 };
 
-type Invitation =
-    | { source: "scan"; base64: string; label: string }
-    | { source: "paste"; base64: string; label: string }
-    | { source: "file"; bytes: Uint8Array; label: string };
-
-type PendingSyncKeys = {
-    signingPublicKey: string;
-    signingPrivateKey: string;
-    kemPublicKey: string;
-    kemPrivateKey: string;
-};
-
-type MergeSummary = {
-    credentialsAdded: number;
-    credentialsSkipped: number;
-    devicesAdded: number;
-};
-
 type OsOverwriteChoice = "cancel" | "keep" | "delete";
 
 type PendingLinkedSave = {
@@ -183,79 +176,36 @@ type PendingLinkedSave = {
     dek: CryptoKey;
 };
 
-type ReceiveProgressKey =
-    | "invitation"
-    | "keys"
-    | "signaling"
-    | "connection"
-    | "authentication"
-    | "transfer"
-    | "cleanup";
-
-const RECEIVE_PROGRESS: Array<{
-    key: ReceiveProgressKey;
-    title: MessageDescriptor;
-    detail: MessageDescriptor;
-}> = [
+const RECEIVE_PROGRESS: LinkStep[] = [
     {
-        key: "invitation",
         title: msg`Open the invitation`,
-        detail: msg`Decrypting and validating the invitation.`,
+        detail: msg`Getting this device ready.`,
     },
     {
-        key: "keys",
-        title: msg`Prepare this device`,
-        detail: msg`Preparing local signing and post-quantum keys.`,
+        title: msg`Find the other device`,
+        detail: msg`Waiting for it to answer.`,
     },
     {
-        key: "signaling",
-        title: msg`Find the sending device`,
-        detail: msg`Keep the linking screen open on your sending device until the transfer finishes.`,
+        title: msg`Connect privately`,
+        detail: msg`Setting up a direct, encrypted connection.`,
     },
     {
-        key: "connection",
-        title: msg`Open a private connection`,
-        detail: msg`Negotiating the direct WebRTC connection.`,
-    },
-    {
-        key: "authentication",
-        title: msg`Authenticate key exchange`,
-        detail: msg`Verifying the sender and exchanging sync keys.`,
-    },
-    {
-        key: "transfer",
-        title: msg`Receive and verify your vault`,
-        detail: msg`Receiving, authenticating, and decrypting the transfer.`,
-    },
-    {
-        key: "cleanup",
-        title: msg`Finish the connection`,
-        detail: msg`Closing the private connection before local setup.`,
+        title: msg`Receive your vault`,
+        detail: msg`Receiving the vault and checking it.`,
     },
 ];
+const STEP = { invitation: 0, find: 1, connect: 2, receive: 3 };
 
-const INITIAL_PROGRESS = Object.fromEntries(
-    RECEIVE_PROGRESS.map(({ key }) => [key, "pending"]),
-) as Record<ReceiveProgressKey, LinkProgressItem["state"]>;
-
-function progressKeyForStep(
-    step: LinkingProcessStep,
-): ReceiveProgressKey | null {
+function receiveStep(step: LinkingProcessStep): number {
     switch (step) {
         case LinkingProcessStep.Signaling:
         case LinkingProcessStep.SignalingWaitingOtherDevice:
-            return "signaling";
+            return STEP.find;
         case LinkingProcessStep.DirectConnection:
-            return "connection";
-        case LinkingProcessStep.SyncKeyExchange:
-            return "authentication";
-        case LinkingProcessStep.VaultTransfer:
-        case LinkingProcessStep.VaultSave:
-            return "transfer";
-        case LinkingProcessStep.DirectConnectionCleanup:
-            return "cleanup";
         case LinkingProcessStep.SignalingCleanup:
-            return null;
+            return STEP.connect;
+        default:
+            return STEP.receive;
     }
 }
 
@@ -309,22 +259,13 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
     }, [navigation, cancelScan]);
     const [mnemonic, setMnemonic] = useState("");
     const [pasteDraft, setPasteDraft] = useState("");
-    const [invitation, setInvitation] = useState<Invitation | null>(null);
+    const [invitation, setInvitation] = useState<LinkingPackage | null>(null);
     const [stage, setStage] = useState<Stage>("input");
     const [validatingInvitation, setValidatingInvitation] = useState(false);
-    const [statusMessage, setStatusMessage] = useState("");
-    const [error, setError] = useState("");
     const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(
         null,
     );
-    const { show: notify } = useSnackbar("link-receive", unlocked);
-    // Inside the unlocked app, problems are reported in a snackbar instead of
-    // an inline notice; the locked flow keeps its inline messages.
-    useEffect(() => {
-        if (!unlocked || !error) return;
-        notify(error);
-        setError("");
-    }, [unlocked, error, notify]);
+    const { show: notify } = useSnackbar("link-receive");
     const [fieldErrors, setFieldErrors] = useState({
         paste: "",
         mnemonic: "",
@@ -350,23 +291,28 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
     const [hasUnsavedReceivedVault, setHasUnsavedReceivedVault] =
         useState(false);
     const [allowNavigation, setAllowNavigation] = useState(false);
-    const [mergeSummary, setMergeSummary] = useState<MergeSummary | null>(null);
+    const [mergeSummary, setMergeSummary] =
+        useState<ReceiveMergeSummary | null>(null);
     const [osOverwriteOpen, setOsOverwriteOpen] = useState(false);
     const [pendingOsOverwrite, setPendingOsOverwrite] =
         useState<OnlineServices | null>(null);
     const [osOverwriteCanDelete, setOsOverwriteCanDelete] = useState(false);
-    const [linkProgress, setLinkProgress] = useState(INITIAL_PROGRESS);
+    const [step, setStep] = useState(STEP.invitation);
     const [linkActivity, setLinkActivity] = useState<LinkActivityEntry[]>([]);
     const [linkDeadline, setLinkDeadline] = useState<number | null>(null);
-    const [linkFailure, setLinkFailure] = useState<LinkFailure | null>(null);
+    const [failure, setFailure] = useState<
+        (LinkFailure & { next: ReceiveNextStep }) | null
+    >(null);
 
     const controllerRef = useRef<LinkingProcessController | null>(null);
     const receivedVaultRef = useRef<Uint8Array | null>(null);
-    const pendingSyncKeysRef = useRef<PendingSyncKeys | null>(null);
+    const pendingSyncKeysRef = useRef<ReceiverSyncKeyMaterial | null>(null);
     const senderKeyBundleRef = useRef<VaultUtilTypes.SyncKeyBundle | null>(
         null,
     );
     const onlineServicesRef = useRef<OnlineServices | null>(null);
+    /** An Online Services invitation. The sender removes its device on failure. */
+    const invitationHasDeviceRef = useRef(false);
     const completedRef = useRef(false);
     const failedRef = useRef(false);
     const osOverwriteResolverRef = useRef<
@@ -384,8 +330,6 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
     const vaultNameRef = useRef<TextInputInstance>(null);
     const passwordRef = useRef<TextInputInstance>(null);
     const confirmRef = useRef<TextInputInstance>(null);
-    const generalErrorRef = useRef<ViewInstance>(null);
-    const scrollToNode = useScrollToNode();
 
     const beginSessionTransition = (attempt: number) => {
         if (!mergeMode) return;
@@ -404,11 +348,6 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
         const attempt = sessionTransitionAttemptRef.current;
         if (attempt != null) finishSessionTransition(attempt);
     };
-
-    useEffect(() => {
-        if (!error) return;
-        requestAnimationFrame(() => scrollToNode(generalErrorRef.current, 48));
-    }, [error, scrollToNode]);
 
     const setFieldError = (
         field: keyof typeof fieldErrors,
@@ -460,6 +399,7 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
             linkAttemptRef.current += 1;
             controllerRef.current?.abortWaitingForDevice();
             controllerRef.current = null;
+            forgetInvitationSession();
             receivedVaultRef.current = null;
             pendingLinkedSaveRef.current = null;
             if (osOverwriteResolverRef.current) {
@@ -467,7 +407,15 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
                 osOverwriteResolverRef.current = null;
             }
         };
+        // forgetInvitationSession only uses refs and stores.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [mergeMode]);
+
+    useEffect(() => {
+        // A lock would break the link or undo the merge.
+        if (mergeMode && stage === "linking")
+            return holdAutoLock(LINK_LOCK_HOLD_MS);
+    }, [mergeMode, stage]);
 
     useEffect(() => {
         const subscription = AppState.addEventListener("change", (state) => {
@@ -480,16 +428,18 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
             )
                 return;
             linkAttemptRef.current += 1;
-            controllerRef.current?.abortWaitingForDevice();
-            controllerRef.current = null;
+            if (validatingInvitation) {
+                // Nothing has been contacted yet, so the words can stay.
+                setValidatingInvitation(false);
+                setStage("input");
+                finishCurrentSessionTransition();
+                return;
+            }
             receivedVaultRef.current = null;
             setHasUnsavedReceivedVault(false);
-            finishCurrentSessionTransition();
-            failedRef.current = true;
-            setValidatingInvitation(false);
-            setStage("failed");
-            setError(
-                t`Live transfer stopped while the app was in the background. Start again.`,
+            failLinking(
+                "left-app",
+                t`Live transfer stopped while the app was in the background.`,
             );
         });
         return () => subscription.remove();
@@ -498,17 +448,17 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
     }, [validatingInvitation]);
 
     const acceptInvitation = (
-        candidate: Invitation,
-        onInvalid: (message: string) => void = setError,
+        data: string | Uint8Array,
+        onInvalid: (message: string) => void = notify,
     ) => {
         try {
             let parsed: LinkingPackage;
-            if (candidate.source === "file") {
-                parsed = LinkingPackage.fromBinary(candidate.bytes);
-            } else {
-                const result = LinkingPackage.fromBase64(candidate.base64);
+            if (typeof data === "string") {
+                const result = LinkingPackage.fromBase64(data);
                 if (result.isErr()) throw new Error(result.error);
                 parsed = result.value;
+            } else {
+                parsed = LinkingPackage.fromBinary(data);
             }
             if (
                 parsed.Blob.length === 0 ||
@@ -517,18 +467,17 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
             ) {
                 throw new Error("LINK_INVITATION_FIELDS_INVALID");
             }
-            setInvitation(candidate);
+            // A file can finish loading after the user picks another invitation.
+            setInvitation((current) => current ?? parsed);
             setMethod(null);
-            setError("");
             return true;
         } catch {
-            onInvalid(t`This is not a valid Cryptex Vault link invitation.`);
+            onInvalid(t`This isn't a Cryptex Vault invitation.`);
             return false;
         }
     };
 
     const pickLinkFile = async () => {
-        setError("");
         setMethod("file");
         try {
             await ensureSecretTempFilesReady();
@@ -540,83 +489,58 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
                 setMethod(null);
                 return;
             }
-            const asset = result.assets[0];
-            const picked = await readPickedImportFile(asset);
-            const name = asset.name ?? `link.${LINK_FILE_EXTENSION}`;
-            if (
-                acceptInvitation({
-                    source: "file",
-                    bytes: picked.bytes,
-                    label: name,
-                })
-            ) {
+            const picked = await readPickedImportFile(result.assets[0]);
+            if (acceptInvitation(picked.bytes)) {
                 setPasteDraft("");
             } else {
                 setMethod(null);
             }
         } catch {
-            setError(t`Could not read this link file.`);
+            notify(t`Could not read this file.`);
             setMethod(null);
         }
     };
 
-    const startScan = async (clearErrors = true) => {
+    const startScan = async () => {
         cancelScan();
         setScanEpoch((epoch) => epoch + 1);
         scanSessionRef.current = createQrScanSession(
             setQrChunkProgress,
             (base64) => {
                 if (!navigation.isFocused()) return;
-                if (
-                    !acceptInvitation(
-                        { source: "scan", base64, label: t`Scanned QR code` },
-                        setCameraError,
-                    )
-                )
-                    return;
-                setCameraError("");
-                setStatusMessage("");
-                setMethod(null);
+                acceptInvitation(base64, setCameraError);
             },
         );
-        if (clearErrors) {
-            setError("");
-            setCameraError("");
-        }
+        setCameraError("");
         setMethod("scan");
         // The user may have allowed camera access in system settings.
         if (!permission?.granted) await requestPermission();
     };
 
-    // An unlocked vault opens straight into the scanner; file and paste are
-    // the fallbacks. Coming back from either one restarts the camera.
+    // On the locked tab, wait for a tap before asking for camera access.
+    const opensCamera = unlocked || !!permission?.granted;
     useEffect(() => {
-        if (!unlocked || stage !== "input" || invitation || method !== null)
+        if (!opensCamera || stage !== "input" || invitation || method !== null)
             return;
         if (!isFocused) return;
-        void startScan(false);
+        void startScan();
         // startScan is recreated every render; the guards above decide when to run.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [unlocked, stage, invitation, method, isFocused]);
+    }, [opensCamera, stage, invitation, method, isFocused]);
 
     const usePastedInvitation = () => {
         const base64 = pasteDraft.trim();
         if (!base64) {
             setFieldError(
                 "paste",
-                t`Paste the invitation data from the sending device.`,
+                t`Paste the invitation from your other device.`,
                 pasteRef,
             );
             return;
         }
         if (
-            !acceptInvitation(
-                {
-                    source: "paste",
-                    base64,
-                    label: t`Pasted link data`,
-                },
-                (message) => setFieldError("paste", message, pasteRef),
+            !acceptInvitation(base64, (message) =>
+                setFieldError("paste", message, pasteRef),
             )
         )
             return;
@@ -631,25 +555,7 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
         scanSession?.scan(result.data);
     };
 
-    const getLinkingPackage = (): LinkingPackage => {
-        if (!invitation) {
-            throw new Error(t`Choose a link invitation.`);
-        }
-        if (invitation.source === "file") {
-            return LinkingPackage.fromBinary(invitation.bytes);
-        }
-        const parsed = LinkingPackage.fromBase64(invitation.base64);
-        if (parsed.isErr()) {
-            throw new Error(t`Invalid link package data.`);
-        }
-        return parsed.value;
-    };
-
-    const appendLinkActivity = (
-        message: string,
-        type: LinkActivityEntry["type"] = "info",
-        timestamp = Date.now(),
-    ) => {
+    const appendLinkActivity = (message: string, timestamp = Date.now()) => {
         const startedAt = linkStartedAtRef.current || timestamp;
         const id = ++linkActivityIdRef.current;
         setLinkActivity((current) => [
@@ -661,37 +567,63 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
                     Math.floor((timestamp - startedAt) / 1000),
                 ),
                 message,
-                type,
             },
         ]);
     };
 
-    const setProgressState = (
-        key: ReceiveProgressKey,
-        state: LinkProgressItem["state"],
+    // Restore the vault's session unless it now uses the invitation's device.
+    const forgetInvitationSession = () => {
+        const deviceId = onlineServicesRef.current?.DeviceId;
+        const vault = vaultStore.get(unlockedVaultAtom);
+        if (
+            !deviceId ||
+            vault.OnlineServices?.DeviceId === deviceId ||
+            onlineServicesStore.get(onlineServicesDataAtom)?.deviceId !==
+                deviceId
+        )
+            return;
+        void logoutOnlineServicesSession();
+        if (Vault.isOnlineServicesBound(vault))
+            void establishOnlineServicesSession({
+                deviceId: vault.OnlineServices.DeviceId,
+                privateKeyJWK: vault.OnlineServices.PrivateKeyJWK,
+            }).catch((error) =>
+                onlineServicesLog.warn("Could not sign in again", { error }),
+            );
+    };
+
+    const failLinking = (
+        cause: LinkFailureCause,
+        technical: string,
+        message?: string,
     ) => {
-        setLinkProgress((current) => {
-            // Connection-state callbacks may arrive after the protocol milestone.
-            if (current[key] === "completed" && state === "active")
-                return current;
-            return { ...current, [key]: state };
+        finishCurrentSessionTransition();
+        failedRef.current = true;
+        controllerRef.current?.abortWaitingForDevice();
+        controllerRef.current = null;
+        appendLinkActivity(technical);
+        const next = receiveNextStep({
+            mergePending: receivedVaultRef.current !== null,
+            usesOnlineServicesDevice: invitationHasDeviceRef.current,
         });
+        if (next !== "retry-merge") forgetInvitationSession();
+        setFailure({ cause, technical, message, next });
+        setStage("failed");
     };
 
     const technicalErrorForStatus = (status: LinkingProcessStatus) => {
         const log = status.LogMessage;
-        const details = log?.details;
+        if (!log) return t`The linking process reported an error.`;
+        const message = linkingLogText(log);
+        const details = log.details;
         if (details?.type === "connection_state") {
-            const message = log ? linkingLogText(log) : t`Connection error`;
             const state = details.state;
             return t`${message}\nConnection state: ${state}`;
         }
         if (details?.type === "vault" || details?.type === "webrtc") {
-            return `${log ? linkingLogText(log) : t`Linking error`}\n${details.error.name}: ${details.error.message}`;
+            return `${message}\n${details.error.name}: ${details.error.message}`;
         }
-        return log
-            ? linkingLogText(log)
-            : t`The linking process reported an error.`;
+        return message;
     };
 
     const confirmOsOverwrite = (incoming: OnlineServices, canDelete: boolean) =>
@@ -715,10 +647,9 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
 
     const sealLinkedVault = async () => {
         if (sealInFlightRef.current) return;
-        setError("");
         const rawVaultBinary = receivedVaultRef.current;
         if (!rawVaultBinary) {
-            setError(t`No vault data to save.`);
+            notify(t`No vault data to save.`);
             return;
         }
         const next = {
@@ -807,6 +738,8 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
             if (dekRes.isErr()) {
                 throw new Error(t`Could not verify the new local vault.`);
             }
+            // Discarded while it was being encrypted.
+            if (receivedVaultRef.current !== rawVaultBinary) return;
 
             pendingLinkedSaveRef.current = {
                 metadata,
@@ -821,7 +754,7 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
             setSaveWarning("");
             setStage("recovery");
         } catch (e) {
-            setError(
+            notify(
                 e instanceof Error
                     ? e.message
                     : t`Failed to save linked vault.`,
@@ -844,7 +777,6 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
         }
         saveInFlightRef.current = true;
         setSaving(true);
-        setError("");
         try {
             const dbIndex = await saveVault(
                 pending.metadata.DBIndex,
@@ -906,7 +838,7 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
                 router.replace("/(app)/(tabs)/vault");
             });
         } catch (saveError) {
-            setError(
+            notify(
                 saveError instanceof Error
                     ? saveError.message
                     : t`Failed to save linked vault.`,
@@ -917,18 +849,14 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
         }
     };
 
-    const finishWithMerge = async (attempt = linkAttemptRef.current) => {
+    const finishWithMerge = async (attempt: number) => {
         const rawVaultBinary = receivedVaultRef.current;
         const senderBundle = senderKeyBundleRef.current;
         if (!rawVaultBinary || !senderBundle) {
-            finishSessionTransition(attempt);
-            setStage("failed");
-            setError(t`No vault data received.`);
-            setLinkProgress((current) => ({ ...current, transfer: "error" }));
-            setLinkFailure({
-                message: t`No vault data received.`,
-                technical: t`Vault transfer completed without usable vault data or sender key material.`,
-            });
+            failLinking(
+                "connection-lost",
+                t`Vault transfer completed without usable vault data or sender key material.`,
+            );
             return;
         }
         try {
@@ -939,71 +867,50 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
             });
             finishSessionTransition(attempt);
             if (onlineServicesRef.current) {
-                // Authentication happened before the incoming binding existed in
-                // the active vault. Refresh the live signaling configuration now
-                // so this unlocked session can connect without a lock/unlock cycle.
-                await syncOnlineServicesRemoteConfiguration();
+                // Sign-in preceded the merge. Refresh so sync can start without another unlock.
+                await syncOnlineServicesRemoteConfiguration().catch((error) =>
+                    onlineServicesLog.warn(
+                        "Could not refresh the account after linking",
+                        { error },
+                    ),
+                );
             }
             receivedVaultRef.current = null;
             setHasUnsavedReceivedVault(false);
             setMergeSummary(summary);
             setStage("done");
-            const { credentialsAdded, devicesAdded, credentialsSkipped } =
-                summary;
-            setStatusMessage(
-                t`Merged ${plural(credentialsAdded, { one: "# credential", other: "# credentials" })} and ${plural(devicesAdded, { one: "# device", other: "# devices" })}. Skipped ${credentialsSkipped} existing.`,
-            );
         } catch (e) {
-            finishSessionTransition(attempt);
-            setStage("failed");
-            const message =
-                e instanceof Error
-                    ? e.message
-                    : t`Failed to merge linked vault.`;
-            setError(message);
-            setLinkProgress((current) => ({ ...current, transfer: "error" }));
-            setLinkFailure({
-                message,
-                technical:
-                    e instanceof Error ? `${e.name}: ${e.message}` : String(e),
-            });
-            appendLinkActivity(message, "error");
+            failLinking("merge-failed", technicalText(e));
         }
     };
 
     const runLinking = async () => {
+        if (!invitation) return;
         const attempt = ++linkAttemptRef.current;
-        setError("");
-        setCameraError("");
         setMergeSummary(null);
-        if (mnemonic.trim().split(/\s+/).length < 12) {
+        const words = readVerificationWords(mnemonic);
+        if (!words.complete) {
             setFieldError(
                 "mnemonic",
-                t`Enter all twelve verification words from the sending device.`,
+                words.unknown
+                    ? ""
+                    : words.tooMany
+                      ? t`There are only ${VERIFICATION_WORD_COUNT} words. Remove the extra ones.`
+                      : t`Enter all ${VERIFICATION_WORD_COUNT} words.`,
                 mnemonicRef,
-            );
-            return;
-        }
-        if (!invitation) {
-            setError(
-                t`Scan a QR code, paste link data, or choose a link file.`,
             );
             return;
         }
 
         setValidatingInvitation(true);
         let invitationOpened = false;
-        let wrongWords = false;
-        setStatusMessage(t`Checking verification words…`);
+        let signingIn = false;
+        let accountMessage: string | undefined;
         linkStartedAtRef.current = Date.now();
         setLinkDeadline(null);
         linkActivityIdRef.current = 0;
         setLinkActivity([]);
-        setLinkFailure(null);
-        setLinkProgress({
-            ...INITIAL_PROGRESS,
-            invitation: "active",
-        });
+        setStep(STEP.invitation);
         appendLinkActivity(t`Opening and validating the encrypted invitation.`);
         completedRef.current = false;
         failedRef.current = false;
@@ -1012,26 +919,26 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
         beginSessionTransition(attempt);
 
         try {
-            const linkingPackage = getLinkingPackage();
-            const decrypted = await linkingPackage.decryptPackage(
-                mnemonic.trim(),
-            );
+            const decrypted = await invitation.decryptPackage(words.phrase);
             if (attempt !== linkAttemptRef.current) return;
+            setValidatingInvitation(false);
             if (decrypted.isErr()) {
-                wrongWords = true;
-                throw new Error(
-                    t`Wrong verification words or corrupt invitation.`,
+                finishSessionTransition(attempt);
+                setStage("input");
+                setFieldError(
+                    "mnemonic",
+                    t`These words don't match the invitation. Check them on your other device.`,
+                    mnemonicRef,
                 );
+                return;
             }
             invitationOpened = true;
-            setValidatingInvitation(false);
             setStage("linking");
-            setProgressState("invitation", "completed");
-            setProgressState("keys", "active");
             appendLinkActivity(
                 t`Invitation opened. Preparing this device's keys.`,
             );
             const linkingBlob = decrypted.value;
+            invitationHasDeviceRef.current = linkingBlob.OnlineServices != null;
             if (
                 !linkingBlob.SenderKeyBundle?.SyncSigningPublicKey ||
                 !linkingBlob.SenderKeyBundle.SyncKemPublicKey
@@ -1074,12 +981,12 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
                     if (choice === "cancel") {
                         finishSessionTransition(attempt);
                         setStage("input");
-                        setStatusMessage("");
-                        setError(t`Linking cancelled.`);
+                        notify(t`Linking cancelled.`);
                         return;
                     }
                     if (choice === "delete") {
-                        setStatusMessage(t`Deleting this device's account…`);
+                        appendLinkActivity(t`Deleting this device's account…`);
+                        accountMessage = t`This device's account could not be deleted.`;
                         // Refresh is paused during the link, and the session may
                         // have expired while the prompt was open.
                         await establishOnlineServicesSession({
@@ -1088,11 +995,19 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
                                 unlockedVault.OnlineServices.PrivateKeyJWK,
                         });
                         if (attempt !== linkAttemptRef.current) return;
+                        const session = getVaultSessionGeneration();
                         // Signing in may have added an ML-DSA seed to the key.
                         await deleteOnlineServicesAccount(
                             getUnlockedVault().OnlineServices!.PrivateKeyJWK,
                         );
-                        if (attempt !== linkAttemptRef.current) return;
+                        // Unbind even if linking was cancelled, unless a newer
+                        // link has already given this vault another account.
+                        if (
+                            !isSameActiveVaultSession(session) ||
+                            getUnlockedVault().OnlineServices?.DeviceId !==
+                                unlockedVault.OnlineServices.DeviceId
+                        )
+                            return;
                         const unbound = await persistVaultMutation(
                             "vault.account",
                             (currentVault) => {
@@ -1105,11 +1020,16 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
                             },
                         );
                         if (unbound.isErr()) {
-                            throw new Error(
-                                t`The account was deleted, but this vault could not be updated. Try linking again.`,
-                            );
+                            accountMessage = t`This device's account was deleted, but this vault could not be updated. Link it again to finish.`;
+                            throw new Error(unbound.error);
                         }
+                        clearOnlineServicesSession();
+                        accountMessage = undefined;
                         appendLinkActivity(t`Deleted this device's account.`);
+                        if (attempt !== linkAttemptRef.current)
+                            showBackgroundSnackbar(
+                                t`Deleted this device's account.`,
+                            );
                     }
                 }
 
@@ -1120,13 +1040,14 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
                     sessionExpiresAt: null,
                     remoteData: null,
                 });
+                onlineServicesRef.current = incomingOs;
+                signingIn = true;
                 await establishOnlineServicesSession({
                     deviceId: linkingBlob.OnlineServices.DeviceId,
                     privateKeyJWK: linkingBlob.OnlineServices.PrivateKeyJWK,
                 });
+                signingIn = false;
                 if (attempt !== linkAttemptRef.current) return;
-                onlineServicesRef.current = incomingOs;
-                setStatusMessage(t`Online Services authenticated. Connecting…`);
             } else {
                 if (attempt !== linkAttemptRef.current) return;
                 onlineServicesRef.current = null;
@@ -1149,7 +1070,6 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
             if (attempt !== linkAttemptRef.current) return;
             senderKeyBundleRef.current = senderKeyBundle;
             pendingSyncKeysRef.current = receiverSyncKeys;
-            setProgressState("keys", "completed");
             appendLinkActivity(
                 t`Local signing and post-quantum keys are ready.`,
             );
@@ -1160,46 +1080,24 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
                 if (status.Deadline !== undefined)
                     setLinkDeadline(status.Deadline);
                 if (status.LogMessage?.message) {
-                    const message = linkingLogText(status.LogMessage);
-                    setStatusMessage(message);
                     appendLinkActivity(
-                        message,
-                        status.LogMessage.type,
+                        linkingLogText(status.LogMessage),
                         status.LogMessage.timestamp,
                     );
                 }
-                const progressKey = progressKeyForStep(status.Step);
-                if (progressKey) {
-                    if (
-                        status.State === LinkingProcessState.Active &&
-                        !(progressKey === "transfer" && !status.LogMessage)
-                    ) {
-                        setProgressState(progressKey, "active");
-                    } else if (
-                        status.State === LinkingProcessState.Completed &&
-                        status.Step !== LinkingProcessStep.Signaling
-                    ) {
-                        setProgressState(progressKey, "completed");
-                    } else if (status.State === LinkingProcessState.Error) {
-                        setProgressState(progressKey, "error");
-                    }
+                if (status.State === LinkingProcessState.Error) {
+                    // The vault is already here, so a late error changes nothing.
+                    if (receivedVaultRef.current) return;
+                    failLinking(
+                        causeForLinkingCode(status.LogMessage?.code),
+                        technicalErrorForStatus(status),
+                    );
+                    return;
                 }
-                if (
-                    status.State === LinkingProcessState.Error &&
-                    !failedRef.current
-                ) {
-                    finishSessionTransition(attempt);
-                    failedRef.current = true;
-                    controllerRef.current?.abortWaitingForDevice();
-                    controllerRef.current = null;
-                    setStage("failed");
-                    const message = t`The live transfer stopped. Keep the linking screen open on your sending device and try again.`;
-                    setError(message);
-                    setLinkFailure({
-                        message,
-                        technical: technicalErrorForStatus(status),
-                    });
-                }
+                // Connection events can arrive after the next step started.
+                setStep((current) =>
+                    Math.max(current, receiveStep(status.Step)),
+                );
                 if (
                     status.Step === LinkingProcessStep.VaultTransfer &&
                     status.State === LinkingProcessState.Completed &&
@@ -1207,11 +1105,7 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
                 ) {
                     receivedVaultRef.current = status.VaultBinaryData;
                     setHasUnsavedReceivedVault(true);
-                    setStatusMessage(
-                        mergeMode
-                            ? t`Vault received. Preparing merge…`
-                            : t`Vault received. Set up its local password and protection.`,
-                    );
+                    setLinkDeadline(null);
                 }
                 if (
                     status.Step ===
@@ -1219,20 +1113,13 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
                     status.State === LinkingProcessState.Completed &&
                     !completedRef.current
                 ) {
-                    if (failedRef.current) return;
                     completedRef.current = true;
                     controllerRef.current = null;
                     if (!receivedVaultRef.current) {
-                        finishSessionTransition(attempt);
-                        failedRef.current = true;
-                        setStage("failed");
-                        setError(t`No vault data received.`);
-                        setProgressState("transfer", "error");
-                        setLinkFailure({
-                            message: t`No vault data received.`,
-                            technical: t`The private connection closed without a verified vault payload.`,
-                        });
-                        appendLinkActivity(t`No vault data received.`, "error");
+                        failLinking(
+                            "connection-lost",
+                            t`The private connection closed without a verified vault payload.`,
+                        );
                         return;
                     }
                     if (mergeMode) {
@@ -1247,7 +1134,7 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
                 linkingBlob,
                 usesOnlineServices,
                 receiverSyncKeys,
-                mnemonic.trim(),
+                words.phrase,
                 onStatusChange,
             );
             if (controllerResult.isErr()) {
@@ -1259,168 +1146,201 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
                 return;
             }
             controllerRef.current = controllerResult.value;
-            setStatusMessage(
-                t`Keep the linking screen open on your sending device until the transfer finishes.`,
-            );
         } catch (e) {
             if (attempt !== linkAttemptRef.current) return;
             finishSessionTransition(attempt);
             setValidatingInvitation(false);
-            setStatusMessage("");
-            const message =
-                e instanceof Error ? e.message : t`Link receive failed.`;
-            if (wrongWords) {
-                // The user fixes this in the field, so report it there.
-                setStage("input");
-                setFieldError("mnemonic", message, mnemonicRef);
-                return;
-            }
-            setError(message);
             if (!invitationOpened) {
                 setStage("input");
+                notify(t`Could not open this invitation.`);
                 return;
             }
-            setStage("failed");
-            setLinkProgress((current) => {
-                const active = RECEIVE_PROGRESS.find(
-                    ({ key }) => current[key] === "active",
-                )?.key;
-                return active ? { ...current, [active]: "error" } : current;
-            });
-            setLinkFailure({
-                message,
-                technical:
-                    e instanceof Error ? `${e.name}: ${e.message}` : String(e),
-            });
-            appendLinkActivity(message, "error");
+            failLinking(
+                signingIn ? causeForSignInError(e) : causeForError(e),
+                technicalText(e),
+                accountMessage,
+            );
         }
     };
 
-    const beginReceive = () => {
-        setError("");
-        if (hasUnsavedReceivedVault) {
-            setConfirmRequest({
-                title: t`Restart live transfer?`,
-                description: t`The received copy has not been saved. Restarting means this copy will be discarded.`,
-                cancelLabel: t`Keep received copy`,
-                confirmLabel: t`Discard and restart`,
-                onConfirm: () => {
-                    finishCurrentSessionTransition();
-                    receivedVaultRef.current = null;
-                    pendingLinkedSaveRef.current = null;
-                    setHasUnsavedReceivedVault(false);
-                    if (mergeMode) setStage("confirm-merge");
-                    else void runLinking();
-                },
-            });
-            return;
-        }
-        void runLinking();
-    };
+    const nothingSaved = mergeMode
+        ? t`Nothing was added to this vault.`
+        : t`No vault was saved on this device.`;
 
-    const abortWaiting = () => {
+    const goBack = () => {
         if (hasUnsavedReceivedVault) {
+            // The merge of a received vault can't be interrupted.
+            if (stage === "linking") return;
             setConfirmRequest({
                 title: t`Discard received vault?`,
                 description: t`This received copy has not been saved. Discarding means you will need to repeat the live transfer.`,
                 cancelLabel: t`Keep setting up`,
                 confirmLabel: t`Discard`,
                 onConfirm: () => {
-                    linkAttemptRef.current += 1;
-                    receivedVaultRef.current = null;
-                    setHasUnsavedReceivedVault(false);
-                    controllerRef.current?.abortWaitingForDevice();
-                    controllerRef.current = null;
-                    setStage("input");
-                    setStatusMessage("");
-                    setError(
-                        t`Received copy discarded. No vault was saved on this device.`,
-                    );
+                    startOver();
+                    notify(nothingSaved);
                 },
             });
-            return;
-        }
-        linkAttemptRef.current += 1;
-        finishCurrentSessionTransition();
-        controllerRef.current?.abortWaitingForDevice();
-        controllerRef.current = null;
-        setStage("input");
-        setStatusMessage("");
-        setError(
-            t`Live transfer cancelled. No vault was saved on this device.`,
-        );
+        } else if (stage === "linking") {
+            startOver();
+            notify(t`Linking cancelled. ${nothingSaved}`);
+        } else if (stage !== "done" && invitation) startOver();
+        else if (embedded) router.replace("/(locked)/unlock" as never);
+        else router.back();
     };
 
-    const useNewInvitation = () => {
+    const startOver = () => {
         linkAttemptRef.current += 1;
         finishCurrentSessionTransition();
         controllerRef.current?.abortWaitingForDevice();
         controllerRef.current = null;
+        forgetInvitationSession();
         receivedVaultRef.current = null;
         pendingLinkedSaveRef.current = null;
         setHasUnsavedReceivedVault(false);
+        setValidatingInvitation(false);
         setInvitation(null);
         setMnemonic("");
+        setPasteDraft("");
+        clearFieldError("mnemonic");
         setMethod(null);
         setStage("input");
-        setStatusMessage("");
-        setError("");
-        setLinkFailure(null);
-        setLinkActivity([]);
-        setLinkProgress({ ...INITIAL_PROGRESS });
+        setFailure(null);
+    };
+
+    const retry = () => {
+        if (!failure) return;
+        if (failure.next === "new-invitation") {
+            startOver();
+            return;
+        }
+        setStage("linking");
+        if (failure.next === "retry-merge") {
+            const attempt = linkAttemptRef.current;
+            beginSessionTransition(attempt);
+            void finishWithMerge(attempt);
+        } else void runLinking();
     };
 
     const cameraActive =
         method === "scan" && permission?.granted && !cameraError && isFocused;
     const qrReceived = qrChunkProgress?.received ?? 0;
     const qrTotal = qrChunkProgress?.total ?? 0;
-    const invitationLabel = invitation?.label ?? "";
-    const credentialsAdded = mergeSummary?.credentialsAdded ?? 0;
-    const credentialsSkipped = mergeSummary?.credentialsSkipped ?? 0;
-    const devicesAdded = mergeSummary?.devicesAdded ?? 0;
-    const linkSteps = [
-        t({ message: "Invitation", comment: "Link receive step" }),
-        t({ message: "Authorize", comment: "Link receive step" }),
-        t({ message: "Protect", comment: "Link receive step" }),
-    ];
 
-    const headerCopy =
-        stage === "linking"
-            ? {
-                  title: t`Link in progress.`,
-                  subtitle: t`Keep Cryptex Vault open on both devices.`,
-              }
-            : stage === "failed"
-              ? {
-                    title: t`Let's try that again.`,
-                    subtitle: t`The received vault has not been saved.`,
-                }
-              : stage === "passphrase"
-                ? {
-                      title: t`Protect this copy.`,
-                      subtitle: t`Choose how this vault opens on this device.`,
-                  }
-                : stage === "recovery"
-                  ? {
-                        title: t`Keep your way back in.`,
-                        subtitle: t`Save these details before opening the vault.`,
+    const scanInvitation = (
+        <View className="gap-4">
+            <InvitationHeader title={t`Scan the invitation`}>
+                {t`On your other device, open Devices in Cryptex Vault and choose Create invitation.`}
+            </InvitationHeader>
+            <View
+                className="aspect-square w-full self-center overflow-hidden rounded-md border border-border bg-[#111520]"
+                style={{ maxWidth: cameraActive ? undefined : 240 }}
+            >
+                {cameraActive ? (
+                    <CameraView
+                        key={scanEpoch}
+                        ref={cameraRef}
+                        style={{ width: "100%", height: "100%" }}
+                        facing="back"
+                        barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
+                        onBarcodeScanned={onBarcodeScanned}
+                        onMountError={() =>
+                            setCameraError(
+                                t`Could not start the camera. Open an invitation file or paste the invitation instead.`,
+                            )
+                        }
+                    />
+                ) : (
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t`Scan QR code`}
+                        onPress={() => void startScan()}
+                        className="h-full w-full items-center justify-center gap-4 active:bg-secondary"
+                    >
+                        <QrCode size={56} color={colors.primary} />
+                        <UnlockedText className="text-sm">
+                            {t`Tap to scan`}
+                        </UnlockedText>
+                    </Pressable>
+                )}
+            </View>
+            {method === "scan" && permission?.status === "denied" ? (
+                <InlineNotice
+                    tone="warning"
+                    message={t`Cryptex Vault can't use the camera. Allow it, or open an invitation file or paste the invitation instead.`}
+                    action={
+                        permission.canAskAgain
+                            ? undefined
+                            : {
+                                  label: t`Open settings`,
+                                  onPress: () => void Linking.openSettings(),
+                              }
                     }
-                  : stage === "done"
-                    ? {
-                          title: t`Vault linked.`,
-                          subtitle: t`The secure connection has finished.`,
-                      }
-                    : {
-                          title: t`Make the connection.`,
-                          subtitle: t`Securely transfer a vault from a device you already use.`,
-                      };
+                />
+            ) : null}
+            {cameraError ? (
+                <InlineNotice autoScroll tone="error" message={cameraError} />
+            ) : null}
+            {qrChunkProgress ? (
+                <InlineNotice
+                    tone="loading"
+                    message={t`Collected ${qrReceived} of ${qrTotal} QR parts.`}
+                />
+            ) : null}
+            <View className="flex-row gap-3">
+                <UnlockedButton
+                    className="flex-1"
+                    variant="outline"
+                    onPress={() => void pickLinkFile()}
+                >
+                    {t`Open file`}
+                </UnlockedButton>
+                <UnlockedButton
+                    className="flex-1"
+                    variant="outline"
+                    onPress={() => setMethod("paste")}
+                >
+                    {t({
+                        message: "Paste",
+                        comment: "Button: paste the invitation text",
+                    })}
+                </UnlockedButton>
+            </View>
+        </View>
+    );
 
-    const progressItems: LinkProgressItem[] = RECEIVE_PROGRESS.map((item) => ({
-        key: item.key,
-        title: t(item.title),
-        detail: t(item.detail),
-        state: linkProgress[item.key],
-    }));
+    const enterWords = (
+        <View className="gap-4">
+            <InvitationHeader
+                title={t`Enter the ${VERIFICATION_WORD_COUNT} words`}
+            >
+                {t`They are below the code on your other device.`}
+            </InvitationHeader>
+            <VerificationWordsInput
+                inputRef={mnemonicRef}
+                value={mnemonic}
+                onChangeText={(value) => {
+                    setMnemonic(value);
+                    clearFieldError("mnemonic");
+                }}
+                error={fieldErrors.mnemonic}
+            />
+            {mergeMode ? (
+                <LinkNote>
+                    {t`Items from the other vault are added to this one. Nothing here is changed or removed.`}
+                </LinkNote>
+            ) : null}
+            <UnlockedButton
+                loading={validatingInvitation}
+                onPress={() => void runLinking()}
+            >
+                {t({
+                    message: "Connect",
+                    comment: "Button: connect to the other device",
+                })}
+            </UnlockedButton>
+        </View>
+    );
 
     const confirmDialog = (
         <Dialog
@@ -1465,551 +1385,67 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
         </Dialog>
     );
 
-    if (unlocked && stage === "input") {
-        const resetInput = () => {
-            setInvitation(null);
-            setMethod(null);
-            setPasteDraft("");
-            setMnemonic("");
-            setStatusMessage("");
-            setError("");
-        };
-        const inputTitle = invitation
-            ? t`Review invitation`
-            : t`Receive invitation`;
-        return (
-            <View style={{ flex: 1 }}>
-                <Screen
-                    scroll
-                    taskTitle={inputTitle}
-                    onTaskBack={() => {
-                        if (invitation) resetInput();
-                        else router.back();
-                    }}
-                    maxWidth="content"
-                    contentContainerClassName="px-[20px] pb-[28px] pt-0"
-                    style={{ paddingTop: 24 }}
-                >
-                    {!invitation ? (
-                        <View className="gap-4">
-                            <InvitationHeader title={t`Scan the invitation`}>
-                                {t`On your other device, choose Create invitation and point this camera at its QR code. Items received are merged with this vault; existing items are kept.`}
-                            </InvitationHeader>
-                            <View className="aspect-square w-full overflow-hidden rounded-md border border-border bg-[#111520]">
-                                {cameraActive ? (
-                                    <CameraView
-                                        key={scanEpoch}
-                                        ref={cameraRef}
-                                        style={{
-                                            width: "100%",
-                                            height: "100%",
-                                        }}
-                                        facing="back"
-                                        barcodeScannerSettings={{
-                                            barcodeTypes: ["qr"],
-                                        }}
-                                        onBarcodeScanned={onBarcodeScanned}
-                                        onMountError={() =>
-                                            setCameraError(
-                                                t`Could not start the camera. Open an invitation file or paste the invitation instead.`,
-                                            )
-                                        }
-                                    />
-                                ) : (
-                                    <View className="flex-1 items-center justify-center">
-                                        <QrCode size={56} color="#ff526b" />
-                                    </View>
-                                )}
-                            </View>
-                            {method === "scan" && !permission?.granted ? (
-                                <InlineNotice
-                                    tone={permission ? "warning" : "loading"}
-                                    message={
-                                        permission
-                                            ? t`Camera access is off. Open an invitation file or paste the invitation instead.`
-                                            : t`Opening camera…`
-                                    }
-                                />
-                            ) : null}
-                            {cameraError ? (
-                                <InlineNotice
-                                    tone="error"
-                                    message={cameraError}
-                                />
-                            ) : null}
-                            {qrChunkProgress ? (
-                                <InlineNotice
-                                    tone="loading"
-                                    message={t`Collected ${qrReceived} of ${qrTotal} QR parts.`}
-                                />
-                            ) : null}
-                            <View className="flex-row gap-3">
-                                <UnlockedButton
-                                    className="flex-1"
-                                    variant="outline"
-                                    onPress={() => void pickLinkFile()}
-                                >
-                                    {t`Open file`}
-                                </UnlockedButton>
-                                <UnlockedButton
-                                    className="flex-1"
-                                    variant="outline"
-                                    onPress={() => setMethod("paste")}
-                                >
-                                    {t({
-                                        message: "Paste",
-                                        comment:
-                                            "Button: paste the invitation text",
-                                    })}
-                                </UnlockedButton>
-                            </View>
-                        </View>
-                    ) : null}
-
-                    <Dialog
-                        open={method === "paste" && !invitation && isFocused}
-                        onOpenChange={(open) => {
-                            if (!open) {
-                                setMethod(null);
-                                clearFieldError("paste");
-                            }
-                        }}
-                        placement="bottom"
-                        scroll
-                    >
-                        <DialogHeader>
-                            <DialogTitle>{t`Paste invitation`}</DialogTitle>
-                        </DialogHeader>
-                        {method === "paste" && !invitation ? (
-                            <View className="gap-4">
-                                <UnlockedLabel>{t`Invitation`}</UnlockedLabel>
-                                <UnlockedInput
-                                    autoFocus
-                                    value={pasteDraft}
-                                    onChangeText={(value) => {
-                                        setPasteDraft(value);
-                                        clearFieldError("paste");
-                                    }}
-                                    invalid={!!fieldErrors.paste}
-                                    autoCapitalize="none"
-                                    autoCorrect={false}
-                                    placeholder={t`Paste invitation text`}
-                                    multiline
-                                    numberOfLines={6}
-                                    textAlignVertical="top"
-                                    accessibilityLabel={t`Pasted invitation`}
-                                    style={{ height: 140, paddingVertical: 12 }}
-                                />
-                                <VaultEntryFieldError
-                                    message={fieldErrors.paste}
-                                />
-                                <UnlockedButton onPress={usePastedInvitation}>
-                                    {t`Review invitation`}
-                                </UnlockedButton>
-                            </View>
-                        ) : null}
-                    </Dialog>
-
-                    {invitation ? (
-                        <View className="gap-4">
-                            <InvitationHeader
-                                title={t`Connect to ${invitationLabel}`}
-                            >
-                                {t`You will receive an encrypted vault and merge it with this one.`}
-                            </InvitationHeader>
-                            <View className="min-h-[52px] flex-row items-center justify-between border-b border-border">
-                                <UnlockedText className="text-sm text-muted-foreground">
-                                    {t({
-                                        message: "Connection",
-                                        comment:
-                                            "Row label; the value is the connection type",
-                                    })}
-                                </UnlockedText>
-                                <UnlockedText className="text-sm text-foreground">
-                                    {t`Encrypted invitation`}
-                                </UnlockedText>
-                            </View>
-                            <View className="border-l-2 border-muted pl-3">
-                                <UnlockedText className="text-xs leading-5 text-muted-foreground">
-                                    {t`Existing items stay in this vault. New items from the other vault will be added.`}
-                                </UnlockedText>
-                            </View>
-                            <UnlockedLabel>{t`Verification words`}</UnlockedLabel>
-                            <UnlockedInput
-                                value={mnemonic}
-                                onChangeText={(value) => {
-                                    setMnemonic(value.toLowerCase());
-                                    clearFieldError("mnemonic");
-                                }}
-                                invalid={!!fieldErrors.mnemonic}
-                                autoCapitalize="none"
-                                autoCorrect={false}
-                                placeholder={t`Enter the words shown on the sending device`}
-                                multiline
-                                numberOfLines={4}
-                                textAlignVertical="top"
-                                accessibilityLabel={t`Verification words`}
-                                style={{ height: 112, paddingVertical: 12 }}
-                            />
-                            <VaultEntryFieldError
-                                message={fieldErrors.mnemonic}
-                            />
-                            <UnlockedButton
-                                loading={validatingInvitation}
-                                onPress={beginReceive}
-                            >
-                                {t`Connect & merge`}
-                            </UnlockedButton>
-                            <UnlockedButton
-                                variant="secondary"
-                                onPress={resetInput}
-                            >
-                                {t`Cancel`}
-                            </UnlockedButton>
-                        </View>
-                    ) : null}
-                </Screen>
-                {confirmDialog}
-            </View>
-        );
-    }
-
     return (
         <View style={{ flex: 1 }}>
             <Screen
                 scroll
-                taskTitle={
-                    unlocked
-                        ? method === "paste" && !invitation && stage === "input"
-                            ? t`Paste invitation`
-                            : stage !== "done" &&
-                                (invitation || stage === "confirm-merge")
-                              ? t`Review invitation`
-                              : t`Receive invitation`
-                        : undefined
-                }
-                onTaskBack={
-                    unlocked
-                        ? () => {
-                              if (stage === "confirm-merge") setStage("input");
-                              else if (method === "paste") setMethod(null);
-                              else router.back();
-                          }
-                        : undefined
-                }
+                taskTitle={t`Use invitation`}
+                onTaskBack={goBack}
                 maxWidth="content"
-                contentContainerClassName={
-                    unlocked
-                        ? "px-[20px] pb-[28px] pt-[24px]"
-                        : "px-5 pb-8 pt-0"
-                }
+                contentContainerClassName="px-[20px] pb-[28px] pt-[24px]"
                 edges={embedded ? ["top", "left", "right"] : undefined}
-                style={vars({ "--primary-foreground": "224.21 28.36% 13.14%" })}
             >
-                {!unlocked ? (
-                    <VaultEntryHeader
-                        {...headerCopy}
-                        showBack
-                        onBack={() =>
-                            embedded
-                                ? router.replace("/(locked)/unlock" as never)
-                                : router.back()
-                        }
+                {stage === "input"
+                    ? invitation
+                        ? enterWords
+                        : scanInvitation
+                    : null}
+
+                {stage === "linking" ? (
+                    <LinkingProgress
+                        steps={RECEIVE_PROGRESS}
+                        current={step}
+                        deadline={linkDeadline}
+                        activity={linkActivity}
+                        onCancel={hasUnsavedReceivedVault ? undefined : goBack}
                     />
                 ) : null}
-                {stage === "input" ? (
-                    <View>
-                        <VaultEntrySteps
-                            labels={linkSteps}
-                            current={invitation ? 1 : 0}
-                        />
-                        {mergeMode ? (
-                            <InlineNotice
-                                className="mb-4"
-                                tone="info"
-                                message={t`Vault is unlocked. Received data will merge into the active vault. Existing credentials keep their current values; missing IDs are added.`}
-                            />
-                        ) : (
-                            <Text className="mb-[18px] text-xs leading-[18px] text-muted-foreground">
-                                {t`On your other device, open Cryptex Vault and start linking. Then scan its invitation here.`}
-                            </Text>
-                        )}
 
-                        {!invitation ? (
-                            <View className="gap-2">
-                                <View
-                                    style={{
-                                        width: "100%",
-                                        maxWidth: cameraActive
-                                            ? undefined
-                                            : 240,
-                                        alignSelf: "center",
-                                    }}
-                                >
-                                    <View
-                                        className="bg-navigation relative w-full items-center justify-center overflow-hidden rounded-md border border-border"
-                                        style={{ aspectRatio: 1 }}
-                                    >
-                                        {cameraActive ? (
-                                            <CameraView
-                                                key={scanEpoch}
-                                                ref={cameraRef}
-                                                style={{
-                                                    width: "100%",
-                                                    height: "100%",
-                                                }}
-                                                facing="back"
-                                                barcodeScannerSettings={{
-                                                    barcodeTypes: ["qr"],
-                                                }}
-                                                onBarcodeScanned={
-                                                    onBarcodeScanned
-                                                }
-                                                onMountError={() =>
-                                                    setCameraError(
-                                                        t`Could not start the camera. Try again or choose another linking method.`,
-                                                    )
-                                                }
-                                            />
-                                        ) : (
-                                            <Pressable
-                                                accessibilityRole="button"
-                                                accessibilityLabel={t`Scan QR code`}
-                                                onPress={() => void startScan()}
-                                                className="h-full w-full items-center justify-center gap-4 active:bg-secondary"
-                                            >
-                                                <Icon
-                                                    as={QrCode}
-                                                    size={56}
-                                                    className="text-primary"
-                                                />
-                                                <Text className="font-medium text-sm text-foreground">
-                                                    {t`Tap to scan`}
-                                                </Text>
-                                            </Pressable>
-                                        )}
-                                    </View>
-                                </View>
-                                {method === "scan" ? (
-                                    <>
-                                        {!permission ? (
-                                            <InlineNotice
-                                                tone="loading"
-                                                message={t`Opening camera…`}
-                                            />
-                                        ) : !permission.granted ? (
-                                            <InlineNotice
-                                                tone="warning"
-                                                message={
-                                                    permission.canAskAgain
-                                                        ? t`Camera access was not granted. Tap the scanner to try again, or use a link file or pasted data.`
-                                                        : t`Camera access is blocked. Enable it in Android settings, or use a link file or pasted data.`
-                                                }
-                                            />
-                                        ) : null}
-                                        {cameraError ? (
-                                            <InlineNotice
-                                                autoScroll
-                                                tone="error"
-                                                message={cameraError}
-                                            />
-                                        ) : null}
-                                        {qrChunkProgress ? (
-                                            <InlineNotice
-                                                tone="loading"
-                                                message={t`Collected ${qrReceived} of ${qrTotal} QR parts. Keep the camera pointed at the sender's code.`}
-                                            />
-                                        ) : null}
-                                    </>
-                                ) : null}
-                                <View className="flex-row gap-2">
-                                    <Button
-                                        variant="secondary"
-                                        className="h-[52px] min-h-[52px] flex-1 rounded-md border border-border"
-                                        textClassName="text-xs"
-                                        onPress={() => void pickLinkFile()}
-                                    >
-                                        <View className="flex-row items-center gap-2">
-                                            <Icon
-                                                as={FileText}
-                                                size={18}
-                                                className="text-foreground"
-                                            />
-                                            <Text className="font-semibold text-xs text-foreground">
-                                                {t`Choose link file`}
-                                            </Text>
-                                        </View>
-                                    </Button>
-                                    <Button
-                                        variant="secondary"
-                                        className="h-[52px] min-h-[52px] flex-1 rounded-md border border-border"
-                                        textClassName="text-xs"
-                                        onPress={() => setMethod("paste")}
-                                    >
-                                        <View className="flex-row items-center gap-2">
-                                            <Icon
-                                                as={Link2}
-                                                size={18}
-                                                className="text-foreground"
-                                            />
-                                            <Text className="font-semibold text-xs text-foreground">
-                                                {t`Paste link data`}
-                                            </Text>
-                                        </View>
-                                    </Button>
-                                </View>
-
-                                <VaultEntryNotice className="mb-3 mt-5">
-                                    {t`Keep the linking screen open on your sending device until the transfer finishes.`}
-                                </VaultEntryNotice>
-                                <VaultEntryAssurance className="mt-2">
-                                    {t`Encrypted from sender to receiver`}
-                                </VaultEntryAssurance>
-                            </View>
-                        ) : null}
-
-                        {invitation ? (
-                            <View className="gap-3">
-                                <InlineNotice
-                                    tone="success"
-                                    message={t`Invitation ready: ${invitationLabel}`}
-                                />
-                                <Button
-                                    variant="outline"
-                                    onPress={() => {
-                                        setInvitation(null);
-                                        setMethod(null);
-                                        setStatusMessage("");
-                                        setError("");
-                                    }}
-                                >
-                                    {t`Replace invitation`}
-                                </Button>
-                                <View>
-                                    <Label className="mb-[7px] text-xs font-normal text-muted-foreground">
-                                        {t`Verification words`}
-                                    </Label>
-                                    <Input
-                                        ref={mnemonicRef}
-                                        value={mnemonic}
-                                        onChangeText={(value) => {
-                                            setMnemonic(value);
-                                            clearFieldError("mnemonic");
-                                        }}
-                                        invalid={!!fieldErrors.mnemonic}
-                                        revealButtonHeight={54}
-                                        secureTextEntry
-                                        autoCapitalize="none"
-                                        autoCorrect={false}
-                                        placeholder={t`Twelve words from the sender`}
-                                        accessibilityLabel={t`Verification words`}
-                                        testID="link-verification-words"
-                                        className="h-[54px] min-h-[54px] rounded-md border-border bg-transparent px-3.5"
-                                    />
-                                    <VaultEntryFieldError
-                                        message={fieldErrors.mnemonic}
-                                    />
-                                    <Text className="mt-1 text-xs text-muted-foreground">
-                                        {t`This phrase authorizes the live transfer. It is separate from vault recovery details.`}
-                                    </Text>
-                                </View>
-                            </View>
-                        ) : null}
-
-                        {statusMessage ? (
-                            <InlineNotice tone="info" message={statusMessage} />
-                        ) : null}
-                        {error ? (
-                            <View ref={generalErrorRef} collapsable={false}>
-                                <InlineNotice
-                                    autoScroll
-                                    tone="error"
-                                    message={error}
-                                />
-                            </View>
-                        ) : null}
-
-                        {invitation ? (
-                            <>
-                                <VaultEntryAction
-                                    className="mt-3"
-                                    onPress={beginReceive}
-                                    loading={validatingInvitation}
-                                >
-                                    {mergeMode
-                                        ? t`Continue to merge`
-                                        : t`Connect to sending device`}
-                                </VaultEntryAction>
-                                <Button
-                                    variant="ghost"
-                                    className="min-h-[44px]"
-                                    onPress={() =>
-                                        embedded
-                                            ? router.replace(
-                                                  "/(locked)/unlock" as never,
-                                              )
-                                            : router.back()
-                                    }
-                                >
-                                    {t`Cancel`}
-                                </Button>
-                            </>
-                        ) : null}
-                    </View>
-                ) : null}
-
-                {stage === "confirm-merge" ? (
-                    <View className="gap-3">
-                        <InlineNotice
-                            tone="warning"
-                            message={t`Merge into the unlocked vault? This adds missing credentials, directories, connectivity servers, and linked devices. Existing records with the same ID are kept (not overwritten).`}
-                        />
-                        <VaultEntryAction onPress={() => void runLinking()}>
-                            {t`Confirm merge and start`}
-                        </VaultEntryAction>
-                        <Button
-                            variant="ghost"
-                            className="min-h-[44px]"
-                            onPress={() => setStage("input")}
-                        >
-                            {t`Back`}
-                        </Button>
-                    </View>
-                ) : null}
-
-                {stage === "linking" || stage === "failed" ? (
-                    <LinkingProgress
-                        items={progressItems}
-                        status={statusMessage || t`Linking in progress…`}
-                        deadline={stage === "linking" ? linkDeadline : null}
+                {stage === "failed" && failure ? (
+                    <LinkingFailure
+                        failure={failure}
+                        outcome={nothingSaved}
+                        note={
+                            failure.next === "new-invitation"
+                                ? t`Create a new invitation on the other device, then scan it here.`
+                                : failure.next === "retry-link"
+                                  ? t`If the other device stopped too, tap Try again there first.`
+                                  : t`You don't need to link again. Only saving is left.`
+                        }
+                        actionLabel={
+                            failure.next === "new-invitation"
+                                ? t`Scan new invitation`
+                                : t`Try again`
+                        }
+                        onAction={retry}
+                        secondaryLabel={
+                            failure.next === "retry-link"
+                                ? t`Scan new invitation`
+                                : undefined
+                        }
+                        onSecondary={startOver}
                         activity={linkActivity}
-                        failure={linkFailure}
-                        onCancel={abortWaiting}
-                        onRetry={() => {
-                            if (mergeMode && receivedVaultRef.current) {
-                                const attempt = linkAttemptRef.current;
-                                beginSessionTransition(attempt);
-                                void finishWithMerge(attempt);
-                            } else {
-                                void runLinking();
-                            }
-                        }}
-                        onUseNewInvitation={useNewInvitation}
                     />
                 ) : null}
 
                 {stage === "passphrase" ? (
-                    <View className="gap-3">
-                        <VaultEntrySteps labels={linkSteps} current={2} />
-                        <LinkActivityLog activity={linkActivity} />
-                        <Text className="text-sm text-muted-foreground">
-                            {t`Create a master password for this local copy. It can differ from the password on the sending device.`}
-                        </Text>
+                    <View className="gap-4">
+                        <InvitationHeader title={t`Protect this copy`}>
+                            {t`This device gets its own master password and, next, its own recovery code. The other device's password and code won't open this copy.`}
+                        </InvitationHeader>
                         <View>
-                            <Label className="mb-[7px] text-xs font-normal text-muted-foreground">
-                                {t`Vault name`}
-                            </Label>
-                            <Input
+                            <UnlockedLabel>{t`Vault name`}</UnlockedLabel>
+                            <UnlockedInput
                                 ref={vaultNameRef}
                                 value={vaultName}
                                 onChangeText={(value) => {
@@ -2021,17 +1457,14 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
                                 autoCapitalize="words"
                                 accessibilityLabel={t`Linked vault name`}
                                 testID="linked-vault-name"
-                                className="h-[54px] min-h-[54px] rounded-md border-border bg-transparent px-3.5"
                             />
                             <VaultEntryFieldError
                                 message={fieldErrors.vaultName}
                             />
                         </View>
                         <View>
-                            <Label className="mb-[7px] text-xs font-normal text-muted-foreground">
-                                {t`Master password`}
-                            </Label>
-                            <Input
+                            <UnlockedLabel>{t`Master password`}</UnlockedLabel>
+                            <UnlockedInput
                                 ref={passwordRef}
                                 value={password}
                                 onChangeText={(value) => {
@@ -2040,15 +1473,13 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
                                     clearFieldError("confirm");
                                 }}
                                 invalid={!!fieldErrors.password}
-                                revealButtonHeight={54}
                                 secureTextEntry
                                 autoCapitalize="none"
                                 autoCorrect={false}
                                 textContentType="newPassword"
-                                placeholder={t`Master password`}
+                                placeholder={t`Choose a strong password`}
                                 accessibilityLabel={t`Master password`}
                                 testID="linked-master-password"
-                                className="h-[54px] min-h-[54px] rounded-md border-border bg-transparent px-3.5"
                             />
                             <VaultEntryFieldError
                                 message={fieldErrors.password}
@@ -2059,10 +1490,8 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
                             />
                         </View>
                         <View>
-                            <Label className="mb-[7px] text-xs font-normal text-muted-foreground">
-                                {t`Confirm password`}
-                            </Label>
-                            <Input
+                            <UnlockedLabel>{t`Confirm password`}</UnlockedLabel>
+                            <UnlockedInput
                                 ref={confirmRef}
                                 value={confirm}
                                 onChangeText={(value) => {
@@ -2070,41 +1499,34 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
                                     clearFieldError("confirm");
                                 }}
                                 invalid={!!fieldErrors.confirm}
-                                revealButtonHeight={54}
                                 secureTextEntry
                                 autoCapitalize="none"
                                 autoCorrect={false}
-                                placeholder={t`Confirm password`}
+                                placeholder={t`Enter it again`}
                                 accessibilityLabel={t`Confirm master password`}
                                 testID="linked-confirm-master-password"
-                                className="h-[54px] min-h-[54px] rounded-md border-border bg-transparent px-3.5"
                             />
                             <VaultEntryFieldError
                                 message={fieldErrors.confirm}
                             />
                         </View>
-                        <AdditionalKeyProtectionOptions
-                            value={additionalKeyProtectionChoice}
-                            disabled={saving}
-                            onChange={(choice) =>
-                                setAdditionalKeyProtectionChoice(choice)
-                            }
-                        />
-                        {error ? (
-                            <View ref={generalErrorRef} collapsable={false}>
-                                <InlineNotice
-                                    autoScroll
-                                    tone="error"
-                                    message={error}
-                                />
-                            </View>
-                        ) : null}
-                        <VaultEntryAction
+                        <View>
+                            <UnlockedLabel>
+                                {t`Additional key protection`}
+                            </UnlockedLabel>
+                            <AdditionalKeyProtectionOptions
+                                unlocked
+                                value={additionalKeyProtectionChoice}
+                                disabled={saving}
+                                onChange={setAdditionalKeyProtectionChoice}
+                            />
+                        </View>
+                        <UnlockedButton
                             loading={saving}
                             onPress={() => void sealLinkedVault()}
                         >
                             {t`Continue`}
-                        </VaultEntryAction>
+                        </UnlockedButton>
                     </View>
                 ) : null}
 
@@ -2125,13 +1547,11 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
                     scroll
                 >
                     <DialogHeader>
-                        <DialogTitle>{t`Paste link data`}</DialogTitle>
-                        <DialogDescription>
-                            {t`Paste the invitation from your sending device.`}
-                        </DialogDescription>
+                        <UnlockedDialogTitle>
+                            {t`Paste invitation`}
+                        </UnlockedDialogTitle>
                     </DialogHeader>
-                    <Label>{t`Link data`}</Label>
-                    <Input
+                    <UnlockedInput
                         ref={pasteRef}
                         value={pasteDraft}
                         onChangeText={(value) => {
@@ -2141,38 +1561,20 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
                         invalid={!!fieldErrors.paste}
                         autoCapitalize="none"
                         autoCorrect={false}
-                        placeholder={t`Paste link data`}
+                        placeholder={t`Paste invitation text`}
                         multiline
-                        numberOfLines={4}
                         scrollEnabled
                         textAlignVertical="top"
-                        accessibilityLabel={t`Pasted link data`}
-                        style={{
-                            height: 112,
-                            maxHeight: 112,
-                            lineHeight: 22,
-                            paddingVertical: 12,
-                        }}
-                        className="rounded-md border-border bg-transparent px-3.5"
+                        accessibilityLabel={t`Pasted invitation`}
+                        style={{ height: 140, paddingVertical: 12 }}
                     />
                     <VaultEntryFieldError message={fieldErrors.paste} />
-                    <DialogFooter>
-                        <VaultEntryAction
-                            showArrow={false}
-                            onPress={usePastedInvitation}
-                        >
-                            {t`Use pasted data`}
-                        </VaultEntryAction>
-                        <Button
-                            variant="ghost"
-                            onPress={() => {
-                                setMethod(null);
-                                clearFieldError("paste");
-                            }}
-                        >
-                            {t`Cancel`}
-                        </Button>
-                    </DialogFooter>
+                    <UnlockedButton
+                        className="mt-4"
+                        onPress={usePastedInvitation}
+                    >
+                        {t`Continue`}
+                    </UnlockedButton>
                 </Dialog>
                 {stage === "recovery" ? (
                     <Dialog
@@ -2189,26 +1591,9 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
                                 {t`Store these offline before opening the linked vault.`}
                             </DialogDescription>
                         </DialogHeader>
-                        <VaultEntrySteps
-                            labels={[
-                                t({
-                                    message: "Invitation",
-                                    comment: "Link receive step",
-                                }),
-                                t({
-                                    message: "Protect",
-                                    comment: "Link receive step",
-                                }),
-                                t({
-                                    message: "Save recovery",
-                                    comment: "Link receive step",
-                                }),
-                            ]}
-                            current={2}
-                        />
                         <InlineNotice
                             tone="warning"
-                            message={t`This is the recovery material for the new local vault. Recovery details from the sending device do not transfer.`}
+                            message={t`The recovery code from your other device won't open this copy.`}
                         />
                         {recoveryCode ? (
                             <SecretReveal
@@ -2242,17 +1627,8 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
                                 message={saveWarning}
                             />
                         ) : null}
-                        {error ? (
-                            <View ref={generalErrorRef} collapsable={false}>
-                                <InlineNotice
-                                    autoScroll
-                                    tone="error"
-                                    message={error}
-                                />
-                            </View>
-                        ) : null}
                         <DialogFooter>
-                            <VaultEntryAction
+                            <UnlockedButton
                                 loading={saving}
                                 disabled={
                                     !recoveryAck ||
@@ -2262,12 +1638,12 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
                                 onPress={() => void finishLinkedVault()}
                             >
                                 {t`Save and open vault`}
-                            </VaultEntryAction>
+                            </UnlockedButton>
                         </DialogFooter>
                     </Dialog>
                 ) : null}
 
-                {stage === "done" && mergeMode ? (
+                {stage === "done" ? (
                     <LinkResult
                         title={t`Vault merged`}
                         description={t`Items from the other device were added to this vault. Nothing here was overwritten.`}
@@ -2294,29 +1670,6 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
                             router.dismissTo("/(app)/(tabs)/devices")
                         }
                     />
-                ) : null}
-
-                {stage === "done" && !mergeMode ? (
-                    <View className="gap-3">
-                        <InlineNotice
-                            tone="success"
-                            message={statusMessage || t`Done.`}
-                        />
-                        {mergeSummary ? (
-                            <Text className="text-sm text-muted-foreground">
-                                {t`Added ${plural(credentialsAdded, { one: "# credential", other: "# credentials" })}, skipped ${credentialsSkipped}, linked ${plural(devicesAdded, { one: "# device", other: "# devices" })}.`}
-                            </Text>
-                        ) : null}
-                        <VaultEntryAction
-                            onPress={() =>
-                                mergeMode
-                                    ? router.dismissTo("/(app)/(tabs)/devices")
-                                    : router.replace("/(app)/(tabs)/vault")
-                            }
-                        >
-                            {mergeMode ? t`Back to Devices` : t`Open vault`}
-                        </VaultEntryAction>
-                    </View>
                 ) : null}
 
                 <Dialog

@@ -389,9 +389,9 @@ tests handle the Files steps. Both sides relay through TURN over TCP, because
 Docker Desktop drops UDP replies on loopback and a firewall can refuse direct
 connections.
 
-Server setup uses **Link a device**, **Create invitation**, **Advanced
-connection** and **Manage custom servers**, then returns to Devices before
-creating the transfer invitation.
+The test adds the servers in **Connection settings** on the Devices tab.
+It then taps **Link a device** and **With your own servers** to create the
+invitation.
 
 After each edit, the test uses the linked device's **Sync now**. Sync runs on
 its own when the connection opens, but later edits don't push by themselves.
@@ -409,6 +409,10 @@ Build the E2E APK against the included loopback fixture:
 ```sh
 EXPO_PUBLIC_CLOUD_ENABLED=true \
   EXPO_PUBLIC_ONLINE_SERVICES_API_URL=http://localhost:43111 \
+  EXPO_PUBLIC_PUSHER_APP_KEY=e2e \
+  EXPO_PUBLIC_PUSHER_APP_HOST=localhost \
+  EXPO_PUBLIC_PUSHER_APP_PORT=43111 \
+  EXPO_PUBLIC_PUSHER_APP_TLS=false \
   EXPO_PUBLIC_TURNSTILE_SITE_KEY='' pnpm mobile:build -- --e2e
 pnpm mobile:e2e -- cloud --device emulator-5554
 ```
@@ -427,7 +431,8 @@ inspects backup history and deletes its snapshots. Through the fixture's
 `/fail-next`, it also refuses one upload as a full account would and fails one
 download. It checks that the Backup Center reports full storage until a deleted
 backup makes room, and that the download error shows inside the snapshot sheet.
-Production accounts and storage are not used. Host contract tests live in
+The fixture accepts the signaling connection but never answers an invitation.
+The tests use local accounts and storage. Host contract tests live in
 `fixtures/online-services.test.mjs`.
 
 Sign-up ends on the payment step. On Android, requesting the fixture's

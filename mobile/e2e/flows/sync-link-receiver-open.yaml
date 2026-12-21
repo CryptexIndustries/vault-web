@@ -11,11 +11,6 @@ name: Open the invitation screen on a fresh receiver
 - launchApp
 - assertVisible: Create vault
 - assertVisible: Vault name
-- tapOn: Use invitation
-- runFlow:
-      when:
-          notVisible: Make the connection.
-      commands:
-          - tapOn: Use invitation
-- assertVisible: Make the connection.
-- assertVisible: Scan QR code
+- tapOn:
+      id: create-use-invitation
+- assertVisible: Scan the invitation

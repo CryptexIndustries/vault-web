@@ -10,12 +10,12 @@ import { router } from "expo-router";
 import { Portal } from "@rn-primitives/portal";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSetAtom } from "jotai";
-import { Check, ChevronDown } from "lucide-react-native";
+import { Check, ChevronDown, ChevronRight, Link2 } from "lucide-react-native";
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 
-import { VaultMetadata } from "@/app_lib/vault-utils/storage";
+import { hasSavedVaults, VaultMetadata } from "@/app_lib/vault-utils/storage";
 import {
     EncryptionAlgorithm,
     KeyDerivationFunction,
@@ -304,6 +304,29 @@ export function CreateTab({ footerHost }: { footerHost: string }) {
 
     return (
         <View>
+            {formStage === 0 && !hasSavedVaults() ? (
+                <Pressable
+                    testID="create-use-invitation"
+                    accessibilityRole="button"
+                    onPress={() => router.navigate("/(locked)/link")}
+                    className="-mt-4 mb-7 min-h-[64px] flex-row items-center gap-3 border-b border-border pb-4"
+                >
+                    <Icon as={Link2} size={22} className="text-primary" />
+                    <View className="flex-1">
+                        <Text className="text-sm text-foreground">
+                            {t`Already use Cryptex Vault on another device?`}
+                        </Text>
+                        <Text className="mt-1 font-semibold text-sm text-primary">
+                            {t`Use invitation`}
+                        </Text>
+                    </View>
+                    <Icon
+                        as={ChevronRight}
+                        size={18}
+                        className="text-muted-foreground"
+                    />
+                </Pressable>
+            ) : null}
             <VaultEntrySteps labels={stepLabels} current={formStage} />
             {formStage === 0 ? (
                 <>

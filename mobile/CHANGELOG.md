@@ -6,6 +6,9 @@ Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the
 
 ### Changed
 
+- Tap + on the Devices tab and choose Online Services or your own servers. The app creates the invitation right away. Name the other device after it receives your vault.
+- The gear next to + opens Connection settings so you can add your servers before linking.
+- If linking fails, the app explains why and tells you whether to retry, change the connection or create a new invitation.
 - The Android app starts faster and uses less memory.
 - If a managed backup fails to download or subscription prices don't load, the retry button appears below the error message.
 - Vault export errors appear above the export button.
@@ -14,7 +17,9 @@ Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the
 
 - The app stays responsive while it prepares an invitation, checks the 12 words, unlocks a vault or creates a password-protected share link.
 - Linking and syncing work with your own signaling and STUN servers when you have no TURN server.
+- After a link through Online Services fails, the receiving phone asks for a new invitation instead of retrying the cancelled one.
 - If you refuse camera access and later allow it in Android settings, you can scan invitations and agent pairing codes without reopening the screen.
+- Auto-lock pauses while an invitation waits for another device, up to 15 minutes. It used to interrupt linking and leave an unused device on your account.
 - On Android with animations off, buttons stay on screen when a sheet grows.
 - Messages no longer cover buttons in confirmation dialogs. After deleting one backup, you can tap Delete all right away.
 

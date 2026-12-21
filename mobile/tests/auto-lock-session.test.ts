@@ -178,6 +178,29 @@ describe("auto-lock session lifecycle", () => {
         session.unmount();
     });
 
+    it("ends a limited hold by the clock while background timers are paused", async () => {
+        const session = await mountSession();
+        holdAutoLock(90_000);
+        appState("background");
+        jest.setSystemTime(Date.now() + 89_999);
+        expect(isAutoLockDue()).toBe(false);
+        jest.setSystemTime(Date.now() + 1);
+        expect(isAutoLockDue()).toBe(true);
+        appState("active");
+        expect(mockLock).toHaveBeenCalledTimes(1);
+        session.unmount();
+    });
+
+    it("locks after a fresh idle window when a limited hold runs out", async () => {
+        const session = await mountSession();
+        holdAutoLock(90_000);
+        jest.advanceTimersByTime(90_000 + 59_999);
+        expect(mockLock).not.toHaveBeenCalled();
+        jest.advanceTimersByTime(1);
+        expect(mockLock).toHaveBeenCalledTimes(1);
+        session.unmount();
+    });
+
     it("drops a hold when the vault locks, so the next unlock still locks itself", async () => {
         const previous = await mountSession();
         holdAutoLock();

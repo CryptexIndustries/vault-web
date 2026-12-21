@@ -1,15 +1,9 @@
 appId: ${CRYPTEX_APP_ID}
 ---
-# The signaling and TURN servers from compose.e2e.yaml.
+# The signaling and TURN servers from compose.e2e.yaml. Ends with an invitation
+# waiting for the other device.
 - tapOn: Devices
-- tapOn: Link a device
-- tapOn: Create invitation,.*
-- tapOn: Advanced connection,.*
-- scrollUntilVisible:
-      element:
-          text: Manage custom servers,.*
-      direction: DOWN
-- tapOn: Manage custom servers,.*
+- tapOn: Connection settings
 - tapOn: Signaling servers.*
 - tapOn: Add Signaling server
 - tapOn:
@@ -128,12 +122,8 @@ appId: ${CRYPTEX_APP_ID}
 - assertVisible: E2E Local TURN.*
 - runFlow: go-back.yaml
 - runFlow: go-back.yaml
-- runFlow:
-      when:
-          visible: Invitation connection
-      commands:
-          - runFlow: close-sheet.yaml
-- assertVisible: Receiving device name
-- tapOn: Back
-- assertVisible:
-      id: device-link
+- tapOn: Link a device
+- tapOn: With your own servers,.*
+- extendedWaitUntil:
+      visible: Enter these words when it asks.
+      timeout: 30000

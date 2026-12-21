@@ -175,9 +175,9 @@ final class TransferTests: XCTestCase {
 
   func testPickInvitation() {
     vault.activate()
-    tap(label("Choose link file"))
+    tap(label("Open file"))
     pick("\(exportPrefix)-invitation")
-    assertVisible(prefix("Invitation ready"))
+    assertVisible(prefix("Enter the 12 words"))
   }
 
   private func dismissSheet() {

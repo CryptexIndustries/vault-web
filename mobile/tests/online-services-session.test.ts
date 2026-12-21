@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, jest } from "@jest/globals";
+import { TRPCClientError } from "@trpc/client";
 import {
     establishOnlineServicesSession,
     logoutOnlineServicesSession,
@@ -15,6 +16,7 @@ import {
     performOnlineServicesDeviceSigningKeyAuth,
     refreshOnlineServicesSessionTokens,
 } from "@cryptex-industries/vault-core/online-services-session/protocol";
+import { causeForSignInError } from "@/utils/link-failure";
 import { getVaultSessionGeneration } from "@/utils/vault-session";
 import { trpc } from "@/utils/trpc";
 
@@ -22,6 +24,7 @@ jest.mock("@/utils/online-services-transport", () => ({
     onlineServicesLinks: jest.fn(() => []),
 }));
 jest.mock("@trpc/client", () => ({
+    ...jest.requireActual<object>("@trpc/client"),
     createTRPCClient: () => ({
         v1: {
             auth: {
@@ -62,11 +65,11 @@ jest.mock("@cryptex-industries/vault-core/vault-utils/vault", () => ({
 jest.mock(
     "@cryptex-industries/vault-core/online-services-session/protocol",
     () => ({
-        isDeviceKeyOutdatedError: () => false,
+        ...jest.requireActual<object>(
+            "@cryptex-industries/vault-core/online-services-session/protocol",
+        ),
         performOnlineServicesDeviceSigningKeyAuth: jest.fn(),
         refreshOnlineServicesSessionTokens: jest.fn(),
-        shouldRefreshOnlineServicesSession: (expires: number) =>
-            expires < Date.now() + 60_000,
     }),
 );
 
@@ -109,6 +112,27 @@ it("deduplicates sign-in and keeps a valid session without another challenge", a
     await first;
     await expect(ensureFreshOnlineServicesSession()).resolves.toBe(false);
     expect(performOnlineServicesDeviceSigningKeyAuth).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+    ["PRECONDITION_FAILED", "unverified"],
+    ["UNAUTHORIZED", "invitation-rejected"],
+    ["INTERNAL_SERVER_ERROR", "service-unreachable"],
+    [undefined, "service-unreachable"],
+])("reports a %s sign-in failure during linking as %s", async (code, cause) => {
+    const error = code
+        ? new TRPCClientError("Refused", {
+              result: {
+                  error: { message: "Refused", code: -32000, data: { code } },
+              },
+          })
+        : new TRPCClientError("Network request failed");
+    jest.mocked(
+        performOnlineServicesDeviceSigningKeyAuth,
+    ).mockRejectedValueOnce(error);
+    await expect(
+        establishOnlineServicesSession(options).catch(causeForSignInError),
+    ).resolves.toBe(cause);
 });
 
 it("does not restore tokens when sign-in completes after logout", async () => {

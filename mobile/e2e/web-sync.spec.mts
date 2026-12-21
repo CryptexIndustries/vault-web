@@ -151,7 +151,6 @@ test("the phone invites and the web app joins", async ({ page }, testInfo) => {
         /E2E_TRANSFER_PHRASE:([a-z]+(?: [a-z]+){11})\b/,
     )?.[1];
     expect(words, "the transfer phrase").toBeTruthy();
-    await flow("sync-link-sender-start.yaml");
 
     await page.goto("/app");
     await page.getByRole("tab", { name: "Use invitation" }).click();

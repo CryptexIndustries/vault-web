@@ -9,7 +9,7 @@ let lastInteractionMonotonic = monotonicNow();
 let backgroundedMonotonic: number | null = null;
 const listeners = new Set<() => void>();
 // A hold belongs to one unlocked session; locking or unlocking drops it.
-const holds = new Set<symbol>();
+const holds = new Set<{ until: number; monotonicUntil: number }>();
 
 function changed(): void {
     for (const listener of listeners) listener();
@@ -86,22 +86,37 @@ export function noteVaultForegrounded(now = Date.now()): void {
 /**
  * Keeps the vault from locking itself until the returned release runs, for
  * work that would be lost on lock. Releasing starts a fresh idle window.
- * An explicit lock still locks.
+ * An explicit lock still locks. A hold with `maxMs` ends by itself.
  */
-export function holdAutoLock(): () => void {
-    const hold = Symbol("auto-lock hold");
+export function holdAutoLock(maxMs = Infinity): () => void {
+    // Timers can pause in the background, so check both clocks on return.
+    const hold = {
+        until: Date.now() + maxMs,
+        monotonicUntil: monotonicNow() + maxMs,
+    };
     holds.add(hold);
     changed();
-    return () => {
+    const release = () => {
+        clearTimeout(timer);
         if (!holds.delete(hold)) return;
         lastInteractionAt = Date.now();
         lastInteractionMonotonic = monotonicNow();
         changed();
     };
+    const timer = maxMs === Infinity ? undefined : setTimeout(release, maxMs);
+    return release;
+}
+
+function isHeld(now: number): boolean {
+    for (const hold of holds) {
+        if (now < hold.until && monotonicNow() < hold.monotonicUntil)
+            return true;
+    }
+    return false;
 }
 
 export function isAutoLockDue(now = Date.now()): boolean {
-    if (!active || holds.size > 0) return false;
+    if (!active || isHeld(now)) return false;
     const thresholdMs = autoLockThresholdMs(minutes);
     if (thresholdMs == null) return false;
     const since = backgroundedAt ?? lastInteractionAt;
@@ -113,7 +128,7 @@ export function isAutoLockDue(now = Date.now()): boolean {
 }
 
 export function vaultTimeoutRemainingMs(now = Date.now()): number | null {
-    if (!active || holds.size > 0) return null;
+    if (!active || isHeld(now)) return null;
     const thresholdMs = autoLockThresholdMs(minutes);
     if (thresholdMs == null) return null;
     const since = backgroundedAt ?? lastInteractionAt;

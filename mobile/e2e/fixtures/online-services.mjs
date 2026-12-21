@@ -271,6 +271,10 @@ export function createOnlineServicesFixture({
                 });
                 return { deviceId: peerId, syncId };
             }
+            case "v1.device.turnCredentials":
+                return { iceServers: [] };
+            case "v1.device.signalingAuthChannel":
+                return { auth: "e2e", channel_data: "{}" };
             case "v1.device.topology":
                 if (!devices.get(deviceId).root)
                     fail("Root access required", "FORBIDDEN");
@@ -473,6 +477,22 @@ export function createOnlineServicesFixture({
                 );
                 return;
             }
+            if (deviceScenario && url.pathname === "/invitation-devices") {
+                const syncId = url.searchParams.get("syncId");
+                const owner = relationships.get(syncId);
+                if (!owner) throw new Error("Unknown fixture relationship");
+                const invitations = [];
+                for (const [id, device] of devices) {
+                    if (
+                        device.userId === owner.userId &&
+                        id.startsWith("fixture-linked-device-")
+                    )
+                        invitations.push({ id, root: device.root });
+                }
+                response.setHeader("Content-Type", "application/json");
+                response.end(JSON.stringify(invitations));
+                return;
+            }
             // The cloud suite fails one call to check how the app reports it.
             if (url.pathname === "/fail-next" && request.method === "POST") {
                 const chunks = [];
@@ -570,6 +590,25 @@ export function createOnlineServicesFixture({
             response.writeHead(400);
             response.end(error.message);
         }
+    });
+    // Signaling accepts the connection and nothing more, so an invitation waits
+    // until the app gives up after 30 seconds.
+    server.on("upgrade", (request, socket) => {
+        const accept = createHash("sha1")
+            .update(
+                `${request.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`,
+            )
+            .digest("base64");
+        const connected = JSON.stringify({
+            event: "pusher:connection_established",
+            data: { socket_id: "1.1", activity_timeout: 120 },
+        });
+        socket.on("error", () => socket.destroy());
+        socket.write(
+            `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`,
+        );
+        socket.write(Buffer.from([0x81, connected.length]));
+        socket.write(connected);
     });
     return { server, dispatch, objects, accounts };
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Animated, Easing, View } from "react-native";
-import { plural } from "@lingui/core/macro";
+import { AccessibilityInfo, Animated, Easing, View } from "react-native";
+import type { MessageDescriptor } from "@lingui/core";
 import { useLingui } from "@lingui/react/macro";
 
 import { Check } from "lucide-react-native";
@@ -8,75 +8,67 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { colors } from "@/theme";
 import { AdvancedDisclosure } from "@/components/section";
-import { Button } from "@/components/ui/button";
-import { Text } from "@/components/ui/text";
+import { InvitationHeader } from "@/components/invitation-header";
+import { LinkOutcome } from "@/components/link-result";
+import {
+    UnlockedButton,
+    UnlockedText,
+} from "@/components/unlocked/unlocked-ui";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
-import { VaultEntryAction } from "@/components/vault-entry-ui";
+import { linkFailureCopy, type LinkFailure } from "@/utils/link-failure";
 
-export type LinkProgressItem = {
-    key: string;
-    title: string;
-    detail: string;
-    state: "pending" | "active" | "completed" | "error";
+export type LinkStep = {
+    title: MessageDescriptor;
+    detail: MessageDescriptor;
 };
 
 export type LinkActivityEntry = {
     id: number;
     elapsedSeconds: number;
     message: string;
-    type: "debug" | "info" | "error";
 };
 
-export type LinkFailure = {
-    message: string;
-    technical: string;
-};
-
-export function LinkActivityLog({
+function TechnicalDetails({
     activity,
+    error,
 }: {
     activity: LinkActivityEntry[];
+    error?: string;
 }) {
     const { t } = useLingui();
     return (
-        <AdvancedDisclosure
-            ruled
-            title={plural(activity.length, {
-                one: "Activity log (# event)",
-                other: "Activity log (# events)",
-            })}
-            description={t`Events reported by this linking attempt`}
-        >
-            <View className="border-y border-border">
-                {activity.length === 0 ? (
-                    <Text className="py-3 font-mono text-xs text-muted-foreground">
-                        {t`Waiting for the first event…`}
-                    </Text>
-                ) : (
-                    activity.map((entry) => (
-                        <View
-                            key={entry.id}
-                            className="flex-row border-b border-border py-2 last:border-b-0"
+        <AdvancedDisclosure ruled title={t`Technical details`}>
+            {error ? (
+                <UnlockedText
+                    selectable
+                    className="font-mono text-xs leading-5 text-primary"
+                >
+                    {error}
+                </UnlockedText>
+            ) : null}
+            <View>
+                {activity.map((entry) => (
+                    <View
+                        key={entry.id}
+                        className="flex-row border-b border-border py-2 last:border-b-0"
+                    >
+                        <UnlockedText className="mr-2 font-mono text-[11px] text-primary">
+                            +{String(entry.elapsedSeconds).padStart(2, "0")}s
+                        </UnlockedText>
+                        <UnlockedText
+                            selectable
+                            className="flex-1 font-mono text-[11px] leading-[18px] text-muted-foreground"
                         >
-                            <Text className="mr-2 font-mono text-[11px] text-primary">
-                                +{String(entry.elapsedSeconds).padStart(2, "0")}
-                                s
-                            </Text>
-                            <Text
-                                selectable
-                                className="flex-1 font-mono text-[11px] leading-[18px] text-muted-foreground"
-                            >
-                                {entry.message}
-                            </Text>
-                        </View>
-                    ))
-                )}
+                            {entry.message}
+                        </UnlockedText>
+                    </View>
+                ))}
             </View>
         </AdvancedDisclosure>
     );
 }
 
-function MovingBlocks() {
+export function MovingBlocks() {
     const reducedMotion = useReducedMotion();
     const values = useRef([
         new Animated.Value(0),
@@ -116,7 +108,7 @@ function MovingBlocks() {
 
     return (
         <View
-            className="mr-3 flex-row gap-1"
+            className="flex-row gap-1"
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
         >
@@ -145,23 +137,21 @@ function MovingBlocks() {
 }
 
 function LinkingTimelineRow({
-    item,
+    title,
+    detail,
     index,
+    current,
     last,
 }: {
-    item: {
-        key: string;
-        title: string;
-        detail?: string;
-        state: LinkProgressItem["state"];
-    };
+    title: string;
+    detail: string;
     index: number;
+    current: number;
     last: boolean;
 }) {
     const reducedMotion = useReducedMotion();
-    const complete = item.state === "completed";
-    const active = item.state === "active";
-    const failed = item.state === "error";
+    const complete = index < current;
+    const active = index === current;
     const completion = useRef(new Animated.Value(complete ? 1 : 0)).current;
     const brightness = useRef(
         new Animated.Value(active || complete ? 1 : 0),
@@ -201,7 +191,6 @@ function LinkingTimelineRow({
                         "h-8 w-8 items-center justify-center rounded-md border border-border bg-background",
                         active && "border-primary",
                         complete && "border-success",
-                        failed && "border-primary",
                     )}
                     style={
                         active
@@ -237,15 +226,14 @@ function LinkingTimelineRow({
                                 : 1,
                         }}
                     >
-                        <Text
+                        <UnlockedText
                             className={cn(
-                                "font-mono text-[11px] text-muted-foreground",
+                                "text-xs text-muted-foreground",
                                 active && "text-primary",
-                                failed && "text-primary",
                             )}
                         >
-                            {failed ? "!" : String(index + 1).padStart(2, "0")}
-                        </Text>
+                            {index + 1}
+                        </UnlockedText>
                     </Animated.View>
                 </Animated.View>
                 {!last ? (
@@ -264,27 +252,24 @@ function LinkingTimelineRow({
             <Animated.View
                 className="flex-1 pb-4 pt-1.5"
                 style={{
-                    opacity: failed
-                        ? 1
-                        : brightness.interpolate({
-                              inputRange: [0, 1],
-                              outputRange: [0.58, 1],
-                          }),
+                    opacity: brightness.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0.58, 1],
+                    }),
                 }}
             >
-                <Text
-                    className={cn(
-                        "text-[13px] text-foreground",
-                        active && "font-semibold",
-                        failed && "font-semibold text-primary",
-                    )}
+                <UnlockedText
+                    className={cn("text-sm", active && "font-semibold")}
                 >
-                    {item.title}
-                </Text>
-                {item.detail && (active || failed) ? (
-                    <Text className="mt-1 text-[11px] leading-4 text-muted-foreground">
-                        {item.detail}
-                    </Text>
+                    {title}
+                </UnlockedText>
+                {active ? (
+                    <UnlockedText
+                        className="mt-1 text-xs leading-[18px] text-muted-foreground"
+                        style={{ fontVariant: ["tabular-nums"] }}
+                    >
+                        {detail}
+                    </UnlockedText>
                 ) : null}
             </Animated.View>
         </View>
@@ -305,99 +290,111 @@ function useSecondsLeft(deadline: number | null): number | null {
 }
 
 export function LinkingProgress({
-    items,
-    status,
+    steps,
+    current,
     deadline = null,
     activity,
-    failure,
     onCancel,
-    onRetry,
-    onUseNewInvitation,
-    failureTitle,
 }: {
-    items: LinkProgressItem[];
-    status: string;
+    steps: LinkStep[];
+    current: number;
     /** When the current wait gives up (epoch ms); shown as a countdown. */
     deadline?: number | null;
     activity: LinkActivityEntry[];
-    failure: LinkFailure | null;
-    onCancel: () => void;
-    onRetry: () => void;
-    onUseNewInvitation?: () => void;
-    failureTitle?: string;
+    onCancel?: () => void;
 }) {
     const { t } = useLingui();
-    const secondsLeft = useSecondsLeft(failure ? null : deadline);
-    const time =
-        secondsLeft !== null
-            ? `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`
-            : "";
+    const secondsLeft = useSecondsLeft(deadline);
+    const announcement = t(steps[current].title);
+    useEffect(() => {
+        AccessibilityInfo.announceForAccessibility(announcement);
+    }, [announcement]);
+    const withCountdown = (detail: string) => {
+        if (secondsLeft === null) return detail;
+        const time = `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`;
+        return t({
+            message: `${detail} ${time} left`,
+            comment:
+                "detail is a full sentence about the current step; time is a countdown in minutes:seconds",
+        });
+    };
     return (
-        <View className="gap-3">
-            <View
-                className="min-h-[44px] flex-row items-center border-l-2 border-primary pl-3"
-                accessibilityLiveRegion="polite"
-            >
-                {!failure ? <MovingBlocks /> : null}
-                <Text className="flex-1 text-[13px] leading-5 text-muted-foreground">
-                    {failure?.message ?? status}
-                </Text>
-                {secondsLeft !== null ? (
-                    <Text
-                        className="ml-2 text-xs text-muted-foreground"
-                        style={{ fontVariant: ["tabular-nums"] }}
-                    >
-                        {t({
-                            message: `${time} left`,
-                            comment: "Countdown in minutes:seconds",
-                        })}
-                    </Text>
-                ) : null}
-            </View>
-
-            <View accessibilityLabel={t`Linking progress`}>
-                {items.map((item, index) => (
+        <View className="gap-6">
+            <InvitationHeader title={t`Linking`}>
+                {t`Keep Cryptex Vault open on both devices.`}
+            </InvitationHeader>
+            <View>
+                {steps.map((step, index) => (
                     <LinkingTimelineRow
-                        key={item.key}
-                        item={item}
+                        key={step.title.id}
+                        title={t(step.title)}
+                        detail={withCountdown(t(step.detail))}
                         index={index}
-                        last={index === items.length - 1}
+                        current={current}
+                        last={index === steps.length - 1}
                     />
                 ))}
             </View>
-
-            {failure ? (
-                <View className="gap-3 border-l-2 border-primary bg-secondary px-4 py-3">
-                    <Text className="font-semibold text-foreground">
-                        {failureTitle ??
-                            t`The received vault has not been saved.`}
-                    </Text>
-                    <AdvancedDisclosure ruled title={t`Inspect error`}>
-                        <Text
-                            selectable
-                            className="font-mono text-xs leading-5 text-primary"
-                        >
-                            {failure.technical}
-                        </Text>
-                    </AdvancedDisclosure>
-                    <VaultEntryAction onPress={onRetry}>
-                        {t`Try again`}
-                    </VaultEntryAction>
-                    {onUseNewInvitation ? (
-                        <Button variant="outline" onPress={onUseNewInvitation}>
-                            {t`Use a new invitation`}
-                        </Button>
-                    ) : null}
-                </View>
-            ) : null}
-
-            <LinkActivityLog activity={activity} />
-
-            {!failure ? (
-                <Button variant="secondary" onPress={onCancel}>
+            <TechnicalDetails activity={activity} />
+            {onCancel ? (
+                <UnlockedButton variant="secondary" onPress={onCancel}>
                     {t`Cancel linking`}
-                </Button>
+                </UnlockedButton>
             ) : null}
+        </View>
+    );
+}
+
+export function LinkingFailure({
+    failure,
+    outcome,
+    note,
+    actionLabel,
+    onAction,
+    secondaryLabel,
+    onSecondary,
+    activity,
+}: {
+    failure: LinkFailure;
+    outcome?: string;
+    note?: string;
+    actionLabel: string;
+    onAction: () => void;
+    secondaryLabel?: string;
+    onSecondary: () => void;
+    activity: LinkActivityEntry[];
+}) {
+    const copy = linkFailureCopy(failure.cause);
+    const message = failure.message ?? copy.message;
+    return (
+        <View className="gap-6">
+            <LinkOutcome
+                tone="error"
+                title={copy.title}
+                description={outcome ? `${message} ${outcome}` : message}
+            />
+            {note ? <LinkNote>{note}</LinkNote> : null}
+            <View className="gap-3">
+                <UnlockedButton onPress={onAction}>
+                    {actionLabel}
+                </UnlockedButton>
+                {secondaryLabel ? (
+                    <UnlockedButton variant="outline" onPress={onSecondary}>
+                        {secondaryLabel}
+                    </UnlockedButton>
+                ) : null}
+            </View>
+            <TechnicalDetails activity={activity} error={failure.technical} />
+        </View>
+    );
+}
+
+export function LinkNote({ children }: { children: string }) {
+    return (
+        <View className="border-l-2 border-muted pl-[13px]">
+            <UnlockedText className="text-[13px] leading-5 text-muted-foreground">
+                {children}
+            </UnlockedText>
         </View>
     );
 }

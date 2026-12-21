@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
     AppState,
     BackHandler,
@@ -8,11 +8,13 @@ import {
     View,
 } from "react-native";
 import { useIsFocused } from "expo-router/react-navigation";
-import { Dialog, DialogHeader } from "@/components/ui/dialog";
-import { UnlockedDialogTitle } from "@/components/unlocked/unlocked-ui";
-import { router } from "expo-router";
+import {
+    Dialog,
+    DialogDescription,
+    DialogHeader,
+} from "@/components/ui/dialog";
+import { router, useLocalSearchParams } from "expo-router";
 import { useAtomValue } from "jotai";
-import type { MessageDescriptor } from "@lingui/core";
 import { msg, t } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import * as FileSystem from "expo-file-system/legacy";
@@ -21,7 +23,15 @@ import { useSecretRelease } from "@/utils/secret-release";
 import { shareSecretFile } from "@/utils/secret-share";
 import QRCode from "react-native-qrcode-svg";
 import { ulid } from "ulidx";
-import { Maximize2, Settings2, X } from "lucide-react-native";
+import {
+    FileDown,
+    Maximize2,
+    Server,
+    Settings,
+    Settings2,
+    ShieldCheck,
+    X,
+} from "lucide-react-native";
 import * as Brightness from "expo-brightness";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 
@@ -31,7 +41,10 @@ import {
 } from "@ui/lib/chunked-qr";
 
 import { createIceCandidateDiscovery } from "@cryptex-industries/vault-core/vault-utils/ice-candidate-discovery";
-import { LinkingPackage } from "@cryptex-industries/vault-core/vault-utils/linking";
+import {
+    LINK_CONNECT_TIMEOUT_MS,
+    LinkingPackage,
+} from "@cryptex-industries/vault-core/vault-utils/linking";
 import {
     buildSyncKeyBundle,
     createLinkMac,
@@ -76,9 +89,11 @@ import {
 } from "@cryptex-industries/vault-core/consts";
 import {
     onlineServicesDataAtom,
+    getUnlockedVault,
     onlineServicesStore,
     unlockedVaultAtom,
     unlockedVaultMetadataAtom,
+    type OnlineServicesData,
 } from "@/utils/atoms";
 import { persistVaultMutation } from "@/utils/vault-mutations";
 import {
@@ -87,20 +102,31 @@ import {
     isSameActiveVaultSession,
     missingVaultSecretError,
 } from "@/utils/vault-session";
+import { getCachedAutoLockMinutes } from "@/utils/auto-lock-settings";
+import { holdAutoLock } from "@/utils/session-timeout";
 import { onlineServicesLog, signalingLog } from "@/utils/logging";
 import { trpcReact } from "@/utils/trpc";
 import { uint8ToBase64 } from "@cryptex-industries/vault-core/encoding";
-import { isCloudServicesEnabled } from "@/utils/online-services-api-url";
 import { hasValidServerSelections } from "@/utils/send-link-server-validation";
 import { copyTextToClipboard } from "@/utils/clipboard";
 import { normalizeEcJwk } from "@/utils/device-jwk";
 import {
-    invitationAccessError,
+    invitationAccessIssue,
     removePendingInvitationDevice,
+    type InvitationAccessIssue,
 } from "@/utils/invitation-access";
+import {
+    causeForError,
+    INVITATION_LIFETIME_MINUTES,
+    LINK_LOCK_HOLD_MS,
+    technicalText,
+    type LinkFailure,
+    type LinkFailureCause,
+} from "@/utils/link-failure";
 import { Screen } from "@/components/screen";
 import {
     UnlockedButton,
+    UnlockedDialogTitle,
     UnlockedInput,
     UnlockedLabel,
     UnlockedMenuRow,
@@ -109,19 +135,18 @@ import {
 import { InlineNotice } from "@/components/inline-notice";
 import { InvitationHeader } from "@/components/invitation-header";
 import {
+    LinkingFailure,
     LinkingProgress,
+    LinkNote,
+    MovingBlocks,
     type LinkActivityEntry,
-    type LinkFailure,
-    type LinkProgressItem,
+    type LinkStep,
 } from "@/components/linking-progress";
-import { useSnackbar } from "@/components/snackbar";
-import { LinkResult } from "@/components/link-result";
+import { showBackgroundSnackbar, useSnackbar } from "@/components/snackbar";
+import { LinkOutcome } from "@/components/link-result";
+import { saveDeviceConfig } from "@/components/devices/use-device-actions";
 import { Switch } from "@/components/ui/switch";
-import { DialogDescription } from "@/components/ui/dialog";
 import { colors } from "@/theme";
-
-const missingSyncSigningKeyError = () =>
-    t`Vault sync keys are missing. Lock and unlock the vault, then try linking again.`;
 
 type LinkInvitation = {
     syncId: string;
@@ -133,37 +158,31 @@ type LinkInvitation = {
     peerOnlineServicesDeviceId: string | null;
 };
 
-type TransferPhase = "idle" | "active" | "success" | "error";
+type InvitationOptions = {
+    signalingServerID: string;
+    stunServerIDs: string[];
+    turnServerIDs: string[];
+    makeRoot: boolean;
+};
 
-const SEND_PROGRESS: Array<{
-    key: string;
-    title: MessageDescriptor;
-    detail: MessageDescriptor;
-}> = [
+type Phase = "idle" | "creating" | "live" | "failed" | "sent";
+
+const SEND_PROGRESS: LinkStep[] = [
     {
-        key: "waiting",
-        title: msg`Wait for the other device`,
-        detail: msg`Open the invitation there and enter the verification words.`,
+        title: msg`Find the other device`,
+        detail: msg`Waiting for it to answer.`,
     },
     {
-        key: "connection",
-        title: msg`Open a private connection`,
-        detail: msg`Negotiating the direct WebRTC connection.`,
+        title: msg`Connect privately`,
+        detail: msg`Setting up a direct, encrypted connection.`,
     },
     {
-        key: "authentication",
-        title: msg`Authenticate the receiving device`,
-        detail: msg`Checking the verification words and exchanging sync keys.`,
+        title: msg`Check the words`,
+        detail: msg`Making sure the other device has the right words.`,
     },
     {
-        key: "transfer",
         title: msg`Send your vault`,
-        detail: msg`Encrypting and sending the vault over the private connection.`,
-    },
-    {
-        key: "save",
-        title: msg`Save the device link`,
-        detail: msg`Recording the new device in this vault.`,
+        detail: msg`Encrypting the vault and sending it.`,
     },
 ];
 const STEP = {
@@ -171,36 +190,65 @@ const STEP = {
     connection: 1,
     authentication: 2,
     transfer: 3,
-    save: 4,
+};
+
+const ONLINE_SERVICES_OPTIONS: InvitationOptions = {
+    signalingServerID: ONLINE_SERVICES_SELECTION_ID,
+    stunServerIDs: [ONLINE_SERVICES_SELECTION_ID],
+    turnServerIDs: [ONLINE_SERVICES_SELECTION_ID],
+    makeRoot: false,
 };
 
 const KEEP_AWAKE_TAG = "link-send";
-type LinkFlow = "prepare" | "connection" | "transfer";
 
-function LinkSteps({ current }: { current: 0 | 1 }) {
-    const { t } = useLingui();
-    const labels = [
-        t({ message: "Prepare", comment: "Step 1 of linking a device" }),
-        t({ message: "Transfer", comment: "Step 2 of linking a device" }),
-    ];
+// Back can close the screen before Online Services releases the last device slot.
+let pendingOnlineCreation = Promise.resolve();
+const pendingRollbacks = new Map<string, Promise<boolean>>();
+
+function Instruction({
+    number,
+    children,
+}: {
+    number: number;
+    children: string;
+}) {
     return (
-        <View className="mb-6">
-            <View className="mb-3 flex-row justify-between">
-                <UnlockedText className="text-[10px] uppercase tracking-[1.3px] text-muted-foreground">
-                    {labels[current]}
-                </UnlockedText>
-                <UnlockedText className="text-[10px] tracking-[1.3px] text-muted-foreground">
-                    {String(current + 1).padStart(2, "0")} / 02
+        <View className="flex-row items-start gap-3">
+            <View className="h-[22px] w-[22px] items-center justify-center rounded-full border border-border">
+                <UnlockedText className="text-[11px] text-muted-foreground">
+                    {number}
                 </UnlockedText>
             </View>
-            <View className="flex-row gap-1.5">
-                {labels.map((label, index) => (
-                    <View
-                        key={label}
-                        className={`h-0.5 flex-1 ${index <= current ? "bg-primary" : "bg-border"}`}
-                    />
-                ))}
-            </View>
+            <UnlockedText className="flex-1 text-sm leading-[22px]">
+                {children}
+            </UnlockedText>
+        </View>
+    );
+}
+
+function VerificationWords({ phrase }: { phrase: string }) {
+    const { fontScale } = useWindowDimensions();
+    return (
+        // A single label keeps screen readers in word order.
+        <View
+            accessible
+            accessibilityLabel={phrase}
+            className="flex-row flex-wrap gap-y-2 rounded-md border border-border bg-secondary/40 p-3"
+        >
+            {phrase.split(" ").map((word, index) => (
+                <View
+                    key={index}
+                    className="flex-row items-center"
+                    style={{ width: fontScale > 1.15 ? "50%" : "33.33%" }}
+                >
+                    <UnlockedText className="w-[22px] text-[11px] text-muted-foreground">
+                        {index + 1}
+                    </UnlockedText>
+                    <UnlockedText className="font-mono text-[13px] text-foreground">
+                        {word}
+                    </UnlockedText>
+                </View>
+            ))}
         </View>
     );
 }
@@ -215,26 +263,20 @@ function SectionLabel({ children }: { children: string }) {
 
 function RadioRow({
     title,
-    subtitle,
     selected,
-    disabled = false,
     onPress,
 }: {
     title: string;
-    subtitle?: string;
     selected: boolean;
-    disabled?: boolean;
     onPress: () => void;
 }) {
     return (
         <Pressable
             accessibilityRole="radio"
             accessibilityLabel={title}
-            accessibilityState={{ selected, disabled }}
-            disabled={disabled}
+            accessibilityState={{ selected }}
             onPress={onPress}
             className="min-h-[58px] flex-row items-center gap-3 border-b border-border py-3"
-            style={{ opacity: disabled ? 0.5 : 1 }}
         >
             <View
                 className={`h-[18px] w-[18px] items-center justify-center rounded-full border ${selected ? "border-primary" : "border-muted"}`}
@@ -243,16 +285,9 @@ function RadioRow({
                     <View className="h-2.5 w-2.5 rounded-full bg-primary" />
                 ) : null}
             </View>
-            <View className="flex-1">
-                <UnlockedText className="text-sm text-foreground">
-                    {title}
-                </UnlockedText>
-                {subtitle ? (
-                    <UnlockedText className="mt-1 text-xs leading-5 text-muted-foreground">
-                        {subtitle}
-                    </UnlockedText>
-                ) : null}
-            </View>
+            <UnlockedText className="flex-1 text-sm text-foreground">
+                {title}
+            </UnlockedText>
         </Pressable>
     );
 }
@@ -261,39 +296,32 @@ function SwitchRow({
     title,
     subtitle,
     value,
-    disabled = false,
     onValueChange,
 }: {
     title: string;
-    subtitle?: string;
+    subtitle: string;
     value: boolean;
-    disabled?: boolean;
     onValueChange: (value: boolean) => void;
 }) {
     return (
         <Pressable
             accessibilityRole="switch"
             accessibilityLabel={title}
-            accessibilityState={{ checked: value, disabled }}
-            disabled={disabled}
+            accessibilityState={{ checked: value }}
             onPress={() => onValueChange(!value)}
             className="min-h-[64px] flex-row items-center justify-between gap-3 border-b border-border py-3"
-            style={{ opacity: disabled ? 0.5 : 1 }}
         >
             <View className="flex-1">
                 <UnlockedText className="text-sm text-foreground">
                     {title}
                 </UnlockedText>
-                {subtitle ? (
-                    <UnlockedText className="mt-1 text-xs leading-5 text-muted-foreground">
-                        {subtitle}
-                    </UnlockedText>
-                ) : null}
+                <UnlockedText className="mt-1 text-xs leading-5 text-muted-foreground">
+                    {subtitle}
+                </UnlockedText>
             </View>
             <Switch
                 value={value}
                 onValueChange={onValueChange}
-                disabled={disabled}
                 importantForAccessibility="no-hide-descendants"
                 accessibilityElementsHidden
             />
@@ -310,7 +338,9 @@ function requireLocalSyncKeyBundle(
         !linkedDevices.SyncKemPublicKey ||
         !linkedDevices.SyncKemPrivateKey
     ) {
-        throw new Error(missingSyncSigningKeyError());
+        throw new Error(
+            t`Vault sync keys are missing. Lock and unlock the vault, then try linking again.`,
+        );
     }
     return buildSyncKeyBundle(
         linkedDevices.SyncSigningPublicKey,
@@ -342,71 +372,82 @@ export default function LinkSendScreen() {
     const onlineServicesData = useAtomValue(onlineServicesDataAtom, {
         store: onlineServicesStore,
     });
-    const cloudEnabled = isCloudServicesEnabled();
-    const boundOs = Vault.isOnlineServicesBound(vault);
-    const hasSession =
-        !!onlineServicesData?.sessionToken?.length &&
-        onlineServicesData.deviceId === vault.OnlineServices?.DeviceId;
-    const hasCustomSignaling = vault.LinkedDevices.SignalingServers.length > 0;
-    const hasCustomIce =
-        vault.LinkedDevices.STUNServers.length > 0 ||
-        vault.LinkedDevices.TURNServers.length > 0;
+    const { connection } = useLocalSearchParams<{
+        connection: "online" | "own";
+    }>();
+    const online = connection === "online";
+    const linkedDevices = vault.LinkedDevices;
+    const ownServers: InvitationOptions = {
+        signalingServerID: linkedDevices.SignalingServers[0]?.ID ?? "",
+        stunServerIDs: linkedDevices.STUNServers.map((server) => server.ID),
+        turnServerIDs: linkedDevices.TURNServers.map((server) => server.ID),
+        makeRoot: false,
+    };
+    const canConnect = (selected: InvitationOptions) =>
+        hasValidServerSelections(
+            online,
+            selected.signalingServerID,
+            selected.stunServerIDs,
+            selected.turnServerIDs,
+            linkedDevices.SignalingServers,
+            linkedDevices.STUNServers,
+            linkedDevices.TURNServers,
+        );
+    const hasOwnServers = canConnect(ownServers);
+    const [chosen, setChosen] = useState<InvitationOptions | null>(null);
+    const options =
+        chosen && canConnect(chosen)
+            ? chosen
+            : online
+              ? ONLINE_SERVICES_OPTIONS
+              : ownServers;
+    const [draft, setDraft] = useState<InvitationOptions | null>(null);
 
-    const defaultSignalingId =
-        cloudEnabled && boundOs
-            ? ONLINE_SERVICES_SELECTION_ID
-            : (vault.LinkedDevices.SignalingServers[0]?.ID ?? "");
-    const defaultStunIds =
-        cloudEnabled && boundOs
-            ? [ONLINE_SERVICES_SELECTION_ID]
-            : vault.LinkedDevices.STUNServers.map((s) => s.ID);
-    const defaultTurnIds =
-        cloudEnabled && boundOs
-            ? [ONLINE_SERVICES_SELECTION_ID]
-            : vault.LinkedDevices.TURNServers.map((s) => s.ID);
-    const [status, setStatus] = useState("");
+    const accessIssueFor = (data: OnlineServicesData | null) =>
+        online
+            ? invitationAccessIssue({
+                  hasSession:
+                      !!data?.sessionToken?.length &&
+                      data.deviceId === vault.OnlineServices?.DeviceId,
+                  permissions: data?.remoteData,
+              })
+            : null;
+    const accessIssue = accessIssueFor(onlineServicesData);
+    const permissions = onlineServicesData?.remoteData;
+    const ready = canConnect(options) && !accessIssue;
+
+    const [phase, setPhase] = useState<Phase>("idle");
     const [qrFrames, setQrFrames] = useState<string[]>([]);
     const [activeFrameIndex, setActiveFrameIndex] = useState(0);
     const [invitation, setInvitation] = useState<LinkInvitation | null>(null);
-    const [deviceName, setDeviceName] = useState(() =>
-        t({
-            message: "My Device",
-            comment:
-                "Default name for the device being linked; the user can edit it",
-        }),
-    );
-    const [makeRoot, setMakeRoot] = useState(false);
-    const [busy, setBusy] = useState(false);
-    const [transferPhase, setTransferPhase] = useState<TransferPhase>("idle");
-    const [flow, setFlow] = useState<LinkFlow>("prepare");
+    const [linkedDeviceId, setLinkedDeviceId] = useState("");
+    const [deviceName, setDeviceName] = useState("");
+    const [savingName, setSavingName] = useState(false);
+    const [listening, setListening] = useState(false);
+    const [stopping, setStopping] = useState(false);
     const [copied, setCopied] = useState(false);
-    const [refreshingAccess, setRefreshingAccess] = useState(false);
-    const [failure, setFailure] = useState<LinkFailure | null>(null);
-    const [sendStep, setSendStep] = useState(0);
+    const [refreshingAccess, setRefreshingAccess] = useState(true);
+    const [failure, setFailure] = useState<
+        (LinkFailure & { revoked: boolean }) | null
+    >(null);
+    const [sendStep, setSendStep] = useState(STEP.waiting);
     const [activity, setActivity] = useState<LinkActivityEntry[]>([]);
     const activityStartRef = useRef(0);
     const activityIdRef = useRef(0);
     const [stopDialogOpen, setStopDialogOpen] = useState(false);
     const [qrFullscreen, setQrFullscreen] = useState(false);
     const { show: notify } = useSnackbar("link-send");
-    const [signalingServerID, setSignalingServerID] =
-        useState(defaultSignalingId);
-    const [stunServerIDs, setStunServerIDs] =
-        useState<string[]>(defaultStunIds);
-    const [turnServerIDs, setTurnServerIDs] =
-        useState<string[]>(defaultTurnIds);
+    const focused = useIsFocused();
 
     const linkDeviceMut = trpcReact.v1.device.link.useMutation();
     const removeDeviceMut = trpcReact.v1.device.remove.useMutation();
     const setRootMut = trpcReact.v1.device.setRoot.useMutation();
     const promotedInvitations = useRef(new Set<string>());
     const completedInvitations = useRef(new Set<string>());
-    // Teardown can report a failure while Stop is already cleaning up; both
-    // must share one removal or the second reports a false cleanup failure.
-    const pendingRollbacks = useRef(new Map<string, Promise<void>>());
-
+    const peerDeviceRef = useRef<string | null>(null);
     const vaultTransferSentRef = useRef(false);
-    const transferActiveRef = useRef(false);
+    /** Covers invitation creation too, so Back can cancel it before the code appears. */
+    const transferRef = useRef<object | null>(null);
     const teardownRef = useRef<(() => void) | null>(null);
     // Set when the user shares or copies the invitation, so leaving the app
     // to hand it over does not stop the live transfer. Cleared on return.
@@ -414,63 +455,10 @@ export default function LinkSendScreen() {
     const appActiveForTransfer = () =>
         AppState.currentState === "active" || externalHandoffRef.current;
 
-    const selectionsValid = useMemo(
-        () =>
-            hasValidServerSelections(
-                cloudEnabled && boundOs,
-                signalingServerID,
-                stunServerIDs,
-                turnServerIDs,
-                vault.LinkedDevices.SignalingServers,
-                vault.LinkedDevices.STUNServers,
-                vault.LinkedDevices.TURNServers,
-            ),
-        [
-            boundOs,
-            cloudEnabled,
-            signalingServerID,
-            stunServerIDs,
-            turnServerIDs,
-            vault.LinkedDevices.STUNServers,
-            vault.LinkedDevices.SignalingServers,
-            vault.LinkedDevices.TURNServers,
-        ],
-    );
-
-    const usesOnlineServices =
-        cloudEnabled &&
-        boundOs &&
-        (signalingServerID === ONLINE_SERVICES_SELECTION_ID ||
-            stunServerIDs.includes(ONLINE_SERVICES_SELECTION_ID) ||
-            turnServerIDs.includes(ONLINE_SERVICES_SELECTION_ID));
-
-    const connectionMode =
-        signalingServerID === ONLINE_SERVICES_SELECTION_ID &&
-        (stunServerIDs.includes(ONLINE_SERVICES_SELECTION_ID) ||
-            turnServerIDs.includes(ONLINE_SERVICES_SELECTION_ID))
-            ? "online"
-            : "custom";
-
-    const selectOnlineServices = () => {
-        setSignalingServerID(ONLINE_SERVICES_SELECTION_ID);
-        setStunServerIDs([ONLINE_SERVICES_SELECTION_ID]);
-        setTurnServerIDs([ONLINE_SERVICES_SELECTION_ID]);
-    };
-
-    const selectCustomServers = () => {
-        setSignalingServerID(vault.LinkedDevices.SignalingServers[0]?.ID ?? "");
-        setStunServerIDs(
-            vault.LinkedDevices.STUNServers.map((server) => server.ID),
-        );
-        setTurnServerIDs(
-            vault.LinkedDevices.TURNServers.map((server) => server.ID),
-        );
-    };
-
-    const rollbackPeerDevice = (deviceId: string | null | undefined) => {
+    const rollbackPeerDevice = (deviceId: string | null) => {
         if (!deviceId || completedInvitations.current.has(deviceId))
-            return Promise.resolve();
-        const pending = pendingRollbacks.current.get(deviceId);
+            return Promise.resolve(true);
+        const pending = pendingRollbacks.get(deviceId);
         if (pending) return pending;
         const rollback = (async () => {
             try {
@@ -482,34 +470,47 @@ export default function LinkSendScreen() {
                 );
                 promotedInvitations.current.delete(deviceId);
                 completedInvitations.current.add(deviceId);
+                return true;
             } catch (rollbackError) {
-                notify(
-                    t`Invitation cleanup failed. Review the pending device in Devices before linking again.`,
+                showBackgroundSnackbar(
+                    t`Couldn't cancel the invitation. Remove its device under Devices.`,
                 );
                 onlineServicesLog.error(
                     "Failed to roll back linked device registration",
                     { deviceId, error: rollbackError },
                 );
+                return false;
             } finally {
-                pendingRollbacks.current.delete(deviceId);
+                pendingRollbacks.delete(deviceId);
             }
         })();
-        pendingRollbacks.current.set(deviceId, rollback);
+        pendingRollbacks.set(deviceId, rollback);
         return rollback;
+    };
+
+    const beginTransfer = () => {
+        const transfer = {};
+        transferRef.current = transfer;
+        vaultTransferSentRef.current = false;
+        return () => transferRef.current === transfer;
     };
 
     const teardownLiveTransfer = () => {
         // Mark inactive first: closing the channel fires its close handler,
         // which must not treat a deliberate stop as a failure.
-        transferActiveRef.current = false;
+        transferRef.current = null;
         teardownRef.current?.();
         teardownRef.current = null;
     };
 
-    const logActivity = (
-        message: string,
-        type: LinkActivityEntry["type"] = "info",
-    ) => {
+    const revokeInvitation = () => {
+        teardownLiveTransfer();
+        const peerDeviceId = peerDeviceRef.current;
+        peerDeviceRef.current = null;
+        return rollbackPeerDevice(peerDeviceId);
+    };
+
+    const logActivity = (message: string) => {
         const now = Date.now();
         const startedAt = activityStartRef.current || now;
         const id = ++activityIdRef.current;
@@ -522,28 +523,32 @@ export default function LinkSendScreen() {
                     Math.floor((now - startedAt) / 1000),
                 ),
                 message,
-                type,
             },
         ]);
     };
 
     const resetTransferProgress = () => {
         setFailure(null);
+        setListening(false);
         setSendStep(STEP.waiting);
         setActivity([]);
         activityStartRef.current = Date.now();
     };
 
-    const showTransferFailure = (message: string, technical = message) => {
-        setTransferPhase("error");
-        setFailure({ message, technical });
+    const failLinking = (cause: LinkFailureCause, technical: string) => {
+        const revoked = !!peerDeviceRef.current;
+        void revokeInvitation();
+        if (revoked) setInvitation(null);
+        setFailure({ cause, technical, revoked });
+        setPhase("failed");
+        setDraft(null);
         setQrFullscreen(false);
-        logActivity(message, "error");
+        logActivity(technical);
     };
 
     useEffect(() => {
         return () => {
-            teardownLiveTransfer();
+            void revokeInvitation();
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- unmount-only teardown
     }, []);
@@ -554,22 +559,41 @@ export default function LinkSendScreen() {
                 externalHandoffRef.current = false;
                 return;
             }
-            if (!transferActiveRef.current || externalHandoffRef.current)
-                return;
-            teardownLiveTransfer();
-            void rollbackPeerDevice(invitation?.peerOnlineServicesDeviceId);
-            // An Online Services invitation is revoked by the rollback, so a
-            // retry needs a new one.
-            if (invitation?.peerOnlineServicesDeviceId) setInvitation(null);
-            showTransferFailure(
-                t`Linking stopped while the app was in the background.`,
-            );
-            setBusy(false);
+            if (
+                transferRef.current &&
+                !vaultTransferSentRef.current &&
+                !externalHandoffRef.current
+            )
+                failLinking(
+                    "left-app",
+                    t`Linking stopped while the app was in the background.`,
+                );
         });
         return () => subscription.remove();
-        // The current invitation identifies the only peer to roll back.
+        // The handler only uses refs and state setters.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [invitation?.peerOnlineServicesDeviceId]);
+    }, []);
+
+    const joined = sendStep > STEP.waiting;
+    const linking = phase === "creating" || phase === "live";
+    useEffect(() => {
+        // A lock would break the link and leave its device on the account.
+        if (linking) return holdAutoLock(LINK_LOCK_HOLD_MS);
+    }, [linking]);
+    useEffect(() => {
+        if (!linking || joined) return;
+        const timer = setTimeout(
+            () =>
+                failLinking(
+                    "unused",
+                    t`No device used the invitation in time.`,
+                ),
+            INVITATION_LIFETIME_MINUTES * 60_000,
+        );
+        return () => clearTimeout(timer);
+        // failLinking only uses refs and state setters.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [linking, joined]);
 
     useEffect(() => {
         if (!invitation) {
@@ -597,59 +621,24 @@ export default function LinkSendScreen() {
         return () => clearInterval(interval);
     }, [qrFrames.length]);
 
-    const createInvitation = async () => {
+    const createInvitation = async (previous?: Promise<void>) => {
+        const isRunning = beginTransfer();
         const sessionGeneration = getVaultSessionGeneration();
-        setBusy(true);
-        setTransferPhase("idle");
+        const { signalingServerID, stunServerIDs, turnServerIDs, makeRoot } =
+            options;
         resetTransferProgress();
-        setStatus(t`Preparing sync keys…`);
+        setPhase("creating");
+        logActivity(t`Preparing sync keys…`);
+        // Wait for registration and promotion to finish before rolling back.
         let registeredPeerDeviceId: string | null = null;
-        let created: LinkInvitation | null = null;
+        let created: LinkInvitation;
         try {
-            if (!deviceName.trim() || deviceName.trim().length > 150) {
-                throw new Error(
-                    t`Enter a device name between 1 and 150 characters.`,
-                );
-            }
-            if (!selectionsValid) {
-                throw new Error(
-                    t`Select a valid signaling server and ICE (STUN and/or TURN) configuration.`,
-                );
-            }
-
-            const wantsOs =
-                cloudEnabled &&
-                boundOs &&
-                (signalingServerID === ONLINE_SERVICES_SELECTION_ID ||
-                    stunServerIDs.includes(ONLINE_SERVICES_SELECTION_ID) ||
-                    turnServerIDs.includes(ONLINE_SERVICES_SELECTION_ID));
-
-            if (wantsOs) {
+            if (online) {
+                await previous;
+                await Promise.all(pendingRollbacks.values());
+                if (!isRunning()) return;
                 await ensureFreshOnlineServicesSession();
-                if (!hasOnlineServicesSession()) {
-                    throw new Error(
-                        t`Sign in to Online Services on Account before creating an Online Services invitation.`,
-                    );
-                }
-                const entitlement = onlineServicesStore.get(
-                    onlineServicesDataAtom,
-                )?.remoteData;
-                const accessError = invitationAccessError({
-                    usesOnlineServices: true,
-                    hasSession: hasOnlineServicesSession(),
-                    makeRoot,
-                    permissions: entitlement,
-                });
-                if (accessError) throw new Error(accessError);
-            } else if (
-                signalingServerID === ONLINE_SERVICES_SELECTION_ID ||
-                !hasCustomSignaling
-            ) {
-                if (!hasCustomSignaling || !hasCustomIce) {
-                    throw new Error(
-                        t`Configure custom connectivity on Devices, or bind Online Services on Account.`,
-                    );
-                }
+                if (!isRunning()) return;
             }
 
             const syncKeyResult = await persistVaultMutation(
@@ -667,6 +656,7 @@ export default function LinkSendScreen() {
                     };
                 },
             );
+            if (!isRunning()) return;
             if (syncKeyResult.isErr()) {
                 throw new Error(t`Failed to prepare sync keys.`);
             }
@@ -678,10 +668,11 @@ export default function LinkSendScreen() {
             let syncId = ulid();
             let linkedPeerOnlineServices: OnlineServices | undefined;
 
-            if (wantsOs && vault.OnlineServices) {
-                setStatus(t`Registering peer device with Online Services…`);
+            if (online && vault.OnlineServices) {
+                logActivity(t`Registering peer device with Online Services…`);
                 const { publicKey, pqPublicKey, privateKey } =
                     await generateKeyPair();
+                if (!isRunning()) return;
                 // Some native WebCrypto implementations export padded base64
                 // coordinates. Normalize them to the JWK-required base64url
                 // form before the key is registered or put in the package.
@@ -697,13 +688,14 @@ export default function LinkSendScreen() {
                 });
                 syncId = ret.syncId;
                 registeredPeerDeviceId = ret.deviceId;
-                if (makeRoot) {
-                    setStatus(t`Granting root access to the linked device…`);
+                if (makeRoot && isRunning()) {
+                    logActivity(t`Granting root access to the linked device…`);
+                    // The server can grant access even if the reply never arrives.
+                    promotedInvitations.current.add(ret.deviceId);
                     await setRootMut.mutateAsync({
                         id: ret.deviceId,
                         root: true,
                     });
-                    promotedInvitations.current.add(ret.deviceId);
                 }
                 linkedPeerOnlineServices = new OnlineServices(
                     ret.deviceId,
@@ -714,7 +706,12 @@ export default function LinkSendScreen() {
                 );
             }
 
-            // Package only selected referenced configs (empty list → Online Services).
+            if (!isRunning()) {
+                await rollbackPeerDevice(registeredPeerDeviceId);
+                return;
+            }
+            peerDeviceRef.current = registeredPeerDeviceId;
+
             const stunServers = linked.STUNServers.filter((server) =>
                 stunServerIDs.includes(server.ID),
             );
@@ -728,7 +725,7 @@ export default function LinkSendScreen() {
                           (server) => server.ID === signalingServerID,
                       ) ?? null);
 
-            setStatus(t`Encrypting link package…`);
+            logActivity(t`Encrypting link package…`);
             const { linkingPackage, mnemonic: words } =
                 await LinkingPackage.createNewPackage({
                     SyncID: syncId,
@@ -742,6 +739,7 @@ export default function LinkSendScreen() {
                     ),
                 });
 
+            if (!isRunning()) return;
             if (
                 !isSameActiveVaultSession(sessionGeneration) ||
                 AppState.currentState !== "active"
@@ -761,56 +759,51 @@ export default function LinkSendScreen() {
                 peerOnlineServicesDeviceId: registeredPeerDeviceId,
             };
             setInvitation(created);
-            setFlow("transfer");
         } catch (e) {
-            await rollbackPeerDevice(registeredPeerDeviceId);
-            const message =
-                e instanceof Error
-                    ? e.message
-                    : t`Failed to create link package.`;
-            // A retry from the transfer screen reports in its step list.
-            if (flow === "transfer") showTransferFailure(message);
-            else notify(message);
-            setInvitation(null);
-        } finally {
-            setBusy(false);
+            if (!isRunning()) {
+                await rollbackPeerDevice(registeredPeerDeviceId);
+                return;
+            }
+            peerDeviceRef.current = registeredPeerDeviceId;
+            const cause = appActiveForTransfer()
+                ? causeForError(e)
+                : "left-app";
+            if (online && cause === "unknown") {
+                // Check whether the plan changed or the account hit its device limit.
+                await syncOnlineServicesRemoteConfiguration().catch(
+                    () => undefined,
+                );
+                if (!isRunning()) return;
+                if (
+                    accessIssueFor(
+                        onlineServicesStore.get(onlineServicesDataAtom),
+                    )
+                ) {
+                    void revokeInvitation();
+                    setPhase("idle");
+                    return;
+                }
+            }
+            failLinking(cause, technicalText(e));
+            return;
         }
-        // Wait for the receiver right away, so the user only taps once.
-        if (created) await startLiveTransfer(created);
+        void startLiveTransfer(created);
     };
 
-    const startLiveTransfer = async (
-        current: LinkInvitation | null = invitation,
-    ) => {
-        const sessionGeneration = getVaultSessionGeneration();
-        if (
-            !isSameActiveVaultSession(sessionGeneration) ||
-            !appActiveForTransfer()
-        ) {
-            notify(t`Vault session expired. Unlock and try again.`);
-            return;
-        }
-        if (!current) return;
-        const cleanDeviceName = deviceName.trim();
-        if (!cleanDeviceName) {
-            notify(t`Device name cannot be empty.`);
-            return;
-        }
-        if (cleanDeviceName.length > 150) {
-            notify(t`Device name cannot be longer than 150 characters.`);
-            return;
-        }
-        if (!vaultMetadata) {
-            notify(t`Vault metadata is unavailable.`);
-            return;
-        }
-        if (transferActiveRef.current) return;
+    useEffect(() => {
+        if (phase !== "idle" || !ready || !focused) return;
+        if (online)
+            pendingOnlineCreation = createInvitation(pendingOnlineCreation);
+        else void createInvitation();
+        // Returning from server setup can make the screen ready.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [phase, ready, focused, online]);
 
-        resetTransferProgress();
-        setBusy(true);
-        setTransferPhase("active");
-        vaultTransferSentRef.current = false;
-        transferActiveRef.current = true;
+    const startLiveTransfer = async (current: LinkInvitation) => {
+        const sessionGeneration = getVaultSessionGeneration();
+        const isRunning = beginTransfer();
+        setStopDialogOpen(false);
+        setPhase("live");
 
         const {
             syncId,
@@ -822,6 +815,7 @@ export default function LinkSendScreen() {
         } = current;
 
         let signalingSetupTimeout: ReturnType<typeof setTimeout> | undefined;
+        let connectTimeout: ReturnType<typeof setTimeout> | undefined;
         let signalingFailureReported = false;
         const signalingChannelReadyRef = { current: false };
         const remoteKeyBundleRef: {
@@ -829,17 +823,17 @@ export default function LinkSendScreen() {
         } = { current: null };
 
         const setProgress = (message: string, step?: number) => {
-            setStatus(message);
+            if (!isRunning()) return;
             logActivity(message);
             if (step !== undefined)
                 setSendStep((current) => Math.max(current, step));
         };
 
         try {
-            if (usesOnlineServices) {
+            if (peerOnlineServicesDeviceId) {
                 await ensureFreshOnlineServicesSession();
                 if (
-                    !transferActiveRef.current ||
+                    !isRunning() ||
                     !isSameActiveVaultSession(sessionGeneration) ||
                     !appActiveForTransfer()
                 ) {
@@ -861,7 +855,7 @@ export default function LinkSendScreen() {
                 turnServers.length === 0 ? { syncId } : undefined,
             );
             if (
-                !transferActiveRef.current ||
+                !isRunning() ||
                 !isSameActiveVaultSession(sessionGeneration) ||
                 !appActiveForTransfer()
             ) {
@@ -872,6 +866,7 @@ export default function LinkSendScreen() {
             }
             const webRTCDataChannel =
                 webRTConnection.createDataChannel("linking");
+            let connected = false;
             let iceCandidateDiscovery:
                 | ReturnType<typeof createIceCandidateDiscovery>
                 | undefined;
@@ -890,6 +885,7 @@ export default function LinkSendScreen() {
 
             const teardownLinkingConnections = () => {
                 clearSignalingSetupTimeout();
+                clearTimeout(connectTimeout);
                 iceCandidateDiscovery?.cancel();
                 try {
                     webRTCDataChannel.close();
@@ -910,16 +906,11 @@ export default function LinkSendScreen() {
 
             teardownRef.current = teardownLinkingConnections;
 
-            const failActiveLinking = async (message: string) => {
-                if (!transferActiveRef.current) return;
-                transferActiveRef.current = false;
-                teardownLinkingConnections();
-                teardownRef.current = null;
-                await rollbackPeerDevice(peerOnlineServicesDeviceId);
-                if (peerOnlineServicesDeviceId) setInvitation(null);
-                setStatus(message);
-                showTransferFailure(message);
-                setBusy(false);
+            const failActiveLinking = (
+                cause: LinkFailureCause,
+                technical: string,
+            ) => {
+                if (isRunning()) failLinking(cause, technical);
             };
 
             iceCandidateDiscovery = createIceCandidateDiscovery(() => {
@@ -931,7 +922,10 @@ export default function LinkSendScreen() {
                     webRTConnection.connectionState === "connected"
                 )
                     return;
-                void failActiveLinking(t`Failed to generate ICE candidates.`);
+                failActiveLinking(
+                    "connect-failed",
+                    t`Failed to generate ICE candidates.`,
+                );
             });
 
             const reportSignalingFailure = (message: string) => {
@@ -944,7 +938,7 @@ export default function LinkSendScreen() {
                 }
                 signalingFailureReported = true;
                 clearSignalingSetupTimeout();
-                void failActiveLinking(message);
+                failActiveLinking("service-unreachable", message);
             };
 
             signalingSetupTimeout = setTimeout(() => {
@@ -964,6 +958,8 @@ export default function LinkSendScreen() {
                     return;
                 }
                 if (webRTConnection.connectionState === "connected") {
+                    connected = true;
+                    clearTimeout(connectTimeout);
                     iceCandidateDiscovery?.cancel();
                     setProgress(
                         t`Private connection established. Closing signaling…`,
@@ -975,7 +971,8 @@ export default function LinkSendScreen() {
                     webRTConnection.connectionState === "failed"
                 ) {
                     if (!vaultTransferSentRef.current) {
-                        void failActiveLinking(
+                        failActiveLinking(
+                            connected ? "connection-lost" : "connect-failed",
                             t`Private connection lost before vault transfer completed.`,
                         );
                     }
@@ -989,7 +986,7 @@ export default function LinkSendScreen() {
                     );
                     if (!message.ReceiverKeyBundle) return;
                     const senderBundle = requireLocalSyncKeyBundle(
-                        vault.LinkedDevices,
+                        getUnlockedVault().LinkedDevices,
                     );
                     const macValid = await verifyLinkMac(
                         linkSecret,
@@ -1014,7 +1011,7 @@ export default function LinkSendScreen() {
 
             webRTCDataChannel.onopen = async () => {
                 if (
-                    !transferActiveRef.current ||
+                    !isRunning() ||
                     !isSameActiveVaultSession(sessionGeneration) ||
                     !appActiveForTransfer()
                 )
@@ -1026,26 +1023,17 @@ export default function LinkSendScreen() {
                 );
 
                 const vaultSecret = getVaultDEKFromSession();
-                if (vaultSecret.isErr()) {
-                    void failActiveLinking(missingVaultSecretError());
-                    return;
-                }
-
-                let senderKeyBundle: VaultUtilTypes.SyncKeyBundle;
-                try {
-                    senderKeyBundle = requireLocalSyncKeyBundle(
-                        vault.LinkedDevices,
-                    );
-                } catch (e) {
-                    void failActiveLinking(
-                        e instanceof Error
-                            ? e.message
-                            : missingSyncSigningKeyError(),
-                    );
+                if (vaultSecret.isErr() || !vaultMetadata) {
+                    failActiveLinking("unknown", missingVaultSecretError());
                     return;
                 }
 
                 try {
+                    // The vault can change while the invitation waits.
+                    const currentVault = getUnlockedVault();
+                    const senderKeyBundle = requireLocalSyncKeyBundle(
+                        currentVault.LinkedDevices,
+                    );
                     setProgress(
                         t`Exchanging authenticated post-quantum sync keys…`,
                     );
@@ -1059,7 +1047,7 @@ export default function LinkSendScreen() {
                         ),
                     );
                     if (
-                        !transferActiveRef.current ||
+                        !isRunning() ||
                         !isSameActiveVaultSession(sessionGeneration) ||
                         !appActiveForTransfer()
                     )
@@ -1078,15 +1066,18 @@ export default function LinkSendScreen() {
 
                     const waitStartedAt = Date.now();
                     while (
+                        isRunning() &&
                         !remoteKeyBundleRef.current &&
                         Date.now() - waitStartedAt < 15_000
                     ) {
                         await new Promise((resolve) => setTimeout(resolve, 50));
                     }
+                    if (!isRunning()) return;
 
                     const remoteKeyBundle = remoteKeyBundleRef.current;
                     if (!remoteKeyBundle) {
-                        void failActiveLinking(
+                        failActiveLinking(
+                            "unverified",
                             t`Timed out waiting for authenticated remote sync keys.`,
                         );
                         return;
@@ -1095,7 +1086,7 @@ export default function LinkSendScreen() {
 
                     setProgress(t`Preparing vault package…`, STEP.transfer);
                     const exportedVault = packageForLinking(
-                        vault,
+                        currentVault,
                         syncId,
                         stunServers.map((server) => server.ID),
                         turnServers.map((server) => server.ID),
@@ -1128,12 +1119,12 @@ export default function LinkSendScreen() {
                         transferContext,
                     );
                     const handshakeSignature = await signSyncBytes(
-                        vault.LinkedDevices.SyncSigningPrivateKey,
+                        currentVault.LinkedDevices.SyncSigningPrivateKey,
                         transferContext,
                     );
 
                     if (
-                        !transferActiveRef.current ||
+                        !isRunning() ||
                         !isSameActiveVaultSession(sessionGeneration) ||
                         !appActiveForTransfer()
                     )
@@ -1151,7 +1142,12 @@ export default function LinkSendScreen() {
                         ),
                     );
                     vaultTransferSentRef.current = true;
-                    setProgress(t`Encrypted vault transfer sent.`, STEP.save);
+                    // From here on the other device can use its registration.
+                    if (peerOnlineServicesDeviceId)
+                        completedInvitations.current.add(
+                            peerOnlineServicesDeviceId,
+                        );
+                    setProgress(t`Encrypted vault transfer sent.`);
 
                     const saveLinkedDeviceResult = await persistVaultMutation(
                         "vault.configuration",
@@ -1164,9 +1160,9 @@ export default function LinkSendScreen() {
                                 LinkedDevices.fromGeneric(
                                     currentVault.LinkedDevices,
                                 );
-                            LinkedDevices.addLinkedDevice(
+                            const device = LinkedDevices.addLinkedDevice(
                                 updatedVault.LinkedDevices,
-                                cleanDeviceName,
+                                t`Linked device`,
                                 syncId,
                                 remoteKeyBundle.SyncSigningPublicKey,
                                 remoteKeyBundle.SyncKemPublicKey,
@@ -1174,41 +1170,37 @@ export default function LinkSendScreen() {
                                 turnServers.map((server) => server.ID),
                                 signalingServer?.ID,
                             );
-                            return { vault: updatedVault, result: undefined };
+                            return { vault: updatedVault, result: device.ID };
                         },
                     );
                     if (saveLinkedDeviceResult.isErr()) {
                         throw new Error(t`Failed to persist linked device.`);
                     }
 
-                    transferActiveRef.current = false;
-                    if (peerOnlineServicesDeviceId) {
-                        completedInvitations.current.add(
-                            peerOnlineServicesDeviceId,
-                        );
-                        promotedInvitations.current.delete(
-                            peerOnlineServicesDeviceId,
-                        );
-                    }
+                    transferRef.current = null;
                     iceCandidateDiscovery?.cancel();
-                    setTransferPhase("success");
+                    setLinkedDeviceId(saveLinkedDeviceResult.value);
+                    setDraft(null);
+                    setPhase("sent");
                     // Keep the data channel alive after send. The receiver
                     // closes it after processing; navigating away also runs
                     // the normal unmount teardown.
-                    setProgress(t`Transfer sent. Device link saved.`);
-                    setBusy(false);
                 } catch (e) {
-                    void failActiveLinking(
-                        e instanceof Error
-                            ? e.message
-                            : t`Failed during vault transfer.`,
+                    failActiveLinking(
+                        vaultTransferSentRef.current
+                            ? "link-not-saved"
+                            : "unknown",
+                        technicalText(e),
                     );
                 }
             };
 
             webRTCDataChannel.onerror = () => {
                 if (vaultTransferSentRef.current) return;
-                void failActiveLinking(t`Failed to send vault data.`);
+                failActiveLinking(
+                    "connection-lost",
+                    t`Failed to send vault data.`,
+                );
             };
             webRTCDataChannel.onclose = () => {
                 iceCandidateDiscovery?.cancel();
@@ -1217,9 +1209,10 @@ export default function LinkSendScreen() {
                     return;
                 }
                 webRTConnection.close();
-                if (transferActiveRef.current) {
-                    void failActiveLinking(t`Private channel closed early.`);
-                }
+                failActiveLinking(
+                    "connection-lost",
+                    t`Private channel closed early.`,
+                );
             };
 
             webRTConnection.onicecandidate = (event) => {
@@ -1304,25 +1297,46 @@ export default function LinkSendScreen() {
                 },
             );
 
-            wsChannel.bind("pusher:subscription_succeeded", () => {
-                signalingChannelReadyRef.current = true;
-                clearSignalingSetupTimeout();
-                setProgress(t`Waiting for other device…`);
-                setBusy(false);
-            });
-
-            wsChannel.bind("pusher:member_added", async () => {
+            const connectToReceiver = async () => {
+                if (!isRunning()) return;
                 setProgress(
                     t`Other device found. Creating private connection…`,
                     STEP.connection,
                 );
-                const offer = await webRTConnection.createOffer();
-                await webRTConnection.setLocalDescription(offer);
-                wsChannel.trigger("client-link", {
-                    type: "offer",
-                    data: offer,
-                });
-            });
+                clearTimeout(connectTimeout);
+                connectTimeout = setTimeout(
+                    () =>
+                        failActiveLinking(
+                            "connect-failed",
+                            t`Couldn't connect to the other device in time.`,
+                        ),
+                    LINK_CONNECT_TIMEOUT_MS,
+                );
+                try {
+                    const offer = await webRTConnection.createOffer();
+                    await webRTConnection.setLocalDescription(offer);
+                    wsChannel.trigger("client-link", {
+                        type: "offer",
+                        data: offer,
+                    });
+                } catch (e) {
+                    failActiveLinking("connect-failed", technicalText(e));
+                }
+            };
+
+            wsChannel.bind(
+                "pusher:subscription_succeeded",
+                (members: { count: number }) => {
+                    signalingChannelReadyRef.current = true;
+                    clearSignalingSetupTimeout();
+                    setProgress(t`Waiting for other device…`);
+                    setListening(true);
+                    // On retry the other device may already be waiting.
+                    if (members.count > 1) void connectToReceiver();
+                },
+            );
+
+            wsChannel.bind("pusher:member_added", connectToReceiver);
 
             wsChannel.bind(
                 "client-link",
@@ -1342,16 +1356,11 @@ export default function LinkSendScreen() {
                 },
             );
         } catch (e) {
-            teardownLiveTransfer();
-            await rollbackPeerDevice(peerOnlineServicesDeviceId);
-            if (peerOnlineServicesDeviceId) setInvitation(null);
-            showTransferFailure(
-                e instanceof Error
-                    ? e.message
-                    : t`Failed to start live transfer.`,
-                e instanceof Error ? `${e.name}: ${e.message}` : String(e),
+            if (!isRunning()) return;
+            failLinking(
+                appActiveForTransfer() ? causeForError(e) : "left-app",
+                technicalText(e),
             );
-            setBusy(false);
         }
     };
 
@@ -1420,16 +1429,19 @@ export default function LinkSendScreen() {
         try {
             await ensureFreshOnlineServicesSession();
             await syncOnlineServicesRemoteConfiguration();
-        } catch {
-            notify(
-                t`Could not refresh your account. Check your connection and try again.`,
-            );
+        } catch (error) {
+            onlineServicesLog.warn("Could not refresh the account", { error });
         } finally {
             setRefreshingAccess(false);
         }
     };
 
-    const transferInProgress = transferPhase === "active";
+    useEffect(() => {
+        if (focused && accessIssue) void refreshAccountAccess();
+        else setRefreshingAccess(false);
+        // Refresh on focus only. A failed refresh can leave the same issue.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [focused]);
 
     const toggleId = (list: string[], id: string): string[] => {
         if (list.includes(id)) {
@@ -1438,69 +1450,83 @@ export default function LinkSendScreen() {
         return [...list, id];
     };
 
-    const focused = useIsFocused();
-    const title =
-        flow === "transfer" ? t`Share invitation` : t`Send an invitation`;
-    const invitationError = invitationAccessError({
-        usesOnlineServices,
-        hasSession,
-        makeRoot,
-        permissions: onlineServicesData?.remoteData,
-    });
-
-    const leaveTransfer = async (announce = false) => {
-        setStopDialogOpen(false);
-        setBusy(true);
-        try {
-            teardownLiveTransfer();
-            await rollbackPeerDevice(invitation?.peerOnlineServicesDeviceId);
-            setInvitation(null);
-            setTransferPhase("idle");
-            setStatus("");
-            setFailure(null);
-            setFlow("prepare");
-            if (announce)
-                notify(
-                    t`Linking cancelled. The invitation can no longer be used.`,
-                );
-        } finally {
-            setBusy(false);
+    const stopLinking = async () => {
+        // The receiver may already have the vault while we save the link.
+        if (vaultTransferSentRef.current) {
+            setStopDialogOpen(false);
+            return;
         }
+        setStopping(true);
+        const revoked = await revokeInvitation();
+        router.back();
+        if (revoked)
+            showBackgroundSnackbar(
+                t`Linking cancelled. The invitation can no longer be used.`,
+            );
+    };
+
+    const applyConnection = async (next: InvitationOptions) => {
+        setDraft(null);
+        setChosen(next);
+        setPhase("creating");
+        await revokeInvitation();
+        setInvitation(null);
+        setPhase("idle");
     };
 
     const retryTransfer = () => {
         // Online Services invitations are revoked on failure; others can be reused.
-        if (invitation) void startLiveTransfer(invitation);
-        else void createInvitation();
-    };
-
-    const goBack = async () => {
-        if (qrFullscreen) {
-            setQrFullscreen(false);
+        if (!invitation) {
+            setPhase("idle");
             return;
         }
-        if (busy && !transferInProgress) return;
-        if (transferPhase === "success") {
-            router.dismissTo("/(app)/(tabs)/devices");
-        } else if (flow === "prepare") router.back();
-        else if (flow === "connection") setFlow("prepare");
-        else if (transferInProgress) setStopDialogOpen(true);
-        else void leaveTransfer();
+        resetTransferProgress();
+        void startLiveTransfer(invitation);
+    };
+
+    const finish = async () => {
+        const name = deviceName.trim();
+        if (name) {
+            setSavingName(true);
+            try {
+                await saveDeviceConfig({ ID: linkedDeviceId, Name: name });
+            } catch {
+                setSavingName(false);
+                notify(
+                    t`Couldn't save the name. You can set it later under Devices.`,
+                );
+                setDeviceName("");
+                return;
+            }
+        }
+        router.dismissTo("/(app)/(tabs)/devices");
+    };
+
+    const goBack = () => {
+        if (qrFullscreen) setQrFullscreen(false);
+        else if (phase === "sent") void finish();
+        else if (phase === "live") setStopDialogOpen(true);
+        else {
+            if (phase === "creating") void revokeInvitation();
+            router.back();
+        }
     };
 
     useEffect(() => {
-        if (flow !== "transfer" || transferPhase !== "active") return;
+        if (phase !== "live") return;
         void activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => undefined);
         return () => {
             void deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => undefined);
         };
-    }, [flow, transferPhase]);
+    }, [phase]);
 
     // The QR is only useful until the receiver connects.
     useEffect(() => {
-        if (sendStep > STEP.waiting || transferPhase !== "active")
+        if (joined) {
             setQrFullscreen(false);
-    }, [sendStep, transferPhase]);
+            setDraft(null);
+        }
+    }, [joined]);
 
     useEffect(() => {
         if (!qrFullscreen) return;
@@ -1535,416 +1561,463 @@ export default function LinkSendScreen() {
     const { width: windowWidth, height: windowHeight } = useWindowDimensions();
     const fullscreenQrSize = Math.min(windowWidth, windowHeight) - 48;
 
-    const connectionNeedsAttention = !selectionsValid || !!invitationError;
-    const onlineServicesName = t({
-        message: "Online Services",
-        comment: "Product name of the hosted Cryptex service",
-    });
-    const connectionRow = (
-        <UnlockedMenuRow
-            icon={Settings2}
-            title={t`Advanced connection`}
-            subtitle={t`Servers and root access for this invitation`}
-            value={
-                signalingServerID === ONLINE_SERVICES_SELECTION_ID
-                    ? onlineServicesName
-                    : vault.LinkedDevices.SignalingServers.find(
-                          (server) => server.ID === signalingServerID,
-                      )?.Name ||
-                      t({
-                          message: "Custom",
-                          comment:
-                              "Connection setting value: the user's own signaling server",
-                      })
-            }
-            onPress={() => setFlow("connection")}
-        />
-    );
-    const needsAccountVisit =
-        usesOnlineServices &&
-        (!hasSession ||
-            (!!onlineServicesData?.remoteData &&
-                onlineServicesData.remoteData.root &&
-                !onlineServicesData.remoteData.canLink));
+    // Replacing the screen starts a fresh attempt.
+    const switchToOwnServers = () =>
+        router.replace({
+            pathname: "/(app)/devices/link-send",
+            params: { connection: "own" },
+        });
+    const openServerSettings = () => router.push("/(app)/devices/connectivity");
+    const manageServers = () => {
+        // The old invitation still contains the previous server settings.
+        if (phase === "failed") {
+            setInvitation(null);
+            setFailure((current) => current && { ...current, revoked: true });
+        }
+        openServerSettings();
+    };
 
-    const progressItems: LinkProgressItem[] = SEND_PROGRESS.map(
-        (item, index) => ({
-            key: item.key,
-            title: t(item.title),
-            detail: t(item.detail),
-            state:
-                transferPhase === "success" || index < sendStep
-                    ? "completed"
-                    : index > sendStep
-                      ? "pending"
-                      : failure
-                        ? "error"
-                        : "active",
-        }),
-    );
-    const showInvitation =
-        !!invitation && !failure && sendStep === STEP.waiting;
+    const accessCopy: Record<
+        InvitationAccessIssue,
+        { title: string; message: string }
+    > = {
+        "signed-out": {
+            title: t`Your account isn't connected`,
+            message: t`Check your internet connection and try again. You can also reconnect it under Account.`,
+        },
+        "not-root": {
+            title: t`Use your root device`,
+            message: t`Only a root device of your account can add devices through Online Services. Create the invitation there instead.`,
+        },
+        unavailable: {
+            title: t`Online Services can't add another device`,
+            message: t`Your plan doesn't include linking, or you've reached its device limit. Check both under Account.`,
+        },
+    };
+
     const qrValue = qrFrames[activeFrameIndex];
     const frameNumber = activeFrameIndex + 1;
     const frameCount = qrFrames.length;
-    const linkedName = deviceName.trim();
+
+    const content = () => {
+        if (phase === "sent")
+            return (
+                <View className="gap-6">
+                    <LinkOutcome
+                        tone="success"
+                        title={t`Vault sent`}
+                        description={t`If the other device is new, it now asks for a master password. After that the two can sync.`}
+                    />
+                    <View>
+                        <UnlockedLabel>{t`Name the other device`}</UnlockedLabel>
+                        <UnlockedInput
+                            value={deviceName}
+                            onChangeText={setDeviceName}
+                            autoCapitalize="words"
+                            placeholder={t`e.g. Laptop`}
+                            accessibilityLabel={t`Name the other device`}
+                            testID="link-device-name"
+                            maxLength={150}
+                            returnKeyType="done"
+                            onSubmitEditing={() => void finish()}
+                        />
+                        <UnlockedText className="mt-2 text-xs leading-[18px] text-muted-foreground">
+                            {t`This is how it appears under Devices.`}
+                        </UnlockedText>
+                    </View>
+                    <UnlockedButton
+                        loading={savingName}
+                        onPress={() => void finish()}
+                    >
+                        {t`Done`}
+                    </UnlockedButton>
+                </View>
+            );
+        if (phase === "failed" && failure)
+            return (
+                <LinkingFailure
+                    failure={failure}
+                    outcome={
+                        failure.cause === "link-not-saved"
+                            ? undefined
+                            : t`Your vault was not sent.`
+                    }
+                    note={
+                        invitation
+                            ? t`The same code still works. Try again here first, then on the other device.`
+                            : failure.revoked
+                              ? t`The code you showed no longer works. Create a new one and scan it on the other device.`
+                              : undefined
+                    }
+                    actionLabel={
+                        failure.revoked
+                            ? t`Create new invitation`
+                            : t`Try again`
+                    }
+                    onAction={retryTransfer}
+                    secondaryLabel={
+                        failure.cause !== "service-unreachable" &&
+                        failure.cause !== "connect-failed"
+                            ? undefined
+                            : !online
+                              ? t`Change connection`
+                              : hasOwnServers
+                                ? t`Use your own servers`
+                                : undefined
+                    }
+                    onSecondary={
+                        online ? switchToOwnServers : () => setDraft(options)
+                    }
+                    activity={activity}
+                />
+            );
+        if (phase === "live" && joined)
+            return (
+                <LinkingProgress
+                    steps={SEND_PROGRESS}
+                    current={sendStep}
+                    activity={activity}
+                    onCancel={() => setStopDialogOpen(true)}
+                />
+            );
+        if (phase === "live" && invitation)
+            return (
+                <View className="gap-4">
+                    <Instruction number={1}>
+                        {t`On the other device, open Cryptex Vault and choose Use invitation.`}
+                    </Instruction>
+                    <Instruction
+                        number={2}
+                    >{t`Scan this code there.`}</Instruction>
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t`Show QR code full screen`}
+                        disabled={!qrValue}
+                        onPress={() => setQrFullscreen(true)}
+                        className="items-center"
+                    >
+                        <View className="h-[224px] w-[224px] items-center justify-center rounded-md bg-white">
+                            {qrValue ? (
+                                <QRCode value={qrValue} size={200} />
+                            ) : (
+                                <UnlockedText className="text-xs text-[#5b6274]">
+                                    {t`Preparing QR code…`}
+                                </UnlockedText>
+                            )}
+                        </View>
+                        <View className="mt-2 flex-row items-center gap-2">
+                            <Maximize2 size={13} color={colors.muted} />
+                            <UnlockedText className="text-xs text-muted-foreground">
+                                {t`Tap to enlarge`}
+                            </UnlockedText>
+                            {frameCount > 1 ? (
+                                <UnlockedText className="ml-3 text-xs text-muted-foreground">
+                                    {t`Part ${frameNumber} of ${frameCount}`}
+                                </UnlockedText>
+                            ) : null}
+                        </View>
+                    </Pressable>
+                    <Instruction number={3}>
+                        {t`Enter these words when it asks.`}
+                    </Instruction>
+                    <VerificationWords phrase={invitation.mnemonic} />
+                    <View className="flex-row gap-3">
+                        <UnlockedButton
+                            className="flex-1"
+                            variant="outline"
+                            onPress={() => void sharePackageFile()}
+                        >
+                            {t`Share file`}
+                        </UnlockedButton>
+                        <UnlockedButton
+                            className="flex-1"
+                            variant="outline"
+                            onPress={() => void copyInvitation()}
+                        >
+                            {copied ? t`Copied` : t`Copy invitation`}
+                        </UnlockedButton>
+                    </View>
+                    <View
+                        className="min-h-[44px] flex-row items-center gap-3"
+                        accessibilityLiveRegion="polite"
+                    >
+                        <MovingBlocks />
+                        <UnlockedText className="flex-1 text-[13px] leading-5 text-muted-foreground">
+                            {listening
+                                ? t`Waiting for the other device. Keep this screen open.`
+                                : t`Connecting…`}
+                        </UnlockedText>
+                    </View>
+                    <LinkNote>
+                        {getCachedAutoLockMinutes() > 0
+                            ? t`The code works for ${INVITATION_LIFETIME_MINUTES} minutes. Auto-lock is paused while you wait.`
+                            : t`The code works for ${INVITATION_LIFETIME_MINUTES} minutes.`}
+                    </LinkNote>
+                    {online && !permissions?.canPromoteDevices ? null : (
+                        <View className="border-t border-border">
+                            {online ? (
+                                <UnlockedMenuRow
+                                    icon={ShieldCheck}
+                                    title={t`Root access`}
+                                    subtitle={t`Let the other device manage your account.`}
+                                    value={options.makeRoot ? t`On` : t`Off`}
+                                    onPress={() => setDraft(options)}
+                                />
+                            ) : (
+                                <UnlockedMenuRow
+                                    icon={Settings2}
+                                    title={t({
+                                        message: "Connection",
+                                        comment:
+                                            "Row label; the value is the signaling server's name",
+                                    })}
+                                    subtitle={t`Servers for this invitation`}
+                                    value={
+                                        invitation.signalingServer?.Name ||
+                                        invitation.signalingServer?.Host
+                                    }
+                                    onPress={() => setDraft(options)}
+                                />
+                            )}
+                        </View>
+                    )}
+                </View>
+            );
+        if (phase === "idle" && !canConnect(options))
+            return (
+                <View>
+                    <InvitationHeader title={t`Add your servers first`}>
+                        {t`Your devices find each other through a signaling server and connect through a STUN or TURN server, even on the same Wi-Fi. The invitation appears here once you've added both.`}
+                    </InvitationHeader>
+                    <UnlockedMenuRow
+                        icon={Settings}
+                        title={t`Connection settings`}
+                        subtitle={t`Add a signaling server and a STUN or TURN server.`}
+                        onPress={openServerSettings}
+                    />
+                    <SectionLabel>{t`Only need a copy?`}</SectionLabel>
+                    <UnlockedMenuRow
+                        icon={FileDown}
+                        title={t`Move a copy with a file`}
+                        subtitle={t`Save an encrypted backup and restore it on the other device. The two copies won't sync.`}
+                        onPress={() =>
+                            router.push({
+                                pathname: "/(app)/settings/import-export",
+                                params: { pane: "encrypted" },
+                            })
+                        }
+                    />
+                </View>
+            );
+        if (phase === "idle" && accessIssue && !refreshingAccess) {
+            const { title, message } = accessCopy[accessIssue];
+            return (
+                <View>
+                    <InvitationHeader title={title}>{message}</InvitationHeader>
+                    <UnlockedMenuRow
+                        icon={Server}
+                        title={t`Your own servers`}
+                        subtitle={
+                            hasOwnServers
+                                ? t`Use them for this invitation.`
+                                : t`Add a signaling server and a STUN or TURN server.`
+                        }
+                        onPress={switchToOwnServers}
+                    />
+                    <View className="mt-6 gap-3">
+                        <UnlockedButton
+                            onPress={() => void refreshAccountAccess()}
+                        >
+                            {t`Try again`}
+                        </UnlockedButton>
+                        {accessIssue === "not-root" ? null : (
+                            <UnlockedButton
+                                variant="outline"
+                                onPress={() =>
+                                    router.dismissTo("/(app)/(tabs)/account")
+                                }
+                            >
+                                {t`Open Account`}
+                            </UnlockedButton>
+                        )}
+                    </View>
+                </View>
+            );
+        }
+        return (
+            <View className="grow items-center justify-center gap-4">
+                <MovingBlocks />
+                <UnlockedText
+                    accessibilityLiveRegion="polite"
+                    className="text-center text-sm text-muted-foreground"
+                >
+                    {phase === "idle" && accessIssue
+                        ? t`Checking your account…`
+                        : t`Creating invitation…`}
+                </UnlockedText>
+            </View>
+        );
+    };
 
     return (
         <View style={{ flex: 1 }}>
             <Screen
                 scroll
+                className="grow"
                 edges={["top", "left", "right", "bottom"]}
-                taskTitle={title}
+                taskTitle={
+                    phase === "sent" ? t`Device linked` : t`Create invitation`
+                }
                 onTaskBack={goBack}
                 contentContainerClassName="px-[20px] pb-[96px] pt-[24px]"
             >
-                {flow === "prepare" || flow === "connection" ? (
-                    <View>
-                        <LinkSteps current={0} />
-                        <View className="my-5">
-                            <UnlockedLabel>
-                                {t`Receiving device name`}
-                            </UnlockedLabel>
-                            <UnlockedInput
-                                value={deviceName}
-                                onChangeText={setDeviceName}
-                                autoCapitalize="words"
-                                placeholder={t`e.g. Laptop`}
-                                accessibilityLabel={t`Receiving device name`}
-                                testID="link-device-name"
-                                maxLength={150}
-                            />
-                        </View>
-                        <View className="mb-5 border-l-2 border-muted pl-[13px]">
-                            <UnlockedText className="text-xs leading-[18px] text-muted-foreground">
-                                {t`Keep both devices online. The invitation gives the other device a way to request an encrypted vault transfer.`}
-                            </UnlockedText>
-                        </View>
-                        {connectionNeedsAttention ? connectionRow : null}
-                        <UnlockedButton
-                            className="mt-6"
-                            loading={busy}
-                            disabled={
-                                !deviceName.trim() ||
-                                !selectionsValid ||
-                                !!invitationError
-                            }
-                            onPress={() => void createInvitation()}
-                        >
-                            {t`Create invitation`}
-                        </UnlockedButton>
-                        {invitationError ? (
-                            <View className="mt-4">
-                                <InlineNotice
-                                    tone="error"
-                                    message={invitationError}
-                                />
-                                <View className="mt-3 flex-row gap-3">
-                                    {usesOnlineServices ? (
-                                        <UnlockedButton
-                                            className="flex-1"
-                                            variant="outline"
-                                            loading={refreshingAccess}
-                                            onPress={() =>
-                                                void refreshAccountAccess()
-                                            }
-                                        >
-                                            {t`Refresh`}
-                                        </UnlockedButton>
-                                    ) : null}
-                                    {needsAccountVisit ? (
-                                        <UnlockedButton
-                                            className="flex-1"
-                                            variant="outline"
-                                            onPress={() =>
-                                                router.dismissTo(
-                                                    "/(app)/(tabs)/account",
-                                                )
-                                            }
-                                        >
-                                            {t`Open Account`}
-                                        </UnlockedButton>
-                                    ) : null}
-                                </View>
-                            </View>
-                        ) : null}
-                        {connectionNeedsAttention ? null : (
-                            <View className="mt-8">{connectionRow}</View>
-                        )}
-                    </View>
-                ) : null}
+                {content()}
 
                 <Dialog
-                    open={flow === "connection" && focused}
+                    open={!!draft && focused}
                     onOpenChange={(open) => {
-                        if (!open) setFlow("prepare");
+                        if (!open) setDraft(null);
                     }}
                     placement="bottom"
                     scroll
                 >
                     <DialogHeader>
                         <UnlockedDialogTitle>
-                            {t`Invitation connection`}
+                            {online ? t`Root access` : t`Invitation connection`}
                         </UnlockedDialogTitle>
                     </DialogHeader>
-                    <View>
-                        <InvitationHeader title={t`Connect the two devices`}>
-                            {hasSession
-                                ? t`Only the services selected here are included in the invitation. Online Services is ready.`
-                                : t`Only the services selected here are included in the invitation.`}
-                        </InvitationHeader>
-                        <RadioRow
-                            title={onlineServicesName}
-                            subtitle={
-                                hasSession
-                                    ? t`Use your signed-in account connection.`
-                                    : t`Reconnect your account before using this option.`
-                            }
-                            selected={connectionMode === "online"}
-                            disabled={!cloudEnabled || !boundOs}
-                            onPress={selectOnlineServices}
-                        />
-                        <RadioRow
-                            title={t`Custom servers`}
-                            subtitle={t`Requires signaling and an ICE path; STUN or TURN can provide the connection.`}
-                            selected={connectionMode === "custom"}
-                            onPress={selectCustomServers}
-                        />
-                        {vault.LinkedDevices.SignalingServers.length ? (
-                            <>
-                                <SectionLabel>{t`Signaling server`}</SectionLabel>
-                                {vault.LinkedDevices.SignalingServers.map(
-                                    (server) => (
-                                        <RadioRow
+                    {draft ? (
+                        <View>
+                            <UnlockedText className="text-[13px] leading-5 text-muted-foreground">
+                                {t`Changing this creates a new invitation. The current code stops working.`}
+                            </UnlockedText>
+                            {online ? (
+                                <SwitchRow
+                                    title={t`Make linked device root`}
+                                    subtitle={t`Root devices can manage account devices, recovery, and account deletion.`}
+                                    value={draft.makeRoot}
+                                    onValueChange={(makeRoot) =>
+                                        setDraft({ ...draft, makeRoot })
+                                    }
+                                />
+                            ) : (
+                                <>
+                                    {linkedDevices.SignalingServers.length ? (
+                                        <SectionLabel>{t`Signaling server`}</SectionLabel>
+                                    ) : null}
+                                    {linkedDevices.SignalingServers.map(
+                                        (server) => (
+                                            <RadioRow
+                                                key={server.ID}
+                                                title={
+                                                    server.Name || server.Host
+                                                }
+                                                selected={
+                                                    draft.signalingServerID ===
+                                                    server.ID
+                                                }
+                                                onPress={() =>
+                                                    setDraft({
+                                                        ...draft,
+                                                        signalingServerID:
+                                                            server.ID,
+                                                    })
+                                                }
+                                            />
+                                        ),
+                                    )}
+                                    {linkedDevices.STUNServers.length ||
+                                    linkedDevices.TURNServers.length ? (
+                                        <SectionLabel>{t`Connection paths`}</SectionLabel>
+                                    ) : null}
+                                    {linkedDevices.STUNServers.map((server) => (
+                                        <SwitchRow
                                             key={server.ID}
                                             title={server.Name || server.Host}
-                                            selected={
-                                                signalingServerID === server.ID
-                                            }
-                                            onPress={() =>
-                                                setSignalingServerID(server.ID)
+                                            // i18n-ignore: protocol name
+                                            subtitle="STUN"
+                                            value={draft.stunServerIDs.includes(
+                                                server.ID,
+                                            )}
+                                            onValueChange={() =>
+                                                setDraft({
+                                                    ...draft,
+                                                    stunServerIDs: toggleId(
+                                                        draft.stunServerIDs,
+                                                        server.ID,
+                                                    ),
+                                                })
                                             }
                                         />
-                                    ),
-                                )}
-                            </>
-                        ) : null}
-                        {vault.LinkedDevices.STUNServers.length ||
-                        vault.LinkedDevices.TURNServers.length ? (
-                            <SectionLabel>{t`Connection paths`}</SectionLabel>
-                        ) : null}
-                        {vault.LinkedDevices.STUNServers.map((server) => (
-                            <SwitchRow
-                                key={server.ID}
-                                title={server.Name || server.Host}
-                                // i18n-ignore: protocol name
-                                subtitle="STUN"
-                                value={stunServerIDs.includes(server.ID)}
-                                onValueChange={() =>
-                                    setStunServerIDs((list) =>
-                                        toggleId(list, server.ID),
-                                    )
-                                }
-                            />
-                        ))}
-                        {vault.LinkedDevices.TURNServers.map((server) => (
-                            <SwitchRow
-                                key={server.ID}
-                                title={server.Name || server.Host}
-                                // i18n-ignore: protocol name
-                                subtitle="TURN"
-                                value={turnServerIDs.includes(server.ID)}
-                                onValueChange={() =>
-                                    setTurnServerIDs((list) =>
-                                        toggleId(list, server.ID),
-                                    )
-                                }
-                            />
-                        ))}
-                        {!hasCustomSignaling && !hasCustomIce ? (
-                            <View className="my-5 border-l-2 border-muted pl-[13px]">
-                                <UnlockedText className="text-xs leading-[18px] text-muted-foreground">
-                                    {t`No custom servers are configured yet.`}
-                                </UnlockedText>
-                            </View>
-                        ) : null}
-                        <UnlockedMenuRow
-                            icon={Settings2}
-                            title={t`Manage custom servers`}
-                            subtitle={t`Add STUN, TURN, or signaling services`}
-                            onPress={() =>
-                                router.push("/(app)/devices/connectivity")
-                            }
-                        />
-                        {!selectionsValid ? (
-                            <InlineNotice
-                                className="mt-4"
-                                tone="warning"
-                                message={t`Select signaling plus at least one STUN or TURN connection path.`}
-                            />
-                        ) : null}
-                        <SwitchRow
-                            title={t`Make linked device root`}
-                            subtitle={t`Root devices can manage account devices, recovery, and account deletion.`}
-                            value={usesOnlineServices && makeRoot}
-                            onValueChange={setMakeRoot}
-                            disabled={
-                                !usesOnlineServices ||
-                                !hasSession ||
-                                !onlineServicesData?.remoteData?.root ||
-                                !onlineServicesData.remoteData.canPromoteDevices
-                            }
-                        />
-                        <UnlockedButton
-                            className="mt-6"
-                            disabled={!selectionsValid}
-                            onPress={() => setFlow("prepare")}
-                        >
-                            {t`Use selected connection`}
-                        </UnlockedButton>
-                    </View>
+                                    ))}
+                                    {linkedDevices.TURNServers.map((server) => (
+                                        <SwitchRow
+                                            key={server.ID}
+                                            title={server.Name || server.Host}
+                                            // i18n-ignore: protocol name
+                                            subtitle="TURN"
+                                            value={draft.turnServerIDs.includes(
+                                                server.ID,
+                                            )}
+                                            onValueChange={() =>
+                                                setDraft({
+                                                    ...draft,
+                                                    turnServerIDs: toggleId(
+                                                        draft.turnServerIDs,
+                                                        server.ID,
+                                                    ),
+                                                })
+                                            }
+                                        />
+                                    ))}
+                                    <UnlockedMenuRow
+                                        icon={Settings}
+                                        title={t`Manage your servers`}
+                                        subtitle={t`Add STUN, TURN, or signaling services`}
+                                        onPress={manageServers}
+                                    />
+                                </>
+                            )}
+                            {canConnect(draft) ? null : (
+                                <InlineNotice
+                                    className="mt-4"
+                                    tone="warning"
+                                    message={t`Select signaling plus at least one STUN or TURN connection path.`}
+                                />
+                            )}
+                            <UnlockedButton
+                                className="mt-6"
+                                disabled={!canConnect(draft)}
+                                onPress={() => void applyConnection(draft)}
+                            >
+                                {t`Create new invitation`}
+                            </UnlockedButton>
+                        </View>
+                    ) : null}
                 </Dialog>
 
-                {flow === "transfer" ? (
-                    <View className="gap-4">
-                        <LinkSteps current={1} />
-                        {transferPhase === "success" ? (
-                            <LinkResult
-                                title={t`Device linked`}
-                                description={t`${linkedName} received your vault and can now sync with this device.`}
-                                rows={[
-                                    {
-                                        label: t`Linked device`,
-                                        value: linkedName,
-                                    },
-                                    {
-                                        label: t`Connection`,
-                                        value: usesOnlineServices
-                                            ? onlineServicesName
-                                            : t`Custom servers`,
-                                    },
-                                ]}
-                                actionLabel={t`Back to Devices`}
-                                onAction={() =>
-                                    router.dismissTo("/(app)/(tabs)/devices")
-                                }
-                            />
-                        ) : (
-                            <>
-                                {showInvitation ? (
-                                    <>
-                                        <InvitationHeader
-                                            title={t`Open on your other device`}
-                                        >
-                                            {t`In Cryptex Vault on the other device, choose Use invitation, scan this code, and enter the verification words.`}
-                                        </InvitationHeader>
-                                        <Pressable
-                                            accessibilityRole="button"
-                                            accessibilityLabel={t`Show QR code full screen`}
-                                            disabled={!qrValue}
-                                            onPress={() =>
-                                                setQrFullscreen(true)
-                                            }
-                                            className="items-center py-2"
-                                        >
-                                            <View className="h-[224px] w-[224px] items-center justify-center rounded-md bg-white">
-                                                {qrValue ? (
-                                                    <QRCode
-                                                        value={qrValue}
-                                                        size={200}
-                                                    />
-                                                ) : (
-                                                    <UnlockedText className="text-xs text-[#5b6274]">
-                                                        {t`Preparing QR code…`}
-                                                    </UnlockedText>
-                                                )}
-                                            </View>
-                                            {qrFrames.length > 1 ? (
-                                                <UnlockedText className="mt-3 text-xs text-muted-foreground">
-                                                    {t`Part ${frameNumber} of ${frameCount}`}
-                                                </UnlockedText>
-                                            ) : null}
-                                            <View className="mt-2 flex-row items-center gap-2">
-                                                <Maximize2
-                                                    size={13}
-                                                    color={colors.muted}
-                                                />
-                                                <UnlockedText className="text-xs text-muted-foreground">
-                                                    {t`Tap to enlarge`}
-                                                </UnlockedText>
-                                            </View>
-                                        </Pressable>
-                                        <View className="rounded-md border border-border bg-secondary/40 p-3">
-                                            <UnlockedText className="mb-2 text-xs text-muted-foreground">
-                                                {t`Verification words`}
-                                            </UnlockedText>
-                                            <UnlockedText
-                                                selectable
-                                                className="font-mono text-sm leading-6 text-foreground"
-                                            >
-                                                {invitation.mnemonic}
-                                            </UnlockedText>
-                                        </View>
-                                        <View className="flex-row gap-3">
-                                            <UnlockedButton
-                                                className="flex-1"
-                                                variant="outline"
-                                                onPress={() =>
-                                                    void sharePackageFile()
-                                                }
-                                            >
-                                                {t`Share file`}
-                                            </UnlockedButton>
-                                            <UnlockedButton
-                                                className="flex-1"
-                                                variant="outline"
-                                                onPress={() =>
-                                                    void copyInvitation()
-                                                }
-                                            >
-                                                {copied
-                                                    ? t`Copied`
-                                                    : t`Copy invitation`}
-                                            </UnlockedButton>
-                                        </View>
-                                    </>
-                                ) : null}
-                                <LinkingProgress
-                                    items={progressItems}
-                                    status={status || t`Preparing invitation…`}
-                                    activity={activity}
-                                    failure={failure}
-                                    failureTitle={t`Your vault was not sent.`}
-                                    onCancel={() => void leaveTransfer(true)}
-                                    onRetry={retryTransfer}
-                                />
-                            </>
-                        )}
-                    </View>
-                ) : null}
-
                 <Dialog
-                    open={stopDialogOpen}
+                    open={stopDialogOpen && phase === "live"}
                     onOpenChange={setStopDialogOpen}
                     placement="bottom"
                 >
                     <DialogHeader>
-                        <UnlockedDialogTitle>
-                            {t`Stop linking?`}
-                        </UnlockedDialogTitle>
+                        <UnlockedDialogTitle>{t`Stop linking?`}</UnlockedDialogTitle>
                         <DialogDescription>
                             {t`The other device will not be able to use this invitation. You can create a new one at any time.`}
                         </DialogDescription>
                     </DialogHeader>
                     <UnlockedButton
                         variant="secondary"
+                        disabled={stopping}
                         onPress={() => setStopDialogOpen(false)}
                     >
                         {t`Keep linking`}
                     </UnlockedButton>
                     <UnlockedButton
                         variant="destructive"
-                        onPress={() => void leaveTransfer(true)}
+                        loading={stopping}
+                        onPress={() => void stopLinking()}
                     >
                         {t`Stop linking`}
                     </UnlockedButton>
@@ -1971,7 +2044,7 @@ export default function LinkSendScreen() {
                 >
                     <QRCode value={qrValue} size={fullscreenQrSize} />
                     <View style={{ alignItems: "center", gap: 6 }}>
-                        {qrFrames.length > 1 ? (
+                        {frameCount > 1 ? (
                             <UnlockedText
                                 style={{ color: "#111520", fontSize: 14 }}
                             >

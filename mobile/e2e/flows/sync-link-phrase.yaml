@@ -1,7 +1,7 @@
 appId: ${CRYPTEX_APP_ID}
 name: Read the transfer phrase while the invitation waits
 ---
-# The words sit just above Share file; read them before scrolling further down.
+# The words sit just above Share file and have one label for all twelve.
 - scrollUntilVisible:
       element:
           text: "[a-z]+( [a-z]+){11}"
@@ -10,5 +10,5 @@ name: Read the transfer phrase while the invitation waits
 - evalScript: ${console.log('E2E_TRANSFER_PHRASE:' + maestro.copiedText)}
 - scrollUntilVisible:
       element:
-          text: Waiting for other device.*
+          text: Waiting for the other device.*
       direction: DOWN

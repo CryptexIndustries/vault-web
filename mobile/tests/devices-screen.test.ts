@@ -33,6 +33,11 @@ import { router } from "expo-router";
 
 let mockReducedMotion = false;
 let mockFontScale = 1;
+type Server = { ID: string; Name: string; Host: string };
+let mockLinkedDevices: Record<
+    "SignalingServers" | "STUNServers" | "TURNServers",
+    Server[]
+>;
 const mockTabTransitions: {
     config: { toValue: number; duration: number; useNativeDriver: boolean };
     start: ReturnType<typeof jest.fn>;
@@ -243,12 +248,17 @@ jest.mock("react-native-reanimated", () => {
 jest.mock("expo-router", () => {
     const React = jest.requireActual<typeof import("react")>("react");
     return {
-        router: { push: jest.fn() },
+        router: { push: jest.fn(), navigate: jest.fn() },
         useFocusEffect: (callback: () => void) =>
             React.useEffect(callback, [callback]),
     };
 });
-jest.mock("jotai", () => ({ useAtomValue: () => ({ LinkedDevices: {} }) }));
+jest.mock("jotai", () => ({
+    useAtomValue: () => ({ LinkedDevices: mockLinkedDevices }),
+}));
+jest.mock("@/utils/online-services-api-url", () => ({
+    isCloudServicesEnabled: () => true,
+}));
 jest.mock("@/utils/atoms", () => ({ unlockedVaultAtom: {} }));
 jest.mock("@/hooks/use-breakpoint", () => ({ useBreakpoint: jest.fn() }));
 jest.mock("@/hooks/use-reduced-motion", () => ({
@@ -261,6 +271,7 @@ jest.mock("lucide-react-native", () =>
             "ChevronDown",
             "ChevronRight",
             "Clock3",
+            "Cloud",
             "FileKey",
             "HardDrive",
             "Laptop",
@@ -272,7 +283,7 @@ jest.mock("lucide-react-native", () =>
             "QrCode",
             "RotateCw",
             "Search",
-            "Send",
+            "Server",
             "Settings",
             "Smartphone",
             "SquareTerminal",
@@ -454,6 +465,11 @@ async function openPeer() {
 beforeEach(() => {
     mockReducedMotion = false;
     mockFontScale = 1;
+    mockLinkedDevices = {
+        SignalingServers: [],
+        STUNServers: [],
+        TURNServers: [],
+    };
     mockTabTransitions.length = 0;
     frames.clear();
     globalThis.requestAnimationFrame = (callback) => {
@@ -910,33 +926,50 @@ describe("mobile devices screen", () => {
             mockAgents = [];
         }
     });
-    it("keeps both invitation routes and adds connecting an agent", async () => {
+    it("opens each linking option from the Devices menu", async () => {
+        const choose = async (title: string) => {
+            await press("device-link");
+            await act(async () =>
+                renderer!.root.findByProps({ title }).props.onPress(),
+            );
+        };
         await mount();
         await press("device-link");
-        const menus = renderer!.root.findAllByType("MenuRow" as never);
-        expect(menus.map((item) => item.props.title)).toEqual([
-            "Create invitation",
-            "Use invitation",
-            "Connect an agent",
-        ]);
-        await act(async () => menus[0]!.props.onPress());
-        expect(router.push).toHaveBeenCalledWith("/(app)/devices/link-send");
-        await press("device-link");
-        await act(async () =>
-            renderer!.root
-                .findAllByType("MenuRow" as never)[1]!
-                .props.onPress(),
-        );
-        expect(router.push).toHaveBeenCalledWith("/link-receive");
-        await press("device-link");
-        await act(async () =>
-            renderer!.root
-                .findAllByType("MenuRow" as never)[2]!
-                .props.onPress(),
-        );
-        expect(router.push).toHaveBeenCalledWith(
+        await press("invite-online-services");
+        expect(router.push).toHaveBeenLastCalledWith({
+            pathname: "/(app)/devices/link-send",
+            params: { connection: "online" },
+        });
+        await choose("With your own servers");
+        expect(router.push).toHaveBeenLastCalledWith({
+            pathname: "/(app)/devices/link-send",
+            params: { connection: "own" },
+        });
+        await choose("Use invitation");
+        expect(router.push).toHaveBeenLastCalledWith("/link-receive");
+        await choose("Connect an agent");
+        expect(router.push).toHaveBeenLastCalledWith(
             "/(app)/devices/connect-agent",
         );
+    });
+    it("names the servers an invitation uses and sends people without an account to Account", async () => {
+        account.bound = false;
+        mockLinkedDevices.SignalingServers = [
+            { ID: "1", Name: "Home signaling", Host: "a" },
+            { ID: "2", Name: "Spare signaling", Host: "b" },
+        ];
+        await mount();
+        await press("device-link");
+        expect(byId("invite-own-servers").props.subtitle).toBe(
+            "Add your servers first.",
+        );
+        mockLinkedDevices.STUNServers = [{ ID: "3", Name: "", Host: "c" }];
+        await mount(false);
+        expect(byId("invite-own-servers").props.subtitle).toBe(
+            "Home signaling, c",
+        );
+        await press("invite-online-services");
+        expect(router.navigate).toHaveBeenCalledWith("/(app)/(tabs)/account");
     });
     it("refreshes a bound account once during the ten second cooldown", async () => {
         jest.useFakeTimers();

@@ -7,40 +7,25 @@ name: Account devices, permissions and topology visibility
       visible: 3 devices
       timeout: 15000
 - runFlow: device-sheet-navigation.yaml
-# Preparing an invitation registers and promotes a temporary account device.
-# Returning without a transfer must demote and remove that registration.
 - tapOn: Link a device
-- tapOn: Create invitation,.*
-- tapOn: Receiving device name
-- eraseText: 20
-- inputText: E2E Root Invitation
-- runFlow: hide-keyboard.yaml
-- tapOn: Advanced connection,.*
+- tapOn: With Online Services,.*
 - scrollUntilVisible:
       element:
-          text: Make linked device root.*
+          text: Root access,.*
       direction: DOWN
-- tapOn: Make linked device root.*
-- scrollUntilVisible:
-      element:
-          text: Use selected connection
-      direction: DOWN
-- tapOn: Use selected connection
-- tapOn: Create invitation
-# The transfer starts on creation. This fixture has no signaling or TURN
-# service, so it may already have failed; Back must clean up either way.
+- tapOn: Root access,.*
+- tapOn: Make linked device root
+- tapOn: Create new invitation
 - extendedWaitUntil:
-      visible: Share invitation
+      visible: Enter these words when it asks.
       timeout: 30000
+- runScript: invitation-devices.js
+- assertTrue: ${output.invitationDevices.length === 1 && output.invitationDevices[0].root}
 - tapOn: Back
-- runFlow:
-      when:
-          visible: Stop linking\?
-      commands:
-          - tapOn: Stop linking
-- assertVisible: Receiving device name
-- tapOn: Back
+- tapOn: Stop linking
 - tapOn: Refresh devices
+- runScript: invitation-devices.js
+- assertTrue: ${output.invitationDevices.length === 0}
 - extendedWaitUntil:
       visible: 3 devices
       timeout: 15000

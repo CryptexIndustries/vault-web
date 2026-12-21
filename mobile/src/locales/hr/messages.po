@@ -7,6 +7,10 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: hr\n"
 
+#: src/components/verification-words-input.tsx
+msgid "\"{unknown}\" isn't one of the words. Check the spelling."
+msgstr "„{unknown}“ nije na popisu riječi. Provjeri kako je napisano."
+
 #: src/components/vault/directory-manager.tsx
 msgid "“No directory” is reserved for unfiled credentials."
 msgstr "Naziv „Bez mape“ rezerviran je za stavke koje nisu ni u jednoj mapi."
@@ -45,11 +49,6 @@ msgstr "{0, plural, one {# spremljena lozinka bila je za pristupne podatke koje 
 #: app/(app)/settings/security-report/index.tsx
 msgid "{0, plural, one {Across # shared password group} other {Across # shared password groups}}"
 msgstr "{0, plural, one {# grupa s istom lozinkom} few {# grupe s istom lozinkom} other {# grupa s istom lozinkom}}"
-
-#. placeholder {0}: activity.length
-#: src/components/linking-progress.tsx
-msgid "{0, plural, one {Activity log (# event)} other {Activity log (# events)}}"
-msgstr "{0, plural, one {Zapisnik aktivnosti (# događaj)} few {Zapisnik aktivnosti (# događaja)} other {Zapisnik aktivnosti (# događaja)}}"
 
 #. placeholder {0}: result.associated
 #: app/_layout.tsx
@@ -212,6 +211,11 @@ msgstr "{days} d"
 msgid "{deleteCount, plural, one {Remove “{deleteName}”? Its # credential will move to No directory by default.} other {Remove “{deleteName}”? Its # credentials will move to No directory by default.}}"
 msgstr "{deleteCount, plural, one {Ukloniti mapu „{deleteName}“? Njezina # stavka prema zadanom se premješta u „Bez mape“.} few {Ukloniti mapu „{deleteName}“? Njezine # stavke prema zadanom se premještaju u „Bez mape“.} other {Ukloniti mapu „{deleteName}“? Njezinih # stavki prema zadanom se premješta u „Bez mape“.}}"
 
+#. detail is a full sentence about the current step; time is a countdown in minutes:seconds
+#: src/components/linking-progress.tsx
+msgid "{detail} {time} left"
+msgstr "{detail} Preostalo: {time}"
+
 #: src/components/unlocked/unlocked-ui.tsx
 msgid "{deviceCount, plural, one {{connectedDeviceCount} of # device} other {{connectedDeviceCount} of # devices}}"
 msgstr "{deviceCount, plural, one {{connectedDeviceCount} od # uređaja} few {{connectedDeviceCount} od # uređaja} other {{connectedDeviceCount} od # uređaja}}"
@@ -311,6 +315,10 @@ msgstr "Ključ {keyName} za ovaj program na agentu {agentName}, dok se trezor ne
 msgid "{keyName} key for this server, until the vault locks"
 msgstr "Ključ {keyName} za ovaj poslužitelj, dok se trezor ne zaključa"
 
+#: src/components/verification-words-input.tsx
+msgid "{known} of {VERIFICATION_WORD_COUNT} words"
+msgstr "{known} od {VERIFICATION_WORD_COUNT} riječi"
+
 #: src/components/vault/copyable-field.tsx
 msgid "{label}. Hidden. Reveal to hear value."
 msgstr "{label}. Skriveno. Prikaži da čuješ vrijednost."
@@ -326,10 +334,6 @@ msgstr "{linkedDeviceCount, plural, one {# povezani uređaj} few {# povezana ure
 #: src/components/account/account-summary.tsx
 msgid "{linkedDeviceLimit, plural, one {{linkedDeviceCount} of # linked devices} other {{linkedDeviceCount} of # linked devices}}"
 msgstr "{linkedDeviceLimit, plural, one {Povezani uređaji: {linkedDeviceCount} od #} few {Povezani uređaji: {linkedDeviceCount} od #} other {Povezani uređaji: {linkedDeviceCount} od #}}"
-
-#: app/(app)/devices/link-send.tsx
-msgid "{linkedName} received your vault and can now sync with this device."
-msgstr "Uređaj {linkedName} primio je tvoj trezor i sada se može sinkronizirati s ovim uređajem."
 
 #: src/components/vault-security/vault-security-dialog.tsx
 msgid "{localSuccessMessage} Managed backup updated."
@@ -483,11 +487,6 @@ msgstr "U datoteci {sourceLabel} nedostaje redak zaglavlja."
 msgid "{sourceName} export is not valid JSON."
 msgstr "Izvezena datoteka ({sourceName}) nije valjan JSON."
 
-#. Countdown in minutes:seconds
-#: src/components/linking-progress.tsx
-msgid "{time} left"
-msgstr "Preostalo: {time}"
-
 #: src/components/vault/totp-field.tsx
 msgid "{timeLeft, plural, one {# second remaining} other {# seconds remaining}}"
 msgstr "{timeLeft, plural, one {Još # sekunda} few {Još # sekunde} other {Još # sekundi}}"
@@ -606,6 +605,10 @@ msgstr "Vlastiti relej poslužitelj u načinu rada s tokenom. Token ostaje na ov
 #: src/components/devices/device-network.tsx
 msgid "A saved local link that is currently offline."
 msgstr "Spremljena lokalna veza koja je trenutačno izvan mreže."
+
+#: src/utils/link-failure.ts
+msgid "A VPN, a firewall or guest Wi-Fi can block the connection. Try another network."
+msgstr "VPN, vatrozid ili Wi-Fi za goste mogu blokirati vezu. Pokušaj s drugom mrežom."
 
 #: app/(app)/(tabs)/settings.tsx
 #: src/components/about-sheet.tsx
@@ -758,8 +761,6 @@ msgstr "Aktivna"
 #. Button: add a row
 #. Button: add a row
 #. Tab bar button that adds a vault item
-#. Title of the sheet for linking a device or connecting an agent
-#: app/(app)/(tabs)/devices.tsx
 #: src/components/unlocked/unlocked-ui.tsx
 #: src/components/vault/credential-form.tsx
 msgid "Add"
@@ -792,6 +793,10 @@ msgstr "Dodaj lozinku u stavku da bi bila uključena u ovo izvješće."
 #: src/components/vault-security/vault-security-dialog.tsx
 msgid "Add a protection phrase"
 msgstr "Dodaj zaštitnu frazu"
+
+#: app/(app)/devices/link-send.tsx
+msgid "Add a signaling server and a STUN or TURN server."
+msgstr "Dodaj signalizacijski poslužitelj te STUN ili TURN poslužitelj."
 
 #: src/components/vault/credential-form.tsx
 msgid "Add custom field"
@@ -848,6 +853,10 @@ msgstr "Dodaj STUN poslužitelj"
 msgid "Add STUN, TURN, or signaling services"
 msgstr "Dodaj STUN, TURN ili signalizacijske usluge"
 
+#: app/(app)/(tabs)/devices.tsx
+msgid "Add the vault from another device to this one."
+msgstr "Dodaj trezor s drugog uređaja u ovaj."
+
 #: src/components/autofill/request-ui.tsx
 msgid "Add this exact app package"
 msgstr "Dodaj točno ovaj paket aplikacije"
@@ -876,14 +885,19 @@ msgstr "Dodaj web-mjesto"
 msgid "Add your first item"
 msgstr "Dodaj svoju prvu stavku"
 
-#: app/link-receive.tsx
-msgid "Added {credentialsAdded, plural, one {# credential} other {# credentials}}, skipped {credentialsSkipped}, linked {devicesAdded, plural, one {# device} other {# devices}}."
-msgstr "Dodano: {credentialsAdded, plural, one {# stavka} few {# stavke} other {# stavki}}, preskočeno: {credentialsSkipped}, povezano: {devicesAdded, plural, one {# uređaj} few {# uređaja} other {# uređaja}}."
+#: app/(app)/devices/link-send.tsx
+msgid "Add your servers first"
+msgstr "Najprije dodaj svoje poslužitelje"
+
+#: app/(app)/(tabs)/devices.tsx
+msgid "Add your servers first."
+msgstr "Najprije dodaj svoje poslužitelje."
 
 #: src/components/vault/ssh-key-form.tsx
 msgid "Added to the end of the public key."
 msgstr "Dodaje se na kraj javnog ključa."
 
+#: app/link-receive.tsx
 #: src/components/vault-manager/create-tab.tsx
 #: src/components/vault-security/additional-key-protection-options.tsx
 msgid "Additional key protection"
@@ -914,10 +928,6 @@ msgstr "Napredno"
 #: app/(app)/settings/security/index.tsx
 msgid "Advanced Argon2id parameters"
 msgstr "Napredni parametri za Argon2id"
-
-#: app/(app)/devices/link-send.tsx
-msgid "Advanced connection"
-msgstr "Napredno povezivanje"
 
 #: src/components/vault/credential-form.tsx
 msgid "Advanced settings"
@@ -1037,6 +1047,10 @@ msgstr "Već postavljeno na drugom uređaju?"
 #: src/components/account/payment-status.tsx
 msgid "Already subscribed"
 msgstr "Već pretplaćeno"
+
+#: src/components/vault-manager/create-tab.tsx
+msgid "Already use Cryptex Vault on another device?"
+msgstr "Već koristiš Cryptex Vault na drugom uređaju?"
 
 #: src/components/vault/directory-manager.tsx
 msgid "Also delete directory credentials"
@@ -1239,14 +1253,6 @@ msgstr "Povezivanje mijenja gdje Cryptex Vault može ponuditi ove pristupne poda
 msgid "At least one device must retain root access."
 msgstr "Barem jedan uređaj mora zadržati root pristup."
 
-#: app/link-receive.tsx
-msgid "Authenticate key exchange"
-msgstr "Autentifikacija razmjene ključeva"
-
-#: app/(app)/devices/link-send.tsx
-msgid "Authenticate the receiving device"
-msgstr "Provjeri uređaj primatelja"
-
 #: src/lib/secure-dek.ts
 msgid "Authenticate to access vault unlock key"
 msgstr "Potvrdi identitet za pristup ključu za otključavanje trezora"
@@ -1262,11 +1268,6 @@ msgstr "Autentifikacija"
 #: src/components/vault/credential-form.tsx
 msgid "Authenticator (TOTP)"
 msgstr "Autentifikator (TOTP)"
-
-#. Link receive step
-#: app/link-receive.tsx
-msgid "Authorize"
-msgstr "Odobrenje"
 
 #: app/(app)/devices/connectivity/index.tsx
 msgid "Auto-connect devices"
@@ -1322,7 +1323,6 @@ msgstr "Čeka plaćanje"
 
 #: app/_layout.tsx
 #: app/(app)/(tabs)/vault/[id].tsx
-#: app/link-receive.tsx
 #: src/components/account/recovery-status.tsx
 #: src/components/autofill/request-ui.tsx
 #: src/components/devices/device-details-sheet.tsx
@@ -1344,7 +1344,6 @@ msgstr "Natrag na provjeru odredišta"
 msgid "Back to details"
 msgstr "Natrag na pojedinosti"
 
-#: app/(app)/devices/link-send.tsx
 #: app/link-receive.tsx
 msgid "Back to Devices"
 msgstr "Natrag na uređaje"
@@ -1579,21 +1578,9 @@ msgstr "Integracije s preglednicima"
 msgid "Bucket"
 msgstr "Spremnik"
 
-#: app/link-receive.tsx
-msgid "Camera access is blocked. Enable it in Android settings, or use a link file or pasted data."
-msgstr "Pristup kameri je blokiran. Uključi ga u postavkama Androida ili upotrijebi datoteku za povezivanje odnosno zalijepljene podatke."
-
-#: app/link-receive.tsx
-msgid "Camera access is off. Open an invitation file or paste the invitation instead."
-msgstr "Pristup kameri je isključen. Umjesto toga otvori datoteku pozivnice ili zalijepi pozivnicu."
-
 #: app/(app)/devices/connect-agent.tsx
 msgid "Camera access is off. Paste the code instead."
 msgstr "Pristup kameri je isključen. Umjesto toga zalijepi kôd."
-
-#: app/link-receive.tsx
-msgid "Camera access was not granted. Tap the scanner to try again, or use a link file or pasted data."
-msgstr "Pristup kameri nije odobren. Dodirni skener za ponovni pokušaj ili upotrijebi datoteku za povezivanje odnosno zalijepljene podatke."
 
 #: src/components/vault/credential-form.tsx
 msgid "Camera permission is needed to scan. You can enter the setup key manually."
@@ -1677,6 +1664,10 @@ msgstr "Provjera je istekla. Pokušaj ponovno za nastavak."
 msgid "Challenge timed out. Retry to continue."
 msgstr "Isteklo je vrijeme za provjeru. Pokušaj ponovno za nastavak."
 
+#: app/(app)/devices/link-send.tsx
+msgid "Change connection"
+msgstr "Promijeni vezu"
+
 #: src/components/vault/credential-form.tsx
 msgid "Change field type, {typeLabel}"
 msgstr "Promijeni vrstu polja, {typeLabel}"
@@ -1720,6 +1711,10 @@ msgstr "Zadnja sigurnosna kopija: {managedWhen}. Novije promjene nisu spremljene
 msgid "Changes since {when} are not backed up. Delete older backups below to make room."
 msgstr "Zadnja sigurnosna kopija: {when}. Novije promjene nisu spremljene. Izbriši starije sigurnosne kopije ispod da oslobodiš prostor."
 
+#: app/(app)/devices/link-send.tsx
+msgid "Changing this creates a new invitation. The current code stops working."
+msgstr "Promjenom se izrađuje nova pozivnica. Trenutačni kôd prestaje raditi."
+
 #: src/components/account/payment-status.tsx
 msgid "Check again"
 msgstr "Provjeri ponovno"
@@ -1744,9 +1739,21 @@ msgstr "Provjeri vremensko ograničenje"
 msgid "Check the User ID and all 24 words, then try again. Nothing has changed."
 msgstr "Provjeri ID korisnika i sve 24 riječi pa pokušaj ponovno. Ništa se nije promijenilo."
 
+#: app/(app)/devices/link-send.tsx
+msgid "Check the words"
+msgstr "Provjera riječi"
+
 #: src/components/devices/device-details-sheet.tsx
 msgid "Check this connection's server settings and try again when both devices are online and unlocked."
 msgstr "Provjeri postavke poslužitelja za ovu vezu i pokušaj ponovno kad su oba uređaja na mreži i otključana."
+
+#: app/(app)/devices/link-send.tsx
+msgid "Check your internet connection and try again. You can also reconnect it under Account."
+msgstr "Provjeri internetsku vezu i pokušaj ponovno. Račun možeš ponovno povezati i na kartici „Račun“."
+
+#: src/utils/link-failure.ts
+msgid "Check your internet connection. If you use your own servers, check those too."
+msgstr "Provjeri internetsku vezu. Ako koristiš vlastite poslužitelje, provjeri i njih."
 
 #: app/(app)/(tabs)/devices.tsx
 msgid "Checking account devices and connections."
@@ -1772,17 +1779,13 @@ msgstr "Provjera statusa upravljanih sigurnosnih kopija…"
 msgid "Checking the share server…"
 msgstr "Provjera poslužitelja za dijeljenje…"
 
-#: app/(app)/devices/link-send.tsx
-msgid "Checking the verification words and exchanging sync keys."
-msgstr "Provjera riječi za potvrdu i razmjena ključeva za sinkronizaciju."
-
-#: app/link-receive.tsx
-msgid "Checking verification words…"
-msgstr "Provjera riječi za potvrdu…"
-
 #: src/components/account/turnstile-challenge.tsx
 msgid "Checking you're human"
 msgstr "Provjeravamo jesi li čovjek"
+
+#: app/(app)/devices/link-send.tsx
+msgid "Checking your account…"
+msgstr "Provjera računa…"
 
 #: app/(app)/devices/connect-agent.tsx
 #: app/(app)/settings/backup-center/index.tsx
@@ -1830,10 +1833,6 @@ msgstr "Odaberi vezu"
 msgid "Choose a file ending in .{extension}."
 msgstr "Odaberi datoteku s nastavkom .{extension}."
 
-#: app/link-receive.tsx
-msgid "Choose a link invitation."
-msgstr "Odaberi pozivnicu za povezivanje."
-
 #: src/components/autofill/request-ui.tsx
 msgid "Choose a login"
 msgstr "Odaberi pristupne podatke"
@@ -1842,6 +1841,7 @@ msgstr "Odaberi pristupne podatke"
 msgid "Choose a password you can remember. If you forget it, you'll need your vault recovery code."
 msgstr "Odaberi lozinku koju ćeš zapamtiti. Ako je zaboraviš, trebat će ti kôd za oporavak trezora."
 
+#: app/link-receive.tsx
 #: src/components/vault-manager/create-tab.tsx
 msgid "Choose a strong password"
 msgstr "Odaberi jaku lozinku"
@@ -1883,10 +1883,6 @@ msgstr "Odaberi mapu"
 msgid "Choose file"
 msgstr "Odaberi datoteku"
 
-#: app/link-receive.tsx
-msgid "Choose how this vault opens on this device."
-msgstr "Odaberi kako se ovaj trezor otvara na ovom uređaju."
-
 #: app/(app)/devices/connectivity/index.tsx
 msgid "Choose how your devices find and connect to each other."
 msgstr "Odaberi kako se tvoji uređaji pronalaze i povezuju."
@@ -1894,10 +1890,6 @@ msgstr "Odaberi kako se tvoji uređaji pronalaze i povezuju."
 #: src/components/vault/ssh-key-form.tsx
 msgid "Choose key file"
 msgstr "Odaberi datoteku ključa"
-
-#: app/link-receive.tsx
-msgid "Choose link file"
-msgstr "Odaberi datoteku za povezivanje"
 
 #: app/credential-request.tsx
 msgid "Choose login to update"
@@ -2007,10 +1999,6 @@ msgstr "Zatvori QR kôd preko cijelog zaslona"
 msgid "Close map legend"
 msgstr "Zatvori legendu karte"
 
-#: app/link-receive.tsx
-msgid "Closing the private connection before local setup."
-msgstr "Zatvaranje privatne veze prije lokalnog postavljanja."
-
 #: src/components/account/turnstile-challenge.tsx
 msgid "Cloudflare Turnstile verification"
 msgstr "Provjera Cloudflare Turnstile"
@@ -2018,10 +2006,6 @@ msgstr "Provjera Cloudflare Turnstile"
 #: app/link-receive.tsx
 msgid "Collected {qrReceived} of {qrTotal} QR parts."
 msgstr "Prikupljeno dijelova QR koda: {qrReceived} od {qrTotal}."
-
-#: app/link-receive.tsx
-msgid "Collected {qrReceived} of {qrTotal} QR parts. Keep the camera pointed at the sender's code."
-msgstr "Prikupljeno dijelova QR koda: {qrReceived} od {qrTotal}. Drži kameru usmjerenu na kôd pošiljatelja."
 
 #. tag: is search syntax; keep it as typed
 #. tag: is search syntax; keep it as typed
@@ -2061,10 +2045,6 @@ msgstr "Konfiguracija nije potpuna"
 msgid "Configuration unavailable"
 msgstr "Konfiguracija nije dostupna"
 
-#: app/(app)/devices/link-send.tsx
-msgid "Configure custom connectivity on Devices, or bind Online Services on Account."
-msgstr "Postavi vlastito povezivanje na kartici „Uređaji“ ili poveži uslugu Online Services na kartici „Račun“."
-
 #. Authenticator status
 #: src/components/vault/credential-form.tsx
 msgid "Configured"
@@ -2084,10 +2064,6 @@ msgstr "Potvrdi lozinku datoteke"
 #: src/components/vault-manager/create-tab.tsx
 msgid "Confirm master password"
 msgstr "Potvrdi glavnu lozinku"
-
-#: app/link-receive.tsx
-msgid "Confirm merge and start"
-msgstr "Potvrdi spajanje i počni"
 
 #: src/components/vault-manager/unlock-tab.tsx
 #: src/components/vault-security/vault-security-dialog.tsx
@@ -2150,8 +2126,10 @@ msgid "Confirming…"
 msgstr "Potvrđivanje…"
 
 #. Button: connect to a linked device
+#. Button: connect to the other device
 #. Short button: connect to a device
 #. Short button: connect to a device
+#: app/link-receive.tsx
 #: src/components/devices/device-browser.tsx
 #: src/components/devices/device-detail-presentation.tsx
 msgid "Connect"
@@ -2170,10 +2148,6 @@ msgstr "Poveži uređaj {deviceName}"
 msgid "Connect {name}"
 msgstr "Poveži uređaj {name}"
 
-#: app/link-receive.tsx
-msgid "Connect & merge"
-msgstr "Poveži i spoji"
-
 #: app/(app)/(tabs)/devices.tsx
 #: app/(app)/devices/connect-agent.tsx
 msgid "Connect an agent"
@@ -2187,21 +2161,14 @@ msgstr "Poveži automatski"
 msgid "Connect device"
 msgstr "Poveži uređaj"
 
+#: app/(app)/devices/link-send.tsx
+#: app/link-receive.tsx
+msgid "Connect privately"
+msgstr "Privatno povezivanje"
+
 #: app/(app)/devices/connectivity/index.tsx
 msgid "Connect reachable devices while this app is open."
 msgstr "Poveži dostupne uređaje dok je aplikacija otvorena."
-
-#: app/(app)/devices/link-send.tsx
-msgid "Connect the two devices"
-msgstr "Poveži oba uređaja"
-
-#: app/link-receive.tsx
-msgid "Connect to {invitationLabel}"
-msgstr "Poveži se s uređajem {invitationLabel}"
-
-#: app/link-receive.tsx
-msgid "Connect to sending device"
-msgstr "Poveži se s uređajem pošiljatelja"
 
 #: src/app_lib/store-billing.ts
 msgid "Connect your account and unlock your vault before using App Store billing."
@@ -2286,6 +2253,7 @@ msgstr "Povezivanje sa signalizacijskim poslužiteljem..."
 #. Live connection status of a linked device
 #. Live connection status of a linked device
 #: app/(app)/devices/connect-agent.tsx
+#: app/(app)/devices/link-send.tsx
 #: src/components/account/recovery-status.tsx
 #: src/components/devices/device-browser.tsx
 #: src/components/devices/device-detail-presentation.tsx
@@ -2293,11 +2261,10 @@ msgid "Connecting…"
 msgstr "Povezivanje…"
 
 #. Label above the connection picker when unlinking
-#. Row label; the value is the connection type
+#. Row label; the value is the signaling server's name
 #. Title of the details sheet for a link between two devices
 #. Title of the details sheet for a link between two devices
 #: app/(app)/devices/link-send.tsx
-#: app/link-receive.tsx
 #: src/components/devices/device-details-sheet.tsx
 #: src/components/devices/device-removal-content.tsx
 msgid "Connection"
@@ -2306,10 +2273,6 @@ msgstr "Veza"
 #: src/components/devices/device-map-accessibility.tsx
 msgid "Connection between {from} and {to}: {status}"
 msgstr "Veza između uređaja {from} i {to}: {status}"
-
-#: app/link-receive.tsx
-msgid "Connection error"
-msgstr "Pogreška veze"
 
 #. Live connection status of a linked device
 #. Live connection status of a linked device
@@ -2334,7 +2297,9 @@ msgstr "Putevi povezivanja"
 msgid "Connection servers"
 msgstr "Poslužitelji za vezu"
 
+#: app/(app)/(tabs)/devices.tsx
 #: app/(app)/devices/connectivity/index.tsx
+#: app/(app)/devices/link-send.tsx
 msgid "Connection settings"
 msgstr "Postavke veze"
 
@@ -2396,10 +2361,6 @@ msgstr "Nastavi"
 #: app/link-receive.tsx
 msgid "Continue setup"
 msgstr "Nastavi postavljanje"
-
-#: app/link-receive.tsx
-msgid "Continue to merge"
-msgstr "Nastavi na spajanje"
 
 #: src/components/account/membership-upgrade.tsx
 msgid "Continue with monthly"
@@ -2685,6 +2646,10 @@ msgstr "Nije moguće otvoriti upravljani oporavak. Provjeri komplet za oporavak.
 msgid "Could not open Stripe Checkout. Please try again."
 msgstr "Stripe Checkout nije moguće otvoriti. Pokušaj ponovno."
 
+#: app/link-receive.tsx
+msgid "Could not open this invitation."
+msgstr "Otvaranje ove pozivnice nije uspjelo."
+
 #: src/utils/open-credential-url.ts
 msgid "Could not open this URL."
 msgstr "Nije moguće otvoriti ovaj URL."
@@ -2702,16 +2667,12 @@ msgid "Could not prepare this vault's encryption key for biometric unlock. Lock 
 msgstr "Nije moguće pripremiti ključ za šifriranje ovog trezora za biometrijsko otključavanje. Zaključaj trezor, otključaj ga lozinkom i pokušaj ponovno."
 
 #: app/link-receive.tsx
-msgid "Could not read this link file."
-msgstr "Nije moguće pročitati ovu datoteku za povezivanje."
+msgid "Could not read this file."
+msgstr "Čitanje ove datoteke nije uspjelo."
 
 #: src/components/devices/use-device-topology.ts
 msgid "Could not refresh devices."
 msgstr "Nije moguće osvježiti uređaje."
-
-#: app/(app)/devices/link-send.tsx
-msgid "Could not refresh your account. Check your connection and try again."
-msgstr "Osvježavanje računa nije uspjelo. Provjeri vezu i pokušaj ponovno."
 
 #: src/components/devices/device-details-sheet.tsx
 msgid "Could not remove device"
@@ -2761,10 +2722,6 @@ msgstr "Dijeljenje paketa za povezivanje nije uspjelo."
 msgid "Could not start the camera. Open an invitation file or paste the invitation instead."
 msgstr "Nije moguće pokrenuti kameru. Umjesto toga otvori datoteku pozivnice ili zalijepi pozivnicu."
 
-#: app/link-receive.tsx
-msgid "Could not start the camera. Try again or choose another linking method."
-msgstr "Nije moguće pokrenuti kameru. Pokušaj ponovno ili odaberi drugi način povezivanja."
-
 #: src/components/devices/use-device-actions.ts
 msgid "Could not start the connection. Check this device's connection settings and try again."
 msgstr "Nije moguće pokrenuti vezu. Provjeri postavke veze ovog uređaja i pokušaj ponovno."
@@ -2797,9 +2754,25 @@ msgstr "Nije moguće provjeriti novi lokalni trezor."
 msgid "Could not verify your vault credentials. Check the master password and any required protection phrase."
 msgstr "Nije moguće provjeriti pristupne podatke trezora. Provjeri glavnu lozinku i zaštitnu frazu, ako je potrebna."
 
+#: src/utils/link-failure.ts
+msgid "Couldn't add the vault"
+msgstr "Dodavanje trezora nije uspjelo"
+
+#: app/(app)/devices/link-send.tsx
+msgid "Couldn't cancel the invitation. Remove its device under Devices."
+msgstr "Otkazivanje pozivnice nije uspjelo. Ukloni njezin uređaj na kartici „Uređaji“."
+
 #: app/(app)/devices/connect-agent.tsx
 msgid "Couldn't connect the agent. Try again."
 msgstr "Povezivanje agenta nije uspjelo. Pokušaj ponovno."
+
+#: src/utils/link-failure.ts
+msgid "Couldn't connect the devices"
+msgstr "Povezivanje uređaja nije uspjelo"
+
+#: app/(app)/devices/link-send.tsx
+msgid "Couldn't connect to the other device in time."
+msgstr "Povezivanje s drugim uređajem nije uspjelo na vrijeme."
 
 #: src/utils/linking-messages.ts
 msgid "Couldn't connect to the sending device."
@@ -2812,6 +2785,10 @@ msgstr "Kopiranje poveznice nije uspjelo."
 #: src/components/vault/ssh-key-details.tsx
 msgid "Couldn't copy to the clipboard."
 msgstr "Kopiranje u međuspremnik nije uspjelo."
+
+#: src/utils/link-failure.ts
+msgid "Couldn't find the other device"
+msgstr "Drugi uređaj nije pronađen"
 
 #: src/components/vault-manager/restore-bucket-panel.tsx
 msgid "Couldn't list the bucket."
@@ -2833,6 +2810,10 @@ msgstr "Online Services nije dostupan"
 #: src/app_lib/backup-destination-messages.ts
 msgid "Couldn't reach the bucket. Check the endpoint and your connection."
 msgstr "Spremnik nije dostupan. Provjeri krajnju točku i internetsku vezu."
+
+#: src/utils/link-failure.ts
+msgid "Couldn't reach the connection service"
+msgstr "Usluga za povezivanje nije dostupna"
 
 #: app/(app)/devices/connect-agent.tsx
 msgid "Couldn't reach the relay. Check your connection and try again."
@@ -2863,6 +2844,14 @@ msgstr "Spremanje promjene nije uspjelo."
 msgid "Couldn't save the destination."
 msgstr "Spremanje odredišta nije uspjelo."
 
+#: src/utils/link-failure.ts
+msgid "Couldn't save the link"
+msgstr "Spremanje veze nije uspjelo"
+
+#: app/(app)/devices/link-send.tsx
+msgid "Couldn't save the name. You can set it later under Devices."
+msgstr "Spremanje naziva nije uspjelo. Možeš ga postaviti kasnije na kartici „Uređaji“."
+
 #: app/(app)/devices/connect-agent.tsx
 msgid "Couldn't save the relay token on this phone."
 msgstr "Spremanje tokena releja na ovaj telefon nije uspjelo."
@@ -2883,13 +2872,17 @@ msgstr "Potpisivanje ovog zahtjeva nije uspjelo."
 msgid "Couldn't update the keys. Check your connection and try again."
 msgstr "Ažuriranje ključeva nije uspjelo. Provjeri vezu i pokušaj ponovno."
 
+#: src/utils/link-failure.ts
+msgid "Couldn't verify the other device"
+msgstr "Provjera drugog uređaja nije uspjela"
+
 #: src/agent/agent-wording.ts
 msgid "Create a {namespace} signature?"
 msgstr "Izraditi potpis za {namespace}?"
 
 #: app/link-receive.tsx
-msgid "Create a master password for this local copy. It can differ from the password on the sending device."
-msgstr "Postavi glavnu lozinku za ovu lokalnu kopiju. Može se razlikovati od lozinke na uređaju pošiljatelja."
+msgid "Create a new invitation on the other device, then scan it here."
+msgstr "Izradi novu pozivnicu na drugom uređaju pa je skeniraj ovdje."
 
 #: src/components/account/account-security.tsx
 msgid "Create a Recovery Kit to restore access if you lose your devices."
@@ -2941,6 +2934,10 @@ msgstr "Izradi lokalnu sigurnosnu kopiju"
 msgid "Create New"
 msgstr "Izradi novi"
 
+#: app/(app)/devices/link-send.tsx
+msgid "Create new invitation"
+msgstr "Izradi novu pozivnicu"
+
 #: app/(locked)/_layout.tsx
 msgid "Create new vault"
 msgstr "Izradi novi trezor"
@@ -2975,6 +2972,10 @@ msgstr "Izrađeno"
 #: app/(app)/share/links.tsx
 msgid "Created {date}"
 msgstr "Izrađena {date}"
+
+#: app/(app)/devices/link-send.tsx
+msgid "Creating invitation…"
+msgstr "Izrada pozivnice…"
 
 #: app/(app)/share/index.tsx
 msgid "Creating the link is taking longer than usual. Keep this screen open until it's done."
@@ -3043,6 +3044,10 @@ msgstr "Cryptex Vault - komplet za oporavak računa za Online Services"
 #: src/components/vault-manager/restore-tab.tsx
 msgid "Cryptex Vault backup (.{extension})"
 msgstr "Sigurnosna kopija za Cryptex Vault (.{extension})"
+
+#: app/link-receive.tsx
+msgid "Cryptex Vault can't use the camera. Allow it, or open an invitation file or paste the invitation instead."
+msgstr "Cryptex Vault ne može koristiti kameru. Dopusti joj pristup, otvori datoteku pozivnice ili zalijepi pozivnicu."
 
 #: src/components/vault-import/import-messages.ts
 msgid "Cryptex Vault cannot generate codes from HOTP configurations, so they will be preserved as hidden custom fields."
@@ -3120,11 +3125,6 @@ msgstr "Trenutačna zaštita: {currentProtection}"
 msgid "Current session"
 msgstr "Trenutačna sesija"
 
-#. Connection setting value: the user's own signaling server
-#: app/(app)/devices/link-send.tsx
-msgid "Custom"
-msgstr "Vlastiti"
-
 #: app/(app)/share/index.tsx
 msgid "Custom field"
 msgstr "Prilagođeno polje"
@@ -3146,7 +3146,6 @@ msgstr "Prilagođeni uzorak"
 msgid "Custom server"
 msgstr "Vlastiti poslužitelj"
 
-#: app/(app)/devices/link-send.tsx
 #: src/components/devices/connectivity-panel.tsx
 msgid "Custom servers"
 msgstr "Vlastiti poslužitelji"
@@ -3176,10 +3175,6 @@ msgstr "Datum"
 #: app/(app)/settings/diagnostics.tsx
 msgid "Debug"
 msgstr "Debug"
-
-#: app/link-receive.tsx
-msgid "Decrypting and validating the invitation."
-msgstr "Dešifriranje i provjera pozivnice."
 
 #. Marks the default auto-lock option
 #: app/(app)/settings/security/index.tsx
@@ -3377,14 +3372,6 @@ msgstr "Uređaj je povezan"
 msgid "Device list"
 msgstr "Popis uređaja"
 
-#: app/(app)/devices/link-send.tsx
-msgid "Device name cannot be empty."
-msgstr "Naziv uređaja ne smije biti prazan."
-
-#: app/(app)/devices/link-send.tsx
-msgid "Device name cannot be longer than 150 characters."
-msgstr "Naziv uređaja ne smije biti dulji od 150 znakova."
-
 #: src/components/devices/device-details-sheet.tsx
 msgid "Device name is required"
 msgstr "Naziv uređaja je obavezan"
@@ -3459,10 +3446,6 @@ msgstr "Ažuriranje mape nije uspjelo."
 msgid "Discard"
 msgstr "Odbaci"
 
-#: app/link-receive.tsx
-msgid "Discard and restart"
-msgstr "Odbaci i počni ponovno"
-
 #: src/components/devices/connectivity-panel.tsx
 #: src/components/devices/device-details-sheet.tsx
 #: src/components/vault/directory-manager.tsx
@@ -3531,6 +3514,7 @@ msgstr "Prikazni naziv"
 msgid "Do not store in cloud drives, email, or password managers tied to this account."
 msgstr "Ne spremaj ga u oblak, e-poštu ni upravitelje lozinki povezane s ovim računom."
 
+#: app/(app)/devices/link-send.tsx
 #: app/(app)/share/index.tsx
 #: app/(app)/share/links.tsx
 #: src/components/account/payment-status.tsx
@@ -3538,10 +3522,6 @@ msgstr "Ne spremaj ga u oblak, e-poštu ni upravitelje lozinki povezane s ovim r
 #: src/components/vault-import/import-wizard.tsx
 msgid "Done"
 msgstr "Gotovo"
-
-#: app/link-receive.tsx
-msgid "Done."
-msgstr "Gotovo."
 
 #: app/(app)/settings/backup-center/managed.tsx
 msgid "Download backup"
@@ -3733,14 +3713,6 @@ msgstr "Šifrirani izvoz"
 msgid "Encrypted export ready."
 msgstr "Šifrirani izvoz je spreman."
 
-#: app/link-receive.tsx
-msgid "Encrypted from sender to receiver"
-msgstr "Šifrirano od pošiljatelja do primatelja"
-
-#: app/link-receive.tsx
-msgid "Encrypted invitation"
-msgstr "Šifrirana pozivnica"
-
 #: src/components/vault-manager/unlock-tab.tsx
 msgid "Encrypted on this device"
 msgstr "Šifrirano na ovom uređaju"
@@ -3762,12 +3734,12 @@ msgid "Encrypted vault transfer sent."
 msgstr "Šifrirani trezor je poslan."
 
 #: app/(app)/devices/link-send.tsx
-msgid "Encrypting and sending the vault over the private connection."
-msgstr "Šifriranje i slanje trezora privatnom vezom."
-
-#: app/(app)/devices/link-send.tsx
 msgid "Encrypting link package…"
 msgstr "Šifriranje paketa za povezivanje…"
+
+#: app/(app)/devices/link-send.tsx
+msgid "Encrypting the vault and sending it."
+msgstr "Šifriranje i slanje trezora."
 
 #: app/(app)/devices/link-send.tsx
 msgid "Encrypting vault for the authenticated receiver…"
@@ -3797,10 +3769,6 @@ msgstr "Najprije dodaj otisak prsta u postavkama Androida."
 #: src/app_lib/backup-destination-messages.ts
 msgid "Enter a bucket name of 3 to 63 letters, digits, dots or hyphens."
 msgstr "Unesi naziv spremnika od 3 do 63 slova, znamenke, točke ili crtice."
-
-#: app/(app)/devices/link-send.tsx
-msgid "Enter a device name between 1 and 150 characters."
-msgstr "Unesi naziv uređaja duljine od 1 do 150 znakova."
 
 #: src/components/vault/directory-manager.tsx
 msgid "Enter a directory name."
@@ -3867,6 +3835,10 @@ msgstr "Unesi ključ za postavljanje od slova A–Z i znamenki 2–7."
 msgid "Enter a valid website, Android app, or safe wildcard pattern."
 msgstr "Unesi valjano web-mjesto, Android aplikaciju ili siguran uzorak sa zamjenskim znakom."
 
+#: app/link-receive.tsx
+msgid "Enter all {VERIFICATION_WORD_COUNT} words."
+msgstr "Unesi svih {VERIFICATION_WORD_COUNT} riječi."
+
 #: src/components/account/account-auth.tsx
 msgid "Enter all 24 words in order"
 msgstr "Unesi sve 24 riječi redom"
@@ -3876,9 +3848,6 @@ msgid "Enter all 24 words in order."
 msgstr "Unesi sve 24 riječi redom."
 
 #: app/link-receive.tsx
-msgid "Enter all twelve verification words from the sending device."
-msgstr "Unesi svih dvanaest riječi za potvrdu s uređaja pošiljatelja."
-
 #: src/components/vault-manager/create-tab.tsx
 msgid "Enter it again"
 msgstr "Unesi je ponovno"
@@ -3895,6 +3864,10 @@ msgstr "Unesi komplet"
 #: src/components/vault-manager/unlock-tab.tsx
 msgid "Enter master password"
 msgstr "Unesi glavnu lozinku"
+
+#: app/link-receive.tsx
+msgid "Enter the {VERIFICATION_WORD_COUNT} words"
+msgstr "Unesi {VERIFICATION_WORD_COUNT} riječi"
 
 #: src/app_lib/backup-destination-messages.ts
 msgid "Enter the access key ID."
@@ -3950,9 +3923,9 @@ msgstr "Unesi tajni ključ za pristup."
 msgid "Enter the User ID and 24-word phrase from your account Recovery Kit. Your vault recovery code is not needed here."
 msgstr "Unesi ID korisnika i frazu od 24 riječi iz kompleta za oporavak računa. Kod za oporavak trezora ovdje nije potreban."
 
-#: app/link-receive.tsx
-msgid "Enter the words shown on the sending device"
-msgstr "Unesi riječi prikazane na uređaju pošiljatelja"
+#: app/(app)/devices/link-send.tsx
+msgid "Enter these words when it asks."
+msgstr "Kad zatraži riječi, unesi ove."
 
 #: src/components/vault-security/vault-security-dialog.tsx
 msgid "Enter your current master password before replacing the recovery code."
@@ -3997,10 +3970,6 @@ msgstr "Pogreška: {code}"
 msgid "Errors"
 msgstr "Pogreške"
 
-#: src/components/linking-progress.tsx
-msgid "Events reported by this linking attempt"
-msgstr "Događaji zabilježeni tijekom ovog pokušaja povezivanja"
-
 #: app/(app)/settings/diagnostics.tsx
 msgid "Events stay in memory for this session. Review details before copying or sharing them."
 msgstr "Događaji ostaju u memoriji tijekom ove sesije. Pregledaj pojedinosti prije kopiranja ili dijeljenja."
@@ -4016,10 +3985,6 @@ msgstr "Primjer: {example}"
 #: app/(app)/devices/link-send.tsx
 msgid "Exchanging authenticated post-quantum sync keys…"
 msgstr "Razmjena autentificiranih postkvantnih ključeva za sinkronizaciju…"
-
-#: app/link-receive.tsx
-msgid "Existing items stay in this vault. New items from the other vault will be added."
-msgstr "Postojeće stavke ostaju u ovom trezoru. Dodat će se nove stavke iz drugog trezora."
 
 #: src/components/vault-import/import-wizard.tsx
 msgid "Existing items stay. An import can't be undone automatically."
@@ -4130,10 +4095,6 @@ msgstr "Izvoz…"
 msgid "Failed"
 msgstr "Nije uspjelo"
 
-#: app/(app)/devices/link-send.tsx
-msgid "Failed during vault transfer."
-msgstr "Pogreška tijekom prijenosa trezora."
-
 #: src/utils/linking-messages.ts
 msgid "Failed to authenticate link key exchange."
 msgstr "Autentifikacija razmjene ključeva za povezivanje nije uspjela."
@@ -4141,10 +4102,6 @@ msgstr "Autentifikacija razmjene ključeva za povezivanje nije uspjela."
 #: src/utils/linking-messages.ts
 msgid "Failed to authorize the signaling channel."
 msgstr "Autorizacija signalizacijskog kanala nije uspjela."
-
-#: app/(app)/devices/link-send.tsx
-msgid "Failed to create link package."
-msgstr "Izrada paketa za povezivanje nije uspjela."
 
 #: src/components/vault-manager/create-tab.tsx
 msgid "Failed to create vault."
@@ -4177,10 +4134,6 @@ msgstr "Generiranje ICE kandidata nije uspjelo. Pogreška u WebRTC-u."
 #: app/(app)/devices/link-send.tsx
 msgid "Failed to join the signaling channel. Check server credentials and network access."
 msgstr "Spajanje na signalizacijski kanal nije uspjelo. Provjeri pristupne podatke poslužitelja i pristup mreži."
-
-#: app/link-receive.tsx
-msgid "Failed to merge linked vault."
-msgstr "Spajanje povezanog trezora nije uspjelo."
 
 #: app/(app)/(tabs)/vault/[id].tsx
 #: src/components/vault/vault-home.tsx
@@ -4258,10 +4211,6 @@ msgstr "Nije moguće postaviti nove podatke za otključavanje."
 #: src/components/vault-manager/unlock-tab.tsx
 msgid "Failed to set new password: {reason}"
 msgstr "Postavljanje nove lozinke nije uspjelo: {reason}"
-
-#: app/(app)/devices/link-send.tsx
-msgid "Failed to start live transfer."
-msgstr "Pokretanje izravnog prijenosa nije uspjelo."
 
 #: src/components/vault-security/vault-security-dialog.tsx
 msgid "Failed to update security settings."
@@ -4389,9 +4338,10 @@ msgstr "Pronađi upravljane sigurnosne kopije"
 msgid "Find passwords that need attention"
 msgstr "Pronađi lozinke kojima treba pažnja"
 
+#: app/(app)/devices/link-send.tsx
 #: app/link-receive.tsx
-msgid "Find the sending device"
-msgstr "Traženje uređaja pošiljatelja"
+msgid "Find the other device"
+msgstr "Pronalaženje drugog uređaja"
 
 #: src/components/devices/device-connection-settings.tsx
 msgid "Finds the other device and coordinates the connection."
@@ -4427,10 +4377,6 @@ msgstr "Dovrši plaćanje u pregledniku. Ništa se ne naplaćuje dok to ne učin
 #: app/link-receive.tsx
 msgid "Finish saving your vault"
 msgstr "Dovrši spremanje trezora"
-
-#: app/link-receive.tsx
-msgid "Finish the connection"
-msgstr "Završavanje veze"
 
 #: src/components/unlocked/unlocked-ui.tsx
 msgid "Finished: {syncQueueDone} processed"
@@ -4611,6 +4557,10 @@ msgstr "Generiranje ključa…"
 #: app/(app)/(tabs)/account.tsx
 msgid "Get Online Services"
 msgstr "Nabavi Online Services"
+
+#: app/link-receive.tsx
+msgid "Getting this device ready."
+msgstr "Priprema ovog uređaja."
 
 #: src/agent/agent-wording.ts
 msgid "Git signature"
@@ -4851,6 +4801,14 @@ msgstr "Ako Android sakrije polje za lozinku, ponovno unesi lozinku u aplikaciji
 msgid "If managed backups are enabled, older restore points are deleted only after the replacement upload succeeds."
 msgstr "Ako su upravljane sigurnosne kopije uključene, starije točke vraćanja brišu se tek nakon uspješnog prijenosa zamjenske kopije."
 
+#: app/(app)/devices/link-send.tsx
+msgid "If the other device is new, it now asks for a master password. After that the two can sync."
+msgstr "Ako je drugi uređaj nov, sada traži glavnu lozinku. Nakon toga se uređaji mogu sinkronizirati."
+
+#: app/link-receive.tsx
+msgid "If the other device stopped too, tap Try again there first."
+msgstr "Ako je i drugi uređaj stao, prvo na njemu dodirni „Pokušaj ponovno“."
+
 #: src/components/account/payment-status.tsx
 msgid "If you finished paying in your browser, it can take a moment to arrive. If you closed checkout, nothing was charged."
 msgstr "Ako je plaćanje u pregledniku dovršeno, može proći trenutak dok stigne. Ako je plaćanje zatvoreno, ništa nije naplaćeno."
@@ -4893,10 +4851,6 @@ msgstr "Uvoz…"
 msgid "Imports & exports"
 msgstr "Uvoz i izvoz"
 
-#: app/(app)/devices/link-send.tsx
-msgid "In Cryptex Vault on the other device, choose Use invitation, scan this code, and enter the verification words."
-msgstr "U aplikaciji Cryptex Vault na drugom uređaju odaberi „Upotrijebi pozivnicu“, skeniraj ovaj kôd i unesi riječi za potvrdu."
-
 #: app/(app)/settings/autofill.tsx
 msgid "In iOS Settings, open Passwords, then Password Options, and turn on Cryptex Vault."
 msgstr "U postavkama iOS-a otvorite Lozinke, zatim Opcije lozinki, i uključite Cryptex Vault."
@@ -4932,10 +4886,6 @@ msgstr "Informacije"
 msgid "Insert {keyword} into the search"
 msgstr "Umetni {keyword} u pretraživanje"
 
-#: src/components/linking-progress.tsx
-msgid "Inspect error"
-msgstr "Pojedinosti o pogrešci"
-
 #: app/(app)/settings/autofill.tsx
 msgid "Installed browsers use Android’s selected service directly. No separate browser setting was found."
 msgstr "Instalirani preglednici izravno koriste uslugu odabranu u Androidu. Nije pronađena zasebna postavka preglednika."
@@ -4952,10 +4902,6 @@ msgstr "Nevaljane tajne autentifikatora bit će sačuvane kao skrivena prilagođ
 msgid "Invalid credential."
 msgstr "Nevažeći pristupni podaci."
 
-#: app/link-receive.tsx
-msgid "Invalid link package data."
-msgstr "Neispravni podaci paketa za povezivanje."
-
 #: app/(app)/devices/link-send.tsx
 msgid "Invalid package data."
 msgstr "Neispravni podaci paketa."
@@ -4968,16 +4914,6 @@ msgstr "Nevažeći SSH ključ."
 msgid "Invalidate the old kit and save a new one"
 msgstr "Poništi stari komplet i spremi novi"
 
-#. Link receive step
-#. Link receive step
-#: app/link-receive.tsx
-msgid "Invitation"
-msgstr "Pozivnica"
-
-#: app/(app)/devices/link-send.tsx
-msgid "Invitation cleanup failed. Review the pending device in Devices before linking again."
-msgstr "Čišćenje pozivnice nije uspjelo. Prije novog povezivanja provjeri uređaj na čekanju na kartici „Uređaji“."
-
 #: app/(app)/devices/link-send.tsx
 msgid "Invitation connection"
 msgstr "Veza pozivnice"
@@ -4985,10 +4921,6 @@ msgstr "Veza pozivnice"
 #: app/link-receive.tsx
 msgid "Invitation opened. Preparing this device's keys."
 msgstr "Pozivnica je otvorena. Priprema ključeva ovog uređaja."
-
-#: app/link-receive.tsx
-msgid "Invitation ready: {invitationLabel}"
-msgstr "Pozivnica je spremna: {invitationLabel}"
 
 #: app/(app)/settings/autofill.tsx
 msgid "iOS integration"
@@ -4998,9 +4930,17 @@ msgstr "Integracija s iOS-om"
 msgid "iOS receives the website and username of each login and passkey for its suggestions, never a password or private key."
 msgstr "iOS za svoje prijedloge dobiva web-stranicu i korisničko ime svakih pristupnih podataka i pristupnog ključa, nikad lozinku ni privatni ključ."
 
+#: src/utils/link-failure.ts
+msgid "It stopped waiting, or one of the devices is offline."
+msgstr "Prestao je čekati ili jedan od uređaja nije na mreži."
+
 #: app/(app)/share/links.tsx
 msgid "It stops working right away. The recipient sees that it no longer exists."
 msgstr "Odmah prestaje raditi. Primatelj vidi da više ne postoji."
+
+#: src/utils/link-failure.ts
+msgid "It was cancelled or already used."
+msgstr "Otkazana je ili je već iskorištena."
 
 #: app/(app)/share/links.tsx
 msgid "It's still active, so this revokes it first. The recipient can no longer open it."
@@ -5022,6 +4962,10 @@ msgstr "Stavka nije pronađena"
 msgid "Items from the other device were added to this vault. Nothing here was overwritten."
 msgstr "Stavke s drugog uređaja dodane su u ovaj trezor. Ništa nije prebrisano."
 
+#: app/link-receive.tsx
+msgid "Items from the other vault are added to this one. Nothing here is changed or removed."
+msgstr "Stavke iz drugog trezora dodaju se u ovaj. Ništa se ovdje ne mijenja ni ne uklanja."
+
 #: src/components/vault-import/import-wizard.tsx
 msgid "Items not added"
 msgstr "Stavke koje nisu dodane"
@@ -5029,6 +4973,11 @@ msgstr "Stavke koje nisu dodane"
 #: src/components/vault-security/vault-security-dialog.tsx
 msgid "Iterations"
 msgstr "Iteracije"
+
+#. Heading above Use invitation, for adding another device's vault to this one
+#: app/(app)/(tabs)/devices.tsx
+msgid "Join"
+msgstr "Pridruživanje"
 
 #: src/components/vault-import/import-wizard.tsx
 msgid "JSON or CSV export, with or without a password"
@@ -5043,15 +4992,15 @@ msgstr "Upravo sada"
 msgid "Keep authenticator"
 msgstr "Zadrži autentifikator"
 
-#: app/(app)/devices/link-send.tsx
-msgid "Keep both devices online. The invitation gives the other device a way to request an encrypted vault transfer."
-msgstr "Neka oba uređaja budu na mreži. Pozivnica drugom uređaju omogućuje da zatraži šifrirani prijenos trezora."
+#: src/utils/link-failure.ts
+msgid "Keep both devices online and Cryptex Vault open on both."
+msgstr "Neka oba uređaja budu na mreži, a Cryptex Vault otvoren na oba."
 
 #: src/components/account/recovery-kit-dialog.tsx
 msgid "Keep both parts together in a safe place. This phrase is shown only during setup."
 msgstr "Čuvaj oba dijela zajedno na sigurnom mjestu. Ova se fraza prikazuje samo tijekom postavljanja."
 
-#: app/link-receive.tsx
+#: src/components/linking-progress.tsx
 msgid "Keep Cryptex Vault open on both devices."
 msgstr "Drži Cryptex Vault otvoren na oba uređaja."
 
@@ -5085,10 +5034,6 @@ msgstr "Zadrži stavku"
 msgid "Keep linking"
 msgstr "Nastavi povezivanje"
 
-#: app/link-receive.tsx
-msgid "Keep received copy"
-msgstr "Zadrži primljenu kopiju"
-
 #: src/components/vault/directory-manager.tsx
 msgid "Keep related items together."
 msgstr "Drži povezane stavke na okupu."
@@ -5105,10 +5050,6 @@ msgstr "Nastavi s postavljanjem"
 msgid "Keep the app open. This takes a few seconds."
 msgstr "Drži aplikaciju otvorenom. Ovo traje nekoliko sekundi."
 
-#: app/link-receive.tsx
-msgid "Keep the linking screen open on your sending device until the transfer finishes."
-msgstr "Drži zaslon za povezivanje otvorenim na uređaju pošiljatelja dok prijenos ne završi."
-
 #: src/components/vault-security/vault-security-dialog.tsx
 msgid "Keep this code somewhere safe, outside this vault."
 msgstr "Čuvaj ovaj kôd na sigurnom mjestu, izvan ovog trezora."
@@ -5121,10 +5062,6 @@ msgstr "Pri vraćanju ove datoteke pripremi glavnu lozinku i zaštitnu frazu, ak
 #: src/components/vault-manager/create-tab.tsx
 msgid "Keep your way back in"
 msgstr "Sačuvaj pristup trezoru"
-
-#: app/link-receive.tsx
-msgid "Keep your way back in."
-msgstr "Sačuvaj pristup trezoru."
 
 #: src/components/vault-import/import-wizard.tsx
 msgid "KeePass 1.x or KeePassXC CSV export (.csv)"
@@ -5289,9 +5226,9 @@ msgstr "Omogući uređajima da se pronađu i razmijene podatke za povezivanje."
 msgid "Let the app run in the background for agents"
 msgstr "Dopusti aplikaciji rad u pozadini za agente"
 
-#: app/link-receive.tsx
-msgid "Let's try that again."
-msgstr "Pokušajmo ponovno."
+#: app/(app)/devices/link-send.tsx
+msgid "Let the other device manage your account."
+msgstr "Dopusti drugom uređaju da upravlja tvojim računom."
 
 #: src/components/about-sheet.tsx
 msgid "License"
@@ -5309,14 +5246,6 @@ msgstr "Ipak poveži"
 msgid "Link created"
 msgstr "Poveznica je izrađena"
 
-#: app/link-receive.tsx
-msgid "Link data"
-msgstr "Podaci za povezivanje"
-
-#: app/link-receive.tsx
-msgid "Link in progress."
-msgstr "Povezivanje je u tijeku."
-
 #: src/components/devices/device-overviews.tsx
 msgid "Link information"
 msgstr "Podaci o vezi"
@@ -5324,10 +5253,6 @@ msgstr "Podaci o vezi"
 #: app/link-receive.tsx
 msgid "Link package missing sync key material."
 msgstr "U paketu za povezivanje nedostaju ključevi za sinkronizaciju."
-
-#: app/link-receive.tsx
-msgid "Link receive failed."
-msgstr "Primanje trezora nije uspjelo."
 
 #. Date the device link was created
 #: src/components/devices/device-connection-settings.tsx
@@ -5362,6 +5287,10 @@ msgstr "Povezani trezor"
 msgid "Linked vault name"
 msgstr "Naziv povezanog trezora"
 
+#: src/components/linking-progress.tsx
+msgid "Linking"
+msgstr "Povezivanje"
+
 #: src/utils/linking-messages.ts
 msgid "Linking aborted while waiting for the other device."
 msgstr "Povezivanje je prekinuto tijekom čekanja drugog uređaja."
@@ -5370,21 +5299,21 @@ msgstr "Povezivanje je prekinuto tijekom čekanja drugog uređaja."
 msgid "Linking cancelled."
 msgstr "Povezivanje je otkazano."
 
+#: app/link-receive.tsx
+msgid "Linking cancelled. {nothingSaved}"
+msgstr "Povezivanje je otkazano. {nothingSaved}"
+
 #: app/(app)/devices/link-send.tsx
 msgid "Linking cancelled. The invitation can no longer be used."
 msgstr "Povezivanje je otkazano. Pozivnica se više ne može koristiti."
 
-#: app/link-receive.tsx
-msgid "Linking error"
-msgstr "Pogreška povezivanja"
+#: src/utils/link-failure.ts
+msgid "Linking didn't finish"
+msgstr "Povezivanje nije dovršeno"
 
-#: app/link-receive.tsx
-msgid "Linking in progress…"
-msgstr "Povezivanje u tijeku…"
-
-#: src/components/linking-progress.tsx
-msgid "Linking progress"
-msgstr "Napredak povezivanja"
+#: src/utils/link-failure.ts
+msgid "Linking stopped"
+msgstr "Povezivanje je prekinuto"
 
 #: app/(app)/devices/link-send.tsx
 msgid "Linking stopped while the app was in the background."
@@ -5396,12 +5325,8 @@ msgid "List"
 msgstr "Popis"
 
 #: app/link-receive.tsx
-msgid "Live transfer cancelled. No vault was saved on this device."
-msgstr "Izravni prijenos je otkazan. Na ovom uređaju nije spremljen nijedan trezor."
-
-#: app/link-receive.tsx
-msgid "Live transfer stopped while the app was in the background. Start again."
-msgstr "Izravni prijenos se zaustavio dok je aplikacija bila u pozadini. Počni ponovno."
+msgid "Live transfer stopped while the app was in the background."
+msgstr "Izravni prijenos prekinut je dok je aplikacija bila u pozadini."
 
 #: app/(app)/settings/backup-center/managed.tsx
 msgid "Load older backups"
@@ -5520,9 +5445,9 @@ msgstr "Računalo, prema podacima računala"
 msgid "Make linked device root"
 msgstr "Postavi povezani uređaj kao root"
 
-#: app/link-receive.tsx
-msgid "Make the connection."
-msgstr "Poveži uređaje."
+#: app/(app)/devices/link-send.tsx
+msgid "Making sure the other device has the right words."
+msgstr "Provjera ima li drugi uređaj ispravne riječi."
 
 #: src/components/account/account-summary.tsx
 #: src/components/account/payment-status.tsx
@@ -5532,10 +5457,6 @@ msgstr "Upravljaj pretplatama u trgovini App Store"
 #: src/components/account/account-summary.tsx
 msgid "Manage billing"
 msgstr "Upravljaj naplatom"
-
-#: app/(app)/devices/link-send.tsx
-msgid "Manage custom servers"
-msgstr "Upravljaj vlastitim poslužiteljima"
 
 #: src/components/vault/vault-home.tsx
 msgid "Manage directories"
@@ -5569,6 +5490,10 @@ msgstr "Upravljaj registriranim uređajima i njihovim vezama, unaprijedi pouzdan
 #: src/components/devices/device-overviews.tsx
 msgid "Manage root access from a root device."
 msgstr "Upravljaj root pristupom s root uređaja."
+
+#: app/(app)/devices/link-send.tsx
+msgid "Manage your servers"
+msgstr "Upravljaj svojim poslužiteljima"
 
 #: src/components/vault-manager/restore-tab.tsx
 msgid "Managed backup"
@@ -5739,14 +5664,6 @@ msgstr "Memorija i/ili broj operacija ispod su minimuma za Argon2id koji preporu
 msgid "Memory limit must be between {minMemory} and {maxMemory} MiB."
 msgstr "Ograničenje memorije mora biti između {minMemory} i {maxMemory} MiB."
 
-#: app/link-receive.tsx
-msgid "Merge into the unlocked vault? This adds missing credentials, directories, connectivity servers, and linked devices. Existing records with the same ID are kept (not overwritten)."
-msgstr "Spojiti u otključani trezor? Dodat će se stavke, mape, poslužitelji za povezivanje i povezani uređaji koji nedostaju. Postojeći zapisi s istim ID-om ostaju (ne prebrisuju se)."
-
-#: app/link-receive.tsx
-msgid "Merged {credentialsAdded, plural, one {# credential} other {# credentials}} and {devicesAdded, plural, one {# device} other {# devices}}. Skipped {credentialsSkipped} existing."
-msgstr "Spojeno: {credentialsAdded, plural, one {# stavka} few {# stavke} other {# stavki}} i {devicesAdded, plural, one {# uređaj} few {# uređaja} other {# uređaja}}. Preskočeno postojećih: {credentialsSkipped}."
-
 #: src/components/vault-security/kdf-below-recommended-ack.tsx
 msgid "Mobile recommended default is 128 MiB / ops 3."
 msgstr "Preporučena zadana vrijednost za mobitele je 128 MiB, 3 operacije."
@@ -5793,6 +5710,10 @@ msgstr "Ovo korisničko ime ima više spremljenih stavki. Odaberi stavku koju ž
 msgid "Move"
 msgstr "Premjesti"
 
+#: app/(app)/devices/link-send.tsx
+msgid "Move a copy with a file"
+msgstr "Prenesi kopiju datotekom"
+
 #: app/(app)/(tabs)/settings.tsx
 msgid "Move logins or save an encrypted copy"
 msgstr "Premjesti pristupne podatke ili spremi šifriranu kopiju"
@@ -5809,11 +5730,6 @@ msgstr "Premjesti podatke iz trezora"
 #: src/components/devices/device-network.tsx
 msgid "Moving dashes show an active connection from this device, not a sync or transfer in progress."
 msgstr "Pokretne crtice prikazuju aktivnu vezu s ovog uređaja, a ne sinkronizaciju ili prijenos u tijeku."
-
-#. Default name for the device being linked; the user can edit it
-#: app/(app)/devices/link-send.tsx
-msgid "My Device"
-msgstr "Moj uređaj"
 
 #. Item name field
 #. Item name field
@@ -5856,6 +5772,10 @@ msgstr "Naziv je predugačak"
 msgid "Name reported by the machine, not verified"
 msgstr "Naziv navodi računalo, nije provjeren"
 
+#: app/(app)/devices/link-send.tsx
+msgid "Name the other device"
+msgstr "Imenuj drugi uređaj"
+
 #: src/components/vault/vault-home.tsx
 msgid "Name Z–A"
 msgstr "Naziv Ž–A"
@@ -5873,6 +5793,10 @@ msgstr "Imenski prostor"
 msgid "Needed for MinIO, Garage and most self-hosted servers."
 msgstr "Potrebno za MinIO, Garage i većinu vlastitih poslužitelja."
 
+#: app/(app)/(tabs)/devices.tsx
+msgid "Needs a paid plan."
+msgstr "Potrebna je plaćena pretplata."
+
 #: app/(app)/settings/backup-center/index.tsx
 msgid "Needs an eligible subscription"
 msgstr "Potrebna je odgovarajuća pretplata"
@@ -5880,11 +5804,6 @@ msgstr "Potrebna je odgovarajuća pretplata"
 #: src/components/unlocked/unlocked-ui.tsx
 msgid "Needs attention"
 msgstr "Zahtijeva pažnju"
-
-#: app/(app)/devices/link-send.tsx
-#: app/link-receive.tsx
-msgid "Negotiating the direct WebRTC connection."
-msgstr "Dogovaranje izravne WebRTC veze."
 
 #: src/components/vault-import/import-messages.ts
 msgid "Nested paths become folder names, long names are shortened, and items whose source folder is missing are added without a folder."
@@ -5977,10 +5896,6 @@ msgstr "U ovoj mapi nema sigurnosnih kopija za Cryptex Vault."
 msgid "No custom fields yet"
 msgstr "Još nema prilagođenih polja"
 
-#: app/(app)/devices/link-send.tsx
-msgid "No custom servers are configured yet."
-msgstr "Još nema postavljenih vlastitih poslužitelja."
-
 #: src/components/devices/connectivity-panel.tsx
 msgid "No custom signaling servers configured."
 msgstr "Nije konfiguriran nijedan vlastiti signalizacijski poslužitelj."
@@ -6004,6 +5919,14 @@ msgstr "Nije konfiguriran nijedan vlastiti TURN poslužitelj."
 #: src/components/devices/connectivity-panel.tsx
 msgid "No custom TURN servers."
 msgstr "Nema vlastitih TURN poslužitelja."
+
+#: app/(app)/devices/link-send.tsx
+msgid "No device used the invitation in time."
+msgstr "Nijedan uređaj nije na vrijeme iskoristio pozivnicu."
+
+#: src/utils/link-failure.ts
+msgid "No device used the invitation within {INVITATION_LIFETIME_MINUTES} minutes."
+msgstr "Nijedan uređaj nije iskoristio pozivnicu u roku od {INVITATION_LIFETIME_MINUTES} minuta."
 
 #: app/(app)/settings/diagnostics.tsx
 msgid "No diagnostic events yet."
@@ -6165,12 +6088,12 @@ msgid "No username"
 msgstr "Bez korisničkog imena"
 
 #: app/link-receive.tsx
-msgid "No vault data received."
-msgstr "Nisu primljeni podaci trezora."
-
-#: app/link-receive.tsx
 msgid "No vault data to save."
 msgstr "Nema podataka trezora za spremanje."
+
+#: app/link-receive.tsx
+msgid "No vault was saved on this device."
+msgstr "Na ovom uređaju nije spremljen nijedan trezor."
 
 #: src/components/vault-manager/unlock-tab.tsx
 msgid "No vaults yet"
@@ -6272,6 +6195,10 @@ msgstr "Ništa se nije promijenilo. Oporavak dopušta {attempts} pokušaja svaka
 msgid "Nothing this service reads is sent off your phone. Logins you save go into your encrypted vault."
 msgstr "Ništa što ova usluga pročita ne napušta tvoj telefon. Pristupni podaci koje spremiš idu u tvoj šifrirani trezor."
 
+#: app/link-receive.tsx
+msgid "Nothing was added to this vault."
+msgstr "U ovaj trezor ništa nije dodano."
+
 #: src/components/account/payment-status.tsx
 msgid "Nothing was charged. If this Cryptex Vault account bought it, restore it here. If another one did, use the vault with that account."
 msgstr "Ništa nije naplaćeno. Ako ju je kupio ovaj Cryptex Vault račun, vrati je ovdje. Ako ju je kupio drugi, upotrijebi trezor s tim računom."
@@ -6291,6 +6218,7 @@ msgstr "Brojke"
 #. Auto-lock option: never lock on inactivity
 #. Setting status: disabled
 #. Setting status: disabled
+#: app/(app)/devices/link-send.tsx
 #: app/(app)/settings/autofill.tsx
 #: app/(app)/settings/backup-center/index.tsx
 #: app/(app)/settings/security/index.tsx
@@ -6325,6 +6253,7 @@ msgstr "Najstarije prvo"
 
 #. Setting status: enabled
 #. Setting status: enabled
+#: app/(app)/devices/link-send.tsx
 #: app/(app)/settings/autofill.tsx
 #: app/(app)/settings/backup-center/index.tsx
 msgid "On"
@@ -6333,6 +6262,10 @@ msgstr "Uključeno"
 #: app/(app)/devices/connect-agent.tsx
 msgid "On the machine with the agent, run <0>cryptex-agent pair</0>."
 msgstr "Na računalu s agentom pokreni <0>cryptex-agent pair</0>."
+
+#: app/(app)/devices/link-send.tsx
+msgid "On the other device, open Cryptex Vault and choose Use invitation."
+msgstr "Na drugom uređaju otvori Cryptex Vault i odaberi „Upotrijebi pozivnicu“."
 
 #: src/components/vault-manager/unlock-tab.tsx
 msgid "On this device"
@@ -6343,12 +6276,8 @@ msgid "On this phone"
 msgstr "Na ovom telefonu"
 
 #: app/link-receive.tsx
-msgid "On your other device, choose Create invitation and point this camera at its QR code. Items received are merged with this vault; existing items are kept."
-msgstr "Na drugom uređaju odaberi „Izradi pozivnicu“ i usmjeri ovu kameru na njegov QR kôd. Primljene stavke spajaju se s ovim trezorom, a postojeće ostaju."
-
-#: app/link-receive.tsx
-msgid "On your other device, open Cryptex Vault and start linking. Then scan its invitation here."
-msgstr "Na drugom uređaju otvori Cryptex Vault i pokreni povezivanje. Zatim ovdje skeniraj njegovu pozivnicu."
+msgid "On your other device, open Devices in Cryptex Vault and choose Create invitation."
+msgstr "Na drugom uređaju u aplikaciji Cryptex Vault otvori „Uređaji“ i odaberi „Izradi pozivnicu“."
 
 #: app/(app)/settings/backup-center/index.tsx
 msgid "On, last backup {managedWhen}"
@@ -6372,11 +6301,9 @@ msgid "One-time share links"
 msgstr "Jednokratne poveznice"
 
 #. Product name of the hosted Cryptex service
-#. Product name of the hosted Cryptex service
 #: app/(app)/devices/agents/[id].tsx
 #: app/(app)/devices/connect-agent.tsx
 #: app/(app)/devices/connectivity/agent-relay.tsx
-#: app/(app)/devices/link-send.tsx
 #: src/components/unlocked/unlocked-ui.tsx
 msgid "Online Services"
 msgstr "Online Services"
@@ -6402,13 +6329,13 @@ msgstr "Usluga Online Services je onemogućena."
 msgid "Online Services are unavailable in this app configuration. Your local vault remains available."
 msgstr "Usluga Online Services nije dostupna u ovoj konfiguraciji aplikacije. Tvoj lokalni trezor i dalje je dostupan."
 
-#: app/link-receive.tsx
-msgid "Online Services authenticated. Connecting…"
-msgstr "Autentifikacija za Online Services je uspjela. Povezivanje…"
-
 #: src/components/account/account-controller.tsx
 msgid "Online Services binding required."
 msgstr "Potrebna je veza s uslugom Online Services."
+
+#: app/(app)/devices/link-send.tsx
+msgid "Online Services can't add another device"
+msgstr "Online Services ne može dodati još jedan uređaj"
 
 #: src/components/devices/device-removal-content.tsx
 msgid "Online Services completed the removal. Account data could not be refreshed. Refresh devices to verify the change."
@@ -6433,10 +6360,6 @@ msgstr "Uređaji u usluzi Online Services"
 #: src/components/devices/use-device-actions.ts
 msgid "Online Services is unavailable. The saved link was kept."
 msgstr "Usluga Online Services nije dostupna. Spremljena veza je zadržana."
-
-#: src/utils/invitation-access.ts
-msgid "Online Services linking is unavailable. Check your plan and linked-device limit in Account."
-msgstr "Povezivanje putem usluge Online Services nije dostupno. Provjeri svoj plan i ograničenje povezanih uređaja na kartici „Račun“."
 
 #: app/(app)/(tabs)/account.tsx
 msgid "Online Services needs reconnection."
@@ -6470,6 +6393,10 @@ msgstr "ID korisnika za Online Services"
 msgid "Online Services: sign in required"
 msgstr "Online Services: potrebna je prijava"
 
+#: app/(app)/devices/link-send.tsx
+msgid "Only a root device of your account can add devices through Online Services. Create the invitation there instead."
+msgstr "Samo root uređaj tvojeg računa može dodavati uređaje putem usluge Online Services. Pozivnicu izradi na njemu."
+
 #: app/(app)/settings/security-report/index.tsx
 msgid "Only age reminders remain. Review whether changes are needed."
 msgstr "Preostali su samo podsjetnici na starost. Provjeri jesu li potrebne promjene."
@@ -6482,17 +6409,13 @@ msgstr "Može se ukloniti samo drugi uređaj bez root pristupa."
 msgid "Only for self-hosted servers"
 msgstr "Samo za vlastite poslužitelje"
 
+#: app/(app)/devices/link-send.tsx
+msgid "Only need a copy?"
+msgstr "Trebaš samo kopiju?"
+
 #: src/components/account/account-controller.tsx
 msgid "Only the root device can delete the account."
 msgstr "Samo root uređaj može izbrisati račun."
-
-#: app/(app)/devices/link-send.tsx
-msgid "Only the services selected here are included in the invitation."
-msgstr "Pozivnica uključuje samo ovdje odabrane usluge."
-
-#: app/(app)/devices/link-send.tsx
-msgid "Only the services selected here are included in the invitation. Online Services is ready."
-msgstr "Pozivnica uključuje samo ovdje odabrane usluge. Usluga Online Services je spremna."
 
 #: src/agent/agent-wording.ts
 msgid "Only this request"
@@ -6523,11 +6446,6 @@ msgstr "Otvori pojedinosti uređaja {name}"
 #: app/(app)/settings/security-report/index.tsx
 msgid "Open a credential to review its password and make changes."
 msgstr "Otvori stavku da pregledaš lozinku i napraviš promjene."
-
-#: app/(app)/devices/link-send.tsx
-#: app/link-receive.tsx
-msgid "Open a private connection"
-msgstr "Otvori privatnu vezu"
 
 #: app/(app)/devices/link-send.tsx
 #: app/(app)/settings/backup-center/managed.tsx
@@ -6571,21 +6489,17 @@ msgstr "Otvori stavku"
 msgid "Open notification settings"
 msgstr "Otvori postavke obavijesti"
 
-#: app/(app)/devices/link-send.tsx
-msgid "Open on your other device"
-msgstr "Otvori na drugom uređaju"
-
 #: src/components/devices/device-browser.tsx
 msgid "Open selected details"
 msgstr "Otvori pojedinosti odabira"
 
 #: app/link-receive.tsx
+msgid "Open settings"
+msgstr "Otvori postavke"
+
+#: app/link-receive.tsx
 msgid "Open the invitation"
 msgstr "Otvaranje pozivnice"
-
-#: app/(app)/devices/link-send.tsx
-msgid "Open the invitation there and enter the verification words."
-msgstr "Ondje otvori pozivnicu i unesi riječi za potvrdu."
 
 #: src/components/about-sheet.tsx
 msgid "Open the issue tracker"
@@ -6594,10 +6508,6 @@ msgstr "Otvori popis prijavljenih problema"
 #: src/utils/open-credential-url.ts
 msgid "Open URL"
 msgstr "Otvori URL"
-
-#: app/link-receive.tsx
-msgid "Open vault"
-msgstr "Otvori trezor"
 
 #: src/app_lib/share-messages.ts
 msgctxt "share link status"
@@ -6611,10 +6521,6 @@ msgstr "Otvorena {date}"
 #: app/link-receive.tsx
 msgid "Opening and validating the encrypted invitation."
 msgstr "Otvaranje i provjera šifrirane pozivnice."
-
-#: app/link-receive.tsx
-msgid "Opening camera…"
-msgstr "Otvaranje kamere…"
 
 #: app/(app)/devices/link-send.tsx
 msgid "Opening private connection…"
@@ -6817,16 +6723,8 @@ msgid "Paste it or choose the key file"
 msgstr "Zalijepi ga ili odaberi datoteku ključa"
 
 #: app/link-receive.tsx
-msgid "Paste link data"
-msgstr "Zalijepi podatke za povezivanje"
-
-#: app/link-receive.tsx
-msgid "Paste the invitation data from the sending device."
-msgstr "Zalijepi podatke pozivnice s uređaja pošiljatelja."
-
-#: app/link-receive.tsx
-msgid "Paste the invitation from your sending device."
-msgstr "Zalijepi pozivnicu s uređaja pošiljatelja."
+msgid "Paste the invitation from your other device."
+msgstr "Zalijepi pozivnicu s drugog uređaja."
 
 #: src/components/vault/credential-form.tsx
 msgid "Paste URI"
@@ -6835,10 +6733,6 @@ msgstr "Zalijepi URI"
 #: app/link-receive.tsx
 msgid "Pasted invitation"
 msgstr "Zalijepljena pozivnica"
-
-#: app/link-receive.tsx
-msgid "Pasted link data"
-msgstr "Zalijepljeni podaci za povezivanje"
 
 #: app/(app)/devices/connect-agent.tsx
 msgid "Pasted pairing code"
@@ -6964,23 +6858,6 @@ msgstr "Skočni prozor / padajući izbornik"
 msgid "Preferences"
 msgstr "Mogućnosti"
 
-#. Step 1 of linking a device
-#: app/(app)/devices/link-send.tsx
-msgid "Prepare"
-msgstr "Priprema"
-
-#: app/link-receive.tsx
-msgid "Prepare this device"
-msgstr "Priprema ovog uređaja"
-
-#: app/(app)/devices/link-send.tsx
-msgid "Preparing invitation…"
-msgstr "Priprema pozivnice…"
-
-#: app/link-receive.tsx
-msgid "Preparing local signing and post-quantum keys."
-msgstr "Izrađuju se lokalni ključevi za potpisivanje i postkvantni ključevi."
-
 #: app/(app)/devices/link-send.tsx
 msgid "Preparing QR code…"
 msgstr "Priprema QR koda…"
@@ -7066,16 +6943,13 @@ msgid "Project"
 msgstr "Projekt"
 
 #. Create vault step
-#. Link receive step
-#. Link receive step
-#: app/link-receive.tsx
 #: src/components/vault-manager/create-tab.tsx
 msgid "Protect"
 msgstr "Zaštita"
 
 #: app/link-receive.tsx
-msgid "Protect this copy."
-msgstr "Zaštiti ovu kopiju."
+msgid "Protect this copy"
+msgstr "Zaštiti ovu kopiju"
 
 #: app/(app)/settings/import-export/index.tsx
 #: src/components/vault-security/vault-security-dialog.tsx
@@ -7144,20 +7018,12 @@ msgid "Ready to import"
 msgstr "Spremno za uvoz"
 
 #: app/link-receive.tsx
-msgid "Receive and verify your vault"
-msgstr "Primanje i provjera trezora"
-
-#: app/link-receive.tsx
-msgid "Receive invitation"
-msgstr "Primi pozivnicu"
+msgid "Receive your vault"
+msgstr "Primanje trezora"
 
 #: src/components/account/payment-status.tsx
 msgid "Received"
 msgstr "Primljeno"
-
-#: app/link-receive.tsx
-msgid "Received copy discarded. No vault was saved on this device."
-msgstr "Primljena kopija je odbačena. Na ovom uređaju nije spremljen nijedan trezor."
 
 #: src/utils/linking-messages.ts
 msgid "Received WebRTC offer from other device"
@@ -7171,17 +7037,13 @@ msgstr "Autentičnost primatelja je potvrđena. Postkvantni ključ za sinkroniza
 msgid "Receiver key accepted. Waiting for encrypted vault transfer..."
 msgstr "Ključ primatelja je prihvaćen. Čekanje šifriranog prijenosa trezora..."
 
-#: app/(app)/devices/link-send.tsx
-msgid "Receiving device name"
-msgstr "Naziv uređaja primatelja"
-
 #: src/utils/linking-messages.ts
 msgid "Receiving encrypted vault transfer and checking authenticity..."
 msgstr "Primanje šifriranog prijenosa trezora i provjera autentičnosti..."
 
 #: app/link-receive.tsx
-msgid "Receiving, authenticating, and decrypting the transfer."
-msgstr "Primanje, autentifikacija i dešifriranje prijenosa."
+msgid "Receiving the vault and checking it."
+msgstr "Primanje i provjera trezora."
 
 #: app/(app)/settings/diagnostics.tsx
 msgid "Recent events ({recentCount})"
@@ -7214,10 +7076,6 @@ msgstr "Ponovno se poveži za prikaz članstva"
 msgid "Reconnect to view your membership details."
 msgstr "Ponovno se poveži za prikaz pojedinosti članstva."
 
-#: app/(app)/devices/link-send.tsx
-msgid "Reconnect your account before using this option."
-msgstr "Prije korištenja ove opcije ponovno poveži svoj račun."
-
 #: app/(app)/(tabs)/account.tsx
 msgid "Reconnecting to Online Services…"
 msgstr "Ponovno povezivanje s uslugom Online Services…"
@@ -7225,10 +7083,6 @@ msgstr "Ponovno povezivanje s uslugom Online Services…"
 #: src/components/devices/device-overviews.tsx
 msgid "Recorded in"
 msgstr "Zapisano u"
-
-#: app/(app)/devices/link-send.tsx
-msgid "Recording the new device in this vault."
-msgstr "Bilježenje novog uređaja u ovaj trezor."
 
 #. Step label
 #: app/(app)/account/auth/recover.tsx
@@ -7335,10 +7189,6 @@ msgstr "Oporavak se zaustavio na ovom uređaju prije slanja kompleta. Ništa se 
 #: src/components/devices/device-network.tsx
 msgid "Reduced motion is enabled on this device."
 msgstr "Na ovom uređaju uključeno je smanjenje animacija."
-
-#: app/(app)/devices/link-send.tsx
-msgid "Refresh"
-msgstr "Osvježi"
 
 #: src/components/devices/device-overviews.tsx
 msgid "Refresh account data before changing access."
@@ -7599,10 +7449,6 @@ msgstr "Obnavlja se {billingDate}"
 msgid "Repeat new password"
 msgstr "Ponovi novu lozinku"
 
-#: app/link-receive.tsx
-msgid "Replace invitation"
-msgstr "Zamijeni pozivnicu"
-
 #: src/components/vault-security/vault-security-dialog.tsx
 msgid "Replace recovery code"
 msgstr "Zamijeni kôd za oporavak"
@@ -7662,14 +7508,6 @@ msgstr "Potrebno za odobravanje promjena"
 #: app/(app)/settings/autofill.tsx
 msgid "Requires Android 14 or newer"
 msgstr "Zahtijeva Android 14 ili noviji"
-
-#: app/(app)/devices/link-send.tsx
-msgid "Requires signaling and an ICE path; STUN or TURN can provide the connection."
-msgstr "Potrebni su signalizacija i ICE put. Vezu može osigurati STUN ili TURN."
-
-#: app/link-receive.tsx
-msgid "Restart live transfer?"
-msgstr "Ponovno pokrenuti izravni prijenos?"
 
 #. Tab label: restore a backup
 #: app/(locked)/_layout.tsx
@@ -7832,10 +7670,6 @@ msgstr "Pregledaj izvoz"
 msgid "Review file contents"
 msgstr "Pregledaj sadržaj datoteke"
 
-#: app/link-receive.tsx
-msgid "Review invitation"
-msgstr "Pregledaj pozivnicu"
-
 #: app/(app)/settings/backup-center/index.tsx
 msgid "Review recovery and replace your code"
 msgstr "Pregledaj oporavak i zamijeni kôd"
@@ -7894,6 +7728,7 @@ msgid "Root"
 msgstr "Root"
 
 #: app/(app)/(tabs)/devices.tsx
+#: app/(app)/devices/link-send.tsx
 #: src/components/devices/device-overviews.tsx
 msgid "Root access"
 msgstr "Root pristup"
@@ -7974,6 +7809,10 @@ msgstr "Spremi ponovno"
 msgid "Save an encrypted backup after each change to your vault."
 msgstr "Spremi šifriranu sigurnosnu kopiju nakon svake promjene u trezoru."
 
+#: app/(app)/devices/link-send.tsx
+msgid "Save an encrypted backup and restore it on the other device. The two copies won't sync."
+msgstr "Spremi šifriranu sigurnosnu kopiju i vrati je na drugom uređaju. Te se dvije kopije neće sinkronizirati."
+
 #: app/(app)/settings/import-export/index.tsx
 msgid "Save an encrypted copy"
 msgstr "Spremi šifriranu kopiju"
@@ -8047,8 +7886,6 @@ msgid "Save public key"
 msgstr "Spremi javni ključ"
 
 #. Create vault step
-#. Link receive step
-#: app/link-receive.tsx
 #: src/components/vault-manager/create-tab.tsx
 msgid "Save recovery"
 msgstr "Oporavak"
@@ -8061,10 +7898,6 @@ msgstr "Spremi komplet za oporavak"
 msgid "Save server"
 msgstr "Spremi poslužitelj"
 
-#: app/(app)/devices/link-send.tsx
-msgid "Save the device link"
-msgstr "Spremi vezu s uređajem"
-
 #: src/components/vault-security/vault-security-dialog.tsx
 msgid "Save the new recovery code before leaving this screen."
 msgstr "Spremi novi kôd za oporavak prije nego što napustiš ovaj zaslon."
@@ -8072,10 +7905,6 @@ msgstr "Spremi novi kôd za oporavak prije nego što napustiš ovaj zaslon."
 #: app/link-receive.tsx
 msgid "Save the recovery details before leaving this screen."
 msgstr "Spremi podatke za oporavak prije nego što napustiš ovaj zaslon."
-
-#: app/link-receive.tsx
-msgid "Save these details before opening the vault."
-msgstr "Spremi ove podatke prije otvaranja trezora."
 
 #: src/components/vault-security/vault-security-dialog.tsx
 msgid "Save this phrase separately"
@@ -8153,13 +7982,9 @@ msgstr "Spremanje nije uspjelo. Trezor je i dalje otključan u memoriji."
 msgid "Saving…"
 msgstr "Spremanje…"
 
-#: app/(app)/(tabs)/devices.tsx
-msgid "Scan a QR code or open an invitation file."
-msgstr "Skeniraj QR kôd ili otvori datoteku pozivnice."
-
 #: app/link-receive.tsx
-msgid "Scan a QR code, paste link data, or choose a link file."
-msgstr "Skeniraj QR kôd, zalijepi podatke za povezivanje ili odaberi datoteku za povezivanje."
+msgid "Scan new invitation"
+msgstr "Skeniraj novu pozivnicu"
 
 #: app/link-receive.tsx
 #: src/components/vault/credential-form.tsx
@@ -8182,9 +8007,9 @@ msgstr "Skeniraj pozivnicu"
 msgid "Scan the pairing code"
 msgstr "Skeniraj kôd za uparivanje"
 
-#: app/link-receive.tsx
-msgid "Scanned QR code"
-msgstr "Skenirani QR kôd"
+#: app/(app)/devices/link-send.tsx
+msgid "Scan this code there."
+msgstr "Ondje skeniraj ovaj kôd."
 
 #: app/(app)/(tabs)/vault/_layout.tsx
 #: app/(app)/(tabs)/vault/search.tsx
@@ -8279,10 +8104,6 @@ msgstr "Pogreška sigurnog kanala"
 msgid "Secure note"
 msgstr "Sigurna bilješka"
 
-#: app/link-receive.tsx
-msgid "Securely transfer a vault from a device you already use."
-msgstr "Sigurno prenesi trezor s uređaja koji već koristiš."
-
 #: app/(app)/(tabs)/settings.tsx
 #: app/(app)/settings/security/index.tsx
 msgid "Security"
@@ -8344,10 +8165,6 @@ msgstr "Odaberi stavku"
 #: src/components/devices/device-network.tsx
 msgid "Select a device to explore"
 msgstr "Odaberi uređaj za istraživanje"
-
-#: app/(app)/devices/link-send.tsx
-msgid "Select a valid signaling server and ICE (STUN and/or TURN) configuration."
-msgstr "Odaberi valjan signalizacijski poslužitelj i ICE konfiguraciju (STUN i/ili TURN)."
 
 #: src/components/vault-manager/unlock-tab.tsx
 msgid "Select a vault stored on this device."
@@ -8415,10 +8232,6 @@ msgstr "Vlastita infrastruktura za sinkronizaciju"
 msgid "Send a secret to anyone, even people without Cryptex Vault. It opens once, then it's deleted."
 msgstr "Pošalji tajnu bilo kome, čak i onima bez aplikacije Cryptex Vault. Otvara se jednom, a zatim se briše."
 
-#: app/(app)/devices/link-send.tsx
-msgid "Send an invitation"
-msgstr "Pošalji pozivnicu"
-
 #: app/(app)/share/index.tsx
 msgid "Send it another way, for example by phone. Five wrong tries destroy the link."
 msgstr "Pošalji je drugim putem, na primjer telefonom. Nakon pet pogrešnih pokušaja poveznica se uništava."
@@ -8461,8 +8274,8 @@ msgid "Servers"
 msgstr "Poslužitelji"
 
 #: app/(app)/devices/link-send.tsx
-msgid "Servers and root access for this invitation"
-msgstr "Poslužitelji i root pristup za ovu pozivnicu"
+msgid "Servers for this invitation"
+msgstr "Poslužitelji za ovu pozivnicu"
 
 #: src/components/unlocked/unlocked-ui.tsx
 msgid "Service availability"
@@ -8483,6 +8296,11 @@ msgstr "Postavi novu glavnu lozinku"
 #: src/components/vault/credential-form.tsx
 msgid "Set up authenticator"
 msgstr "Postavi autentifikator"
+
+#: app/(app)/devices/link-send.tsx
+#: app/link-receive.tsx
+msgid "Setting up a direct, encrypted connection."
+msgstr "Uspostavljanje izravne, šifrirane veze."
 
 #: src/components/account/subscription-signup.tsx
 msgid "Setting up Online Services…"
@@ -8514,10 +8332,6 @@ msgstr "Dijeli Cryptex paket za povezivanje"
 #: app/(app)/devices/link-send.tsx
 msgid "Share file"
 msgstr "Dijeli datoteku"
-
-#: app/(app)/devices/link-send.tsx
-msgid "Share invitation"
-msgstr "Dijeli pozivnicu"
 
 #: src/app_lib/share-messages.ts
 msgid "Share links are part of Online Services. Upgrade, or point Cryptex Vault at a self-hosted share server."
@@ -8569,10 +8383,6 @@ msgstr "Dijeljenje nije dostupno na ovom uređaju."
 #: src/components/ui/input.tsx
 msgid "Show {fieldName}"
 msgstr "Prikaži: {fieldName}"
-
-#: app/(app)/(tabs)/devices.tsx
-msgid "Show a QR code or save an invitation file."
-msgstr "Prikaži QR kôd ili spremi datoteku pozivnice."
 
 #: app/(app)/share/links.tsx
 msgid "Show all"
@@ -8668,10 +8478,6 @@ msgstr "Potpisati datoteku?"
 msgid "Sign a git commit?"
 msgstr "Potpisati git commit?"
 
-#: src/utils/invitation-access.ts
-msgid "Sign in and refresh your account before creating an Online Services invitation."
-msgstr "Prijavi se i osvježi račun prije izrade pozivnice za Online Services."
-
 #: src/components/unlocked/unlocked-ui.tsx
 msgid "Sign in required"
 msgstr "Potrebna je prijava"
@@ -8683,10 +8489,6 @@ msgstr "Prijaviti se na poslužitelj {server}?"
 #: src/components/devices/device-removal-content.tsx
 msgid "Sign in to Online Services before unlinking this connection."
 msgstr "Prijavi se u uslugu Online Services prije uklanjanja ove veze."
-
-#: app/(app)/devices/link-send.tsx
-msgid "Sign in to Online Services on Account before creating an Online Services invitation."
-msgstr "Prije izrade pozivnice za Online Services prijavi se u uslugu Online Services na kartici „Račun“."
 
 #: src/components/devices/use-device-actions.ts
 msgid "Sign in to Online Services on this device before unlinking. The saved link was kept."
@@ -8770,6 +8572,10 @@ msgstr "Veličina"
 #: src/components/vault-security/vault-security-dialog.tsx
 msgid "Some logins saved by AutoFill could not be read and were not added to this vault."
 msgstr "Neki pristupni podaci spremljeni automatskim popunjavanjem nisu se mogli pročitati i nisu dodani u ovaj trezor."
+
+#: src/utils/link-failure.ts
+msgid "Something went wrong on this device."
+msgstr "Na ovom uređaju došlo je do pogreške."
 
 #: src/app_lib/share-messages.ts
 msgid "Something went wrong while creating the link."
@@ -9049,6 +8855,10 @@ msgstr "Dodirni za povećanje"
 msgid "Tap to scan"
 msgstr "Dodirni za skeniranje"
 
+#: src/components/linking-progress.tsx
+msgid "Technical details"
+msgstr "Tehničke pojedinosti"
+
 #: src/components/account/membership-upgrade.tsx
 msgid "Terms of use"
 msgstr "Uvjeti korištenja"
@@ -9099,6 +8909,10 @@ msgstr "To je previše za jednu dijeljenu poveznicu. Izostavi neka polja."
 msgid "The {appName} app doesn't allow other password managers to use passkeys. You can try signing in on {rpId} in your browser."
 msgstr "Aplikacija {appName} ne dopušta drugim upraviteljima lozinki korištenje pristupnih ključeva. Možeš se pokušati prijaviti na {rpId} u pregledniku."
 
+#: src/components/verification-words-input.tsx
+msgid "The 12 words"
+msgstr "12 riječi"
+
 #: src/components/vault-import/import-messages.ts
 msgid "The 1PUX archive is missing export.attributes."
 msgstr "U 1PUX arhivi nedostaje export.attributes."
@@ -9126,10 +8940,6 @@ msgstr "Datoteka export.data u 1PUX izvozu nije valjan JSON."
 #: src/components/devices/device-removal-content.tsx
 msgid "The account relationship could not be unlinked. Both devices remain registered. Try again after checking account access."
 msgstr "Odnos na računu nije moguće ukloniti. Oba uređaja ostaju registrirana. Pokušaj ponovno nakon provjere pristupa računu."
-
-#: app/link-receive.tsx
-msgid "The account was deleted, but this vault could not be updated. Try linking again."
-msgstr "Račun je izbrisan, ali ovaj trezor nije moguće ažurirati. Pokušaj ponovno povezati."
 
 #: app/(app)/devices/agents/[id].tsx
 msgid "The agent can't ask for signatures anymore. To use it again, pair it again with cryptex-agent pair."
@@ -9190,6 +9000,22 @@ msgstr "Kamera se nije mogla pokrenuti. Pokušaj ponovno ili unesi ključ za pos
 #: app/(app)/devices/connect-agent.tsx
 msgid "The code expired or was already used. Run cryptex-agent pair again."
 msgstr "Kôd je istekao ili je već iskorišten. Ponovno pokreni cryptex-agent pair."
+
+#: app/(app)/devices/link-send.tsx
+msgid "The code works for {INVITATION_LIFETIME_MINUTES} minutes."
+msgstr "Kôd vrijedi {INVITATION_LIFETIME_MINUTES} minuta."
+
+#: app/(app)/devices/link-send.tsx
+msgid "The code works for {INVITATION_LIFETIME_MINUTES} minutes. Auto-lock is paused while you wait."
+msgstr "Kôd vrijedi {INVITATION_LIFETIME_MINUTES} minuta. Automatsko zaključavanje je pauzirano dok čekaš."
+
+#: app/(app)/devices/link-send.tsx
+msgid "The code you showed no longer works. Create a new one and scan it on the other device."
+msgstr "Prikazani kôd više ne vrijedi. Izradi novi i skeniraj ga na drugom uređaju."
+
+#: src/utils/link-failure.ts
+msgid "The connection was lost"
+msgstr "Veza je prekinuta"
 
 #: src/agent/relay-wording.ts
 msgid "The Cryptex Vault relay didn't accept this phone. Check that Online Services is active, then try again."
@@ -9279,10 +9105,6 @@ msgstr "Poveznica se otvara jednom, a zatim nestaje. Šifrirana je na ovom telef
 msgid "The linking process reported an error."
 msgstr "Postupak povezivanja prijavio je pogrešku."
 
-#: app/link-receive.tsx
-msgid "The live transfer stopped. Keep the linking screen open on your sending device and try again."
-msgstr "Izravni prijenos se zaustavio. Drži zaslon za povezivanje otvorenim na uređaju pošiljatelja i pokušaj ponovno."
-
 #: src/components/autofill/request-ui.tsx
 msgid "The local encrypted save did not finish. No changes were confirmed as saved, and no login was filled."
 msgstr "Lokalno šifrirano spremanje nije dovršeno. Nijedna promjena nije potvrđena kao spremljena i nijedni pristupni podaci nisu popunjeni."
@@ -9306,6 +9128,10 @@ msgstr "Novi ključ još nije spreman."
 #: src/components/vault-security/vault-security-dialog.tsx
 msgid "The obsolete device protection cache could not be cleared."
 msgstr "Zastarjelu predmemoriju zaštite uređaja nije moguće izbrisati."
+
+#: src/utils/link-failure.ts
+msgid "The other device may have a copy of your vault, but the two won't sync."
+msgstr "Drugi uređaj možda ima kopiju tvojeg trezora, ali se neće sinkronizirati."
 
 #: app/(app)/devices/link-send.tsx
 msgid "The other device will not be able to use this invitation. You can create a new one at any time."
@@ -9352,13 +9178,8 @@ msgid "The public key isn't a valid SSH public key."
 msgstr "Javni ključ nije valjan SSH javni ključ."
 
 #: app/link-receive.tsx
-msgid "The received copy has not been saved. Restarting means this copy will be discarded."
-msgstr "Primljena kopija nije spremljena. Ponovnim pokretanjem ova će se kopija odbaciti."
-
-#: app/link-receive.tsx
-#: src/components/linking-progress.tsx
-msgid "The received vault has not been saved."
-msgstr "Primljeni trezor nije spremljen."
+msgid "The recovery code from your other device won't open this copy."
+msgstr "Kôd za oporavak s drugog uređaja ne otvara ovu kopiju."
 
 #: src/components/account/recovery-status.tsx
 msgid "The Recovery Kit you used no longer works. Create a new one so you can recover this account again."
@@ -9388,13 +9209,13 @@ msgstr "Zahtjev je možda stigao do usluge Online Services. Provjeri vezu i poku
 msgid "The rest of each affected item will still be added."
 msgstr "Ostatak svake zahvaćene stavke ipak će biti dodan."
 
+#: app/(app)/devices/link-send.tsx
+msgid "The same code still works. Try again here first, then on the other device."
+msgstr "Isti kôd i dalje vrijedi. Prvo pokušaj ponovno ovdje, a zatim na drugom uređaju."
+
 #: src/components/devices/device-details-sheet.tsx
 msgid "The saved link was kept. Try again after checking that this vault can save changes."
 msgstr "Spremljena veza je zadržana. Pokušaj ponovno nakon što provjeriš može li ovaj trezor spremati promjene."
-
-#: app/link-receive.tsx
-msgid "The secure connection has finished."
-msgstr "Sigurna veza je završena."
 
 #: src/app_lib/store-billing.ts
 msgid "The selected App Store subscription is unavailable. Please try again later."
@@ -9457,6 +9278,10 @@ msgstr "Uklanjanje veze nije moguće dovršiti. Pokušaj ponovno ili lokalno zab
 msgid "The usernames, passwords, and other values they point to will still be added."
 msgstr "Korisnička imena, lozinke i ostale vrijednosti na koje upućuju ipak će biti dodane."
 
+#: src/utils/link-failure.ts
+msgid "The vault arrived, but this device couldn't save it."
+msgstr "Trezor je stigao, ali ga ovaj uređaj nije mogao spremiti."
+
 #: app/link-receive.tsx
 msgid "The vault is encrypted and saved, but this device could not cache its protection phrase. Keep the phrase available and tap Save and open vault to try again."
 msgstr "Trezor je šifriran i spremljen, ali ovaj uređaj nije mogao pohraniti njegovu zaštitnu frazu. Drži frazu pri ruci i dodirni „Spremi i otvori trezor“ za ponovni pokušaj."
@@ -9494,6 +9319,10 @@ msgstr "Trezor je zaključan ili promijenjen tijekom izrade poveznice pa je pove
 msgid "Their key data is damaged, so they can't be used as SSH keys."
 msgstr "Podaci tih ključeva su oštećeni pa se ne mogu koristiti kao SSH ključevi."
 
+#: app/link-receive.tsx
+msgid "There are only {VERIFICATION_WORD_COUNT} words. Remove the extra ones."
+msgstr "Ima samo {VERIFICATION_WORD_COUNT} riječi. Ukloni višak."
+
 #: src/components/devices/device-connection-settings.tsx
 msgid "These are configured servers. This view does not confirm whether the active connection uses a TURN relay."
 msgstr "Ovo su konfigurirani poslužitelji. Ovaj prikaz ne potvrđuje koristi li aktivna veza TURN relej."
@@ -9501,6 +9330,14 @@ msgstr "Ovo su konfigurirani poslužitelji. Ovaj prikaz ne potvrđuje koristi li
 #: src/components/vault-import/import-wizard.tsx
 msgid "These items are added when the vault is created."
 msgstr "Ove se stavke dodaju kad se trezor izradi."
+
+#: app/link-receive.tsx
+msgid "These words don't match the invitation. Check them on your other device."
+msgstr "Ove riječi ne odgovaraju pozivnici. Provjeri ih na drugom uređaju."
+
+#: app/link-receive.tsx
+msgid "They are below the code on your other device."
+msgstr "Nalaze se ispod kôda na drugom uređaju."
 
 #: src/components/devices/use-device-topology.ts
 msgid "This account cannot change root permissions."
@@ -9592,6 +9429,10 @@ msgid "This device does not have root access. Saved links are available. Use a r
 msgstr "Ovaj uređaj nema root pristup. Spremljene veze su dostupne. Za upravljanje uređajima na računu koristi root uređaj."
 
 #: app/link-receive.tsx
+msgid "This device gets its own master password and, next, its own recovery code. The other device's password and code won't open this copy."
+msgstr "Ovaj uređaj dobiva vlastitu glavnu lozinku, a zatim i vlastiti kôd za oporavak. Lozinka i kôd drugog uređaja ne otvaraju ovu kopiju."
+
+#: app/link-receive.tsx
 msgid "This device has its own account"
 msgstr "Ovaj uređaj ima vlastiti račun"
 
@@ -9606,6 +9447,14 @@ msgstr "Ovaj uređaj više nije dostupan. Zatvori ove pojedinosti i odaberi drug
 #: app/(app)/(tabs)/devices.tsx
 msgid "This device will keep its registration and sync links but lose root permissions."
 msgstr "Ovaj uređaj zadržat će registraciju i veze za sinkronizaciju, ali će izgubiti root ovlasti."
+
+#: app/link-receive.tsx
+msgid "This device's account could not be deleted."
+msgstr "Brisanje računa ovog uređaja nije uspjelo."
+
+#: app/link-receive.tsx
+msgid "This device's account was deleted, but this vault could not be updated. Link it again to finish."
+msgstr "Račun ovog uređaja je izbrisan, ali ovaj trezor nije moguće ažurirati. Ponovno ga poveži da dovršiš postupak."
 
 #: src/app_lib/backup-destination-messages.ts
 msgid "This device's clock is wrong. Correct the date and time, then try again."
@@ -9761,6 +9610,10 @@ msgstr "Samo ovaj host"
 msgid "This immediately replaces the current recovery phrase. Existing Recovery Kits will stop working. The new kit is shown once."
 msgstr "Time se odmah zamjenjuje trenutačna fraza za oporavak. Postojeći kompleti za oporavak prestat će raditi. Novi komplet prikazuje se samo jednom."
 
+#: src/utils/link-failure.ts
+msgid "This invitation no longer works"
+msgstr "Ova pozivnica više ne vrijedi"
+
 #: app/link-receive.tsx
 msgid "This invitation uses a different Online Services device identity for the same account. Continuing replaces the identity saved in this vault; existing Online Services device links may need to be linked again."
 msgstr "Ova pozivnica koristi drugi identitet uređaja za Online Services na istom računu. Nastavkom se zamjenjuje identitet spremljen u ovom trezoru, a uređaje već povezane putem usluge Online Services možda ćeš morati ponovno povezati."
@@ -9773,6 +9626,10 @@ msgstr "Ovo je javni ključ. Umjesto njega upotrijebi datoteku privatnog ključa
 msgid "This is a required field"
 msgstr "Ovo polje je obavezno"
 
+#: app/(app)/devices/link-send.tsx
+msgid "This is how it appears under Devices."
+msgstr "Tako se prikazuje na kartici „Uređaji“."
+
 #: src/components/vault-import/import-messages.ts
 msgid "This is not a current Cryptex Vault JSON export. Expected Directories and Credentials arrays."
 msgstr "Ovo nije trenutačni JSON izvoz iz aplikacije Cryptex Vault. Očekivani su nizovi Directories i Credentials."
@@ -9780,10 +9637,6 @@ msgstr "Ovo nije trenutačni JSON izvoz iz aplikacije Cryptex Vault. Očekivani 
 #: src/components/vault-import/import-messages.ts
 msgid "This is not a KeePass 1.x or KeePass 2.x XML export."
 msgstr "Ovo nije XML izvoz iz KeePassa 1.x ili KeePassa 2.x."
-
-#: app/link-receive.tsx
-msgid "This is not a valid Cryptex Vault link invitation."
-msgstr "Ovo nije valjana pozivnica za povezivanje iz aplikacije Cryptex Vault."
 
 #: src/components/account/payment-status.tsx
 msgid "This is taking longer than usual. You can close this screen and we'll keep checking."
@@ -9798,8 +9651,8 @@ msgid "This is the last root device. Keep at least one root on the account."
 msgstr "Ovo je zadnji root uređaj. Zadrži barem jedan root uređaj na računu."
 
 #: app/link-receive.tsx
-msgid "This is the recovery material for the new local vault. Recovery details from the sending device do not transfer."
-msgstr "Ovo su podaci za oporavak novog lokalnog trezora. Podaci za oporavak s uređaja pošiljatelja ne prenose se."
+msgid "This isn't a Cryptex Vault invitation."
+msgstr "Ovo nije pozivnica za Cryptex Vault."
 
 #: src/components/vault/credential-form.tsx
 #: src/components/vault/ssh-key-form.tsx
@@ -9873,10 +9726,6 @@ msgstr "Ovu bi lozinku moglo biti lako pogoditi izvanmrežnim napadom ako netko 
 #: src/components/account/account-controller.tsx
 msgid "This permanently removes the server account. Root device only. This action cannot be undone."
 msgstr "Time se trajno uklanja račun s poslužitelja. Samo za root uređaj. Ova se radnja ne može poništiti."
-
-#: app/link-receive.tsx
-msgid "This phrase authorizes the live transfer. It is separate from vault recovery details."
-msgstr "Ova fraza odobrava izravni prijenos. Odvojena je od podataka za oporavak trezora."
 
 #: src/components/account/payment-status.tsx
 msgid "This plan now starts with a 14-day free trial. Check the terms and continue."
@@ -10085,15 +9934,6 @@ msgstr "Previše zahtjeva. Pokušaj ponovno za minutu."
 msgid "TOTP setup key"
 msgstr "TOTP ključ za postavljanje"
 
-#. Step 2 of linking a device
-#: app/(app)/devices/link-send.tsx
-msgid "Transfer"
-msgstr "Prijenos"
-
-#: app/(app)/devices/link-send.tsx
-msgid "Transfer sent. Device link saved."
-msgstr "Prijenos je poslan. Veza s uređajem je spremljena."
-
 #: src/components/account/account-summary.tsx
 #: src/components/account/payment-status.tsx
 msgid "Trial ends"
@@ -10108,11 +9948,12 @@ msgid "Try a different name, username, tag, or note."
 msgstr "Pokušaj s drugim nazivom, korisničkim imenom, oznakom ili bilješkom."
 
 #: app/(app)/devices/connect-agent.tsx
+#: app/(app)/devices/link-send.tsx
 #: app/(app)/settings/security-report/index.tsx
+#: app/link-receive.tsx
 #: src/components/account/payment-status.tsx
 #: src/components/account/recovery-status.tsx
 #: src/components/autofill/request-ui.tsx
-#: src/components/linking-progress.tsx
 #: src/components/vault/copyable-field.tsx
 msgid "Try again"
 msgstr "Pokušaj ponovno"
@@ -10160,10 +10001,6 @@ msgstr "TURN poslužitelji"
 msgid "Turnstile bridge URL must be the app origin over HTTPS (http localhost allowed in development)."
 msgstr "URL Turnstile mosta mora biti izvor aplikacije putem protokola HTTPS (http localhost dopušten je tijekom razvoja)."
 
-#: app/link-receive.tsx
-msgid "Twelve words from the sender"
-msgstr "Dvanaest riječi od pošiljatelja"
-
 #. Custom field type row
 #. SSH key algorithm, such as Ed25519
 #. SSH key algorithm, such as Ed25519
@@ -10172,6 +10009,10 @@ msgstr "Dvanaest riječi od pošiljatelja"
 #: src/components/vault/ssh-key-form.tsx
 msgid "Type"
 msgstr "Vrsta"
+
+#: src/components/verification-words-input.tsx
+msgid "Type or paste the words"
+msgstr "Upiši ili zalijepi riječi"
 
 #. Latest managed backup could not be loaded
 #. Missing ID value
@@ -10381,6 +10222,10 @@ msgstr "TURN poslužitelj bez naziva"
 msgid "Update"
 msgstr "Ažuriranje"
 
+#: src/utils/link-failure.ts
+msgid "Update Cryptex Vault on both devices, then link them again."
+msgstr "Ažuriraj Cryptex Vault na oba uređaja pa ih ponovno poveži."
+
 #: app/(app)/settings/security/index.tsx
 msgid "Updating biometric enrollment…"
 msgstr "Ažuriranje biometrijskih podataka…"
@@ -10420,14 +10265,6 @@ msgstr "Korištenje"
 #: src/components/account/account-summary.tsx
 msgid "Usage unavailable"
 msgstr "Podaci o korištenju nisu dostupni"
-
-#: src/components/linking-progress.tsx
-msgid "Use a new invitation"
-msgstr "Upotrijebi novu pozivnicu"
-
-#: src/utils/invitation-access.ts
-msgid "Use a root device to create an Online Services invitation. Custom connections are still available."
-msgstr "Za izradu pozivnice za Online Services koristi root uređaj. Vlastite veze i dalje su dostupne."
 
 #: src/components/devices/device-removal-content.tsx
 msgid "Use a root device to manage account connections."
@@ -10481,6 +10318,8 @@ msgstr "Upotrijebi nazive mapa odvojene znakom / i bez dijelova . ili .. u putan
 #: app/(app)/(tabs)/account.tsx
 #: app/(app)/(tabs)/devices.tsx
 #: app/(locked)/_layout.tsx
+#: app/link-receive.tsx
+#: src/components/vault-manager/create-tab.tsx
 msgid "Use invitation"
 msgstr "Upotrijebi pozivnicu"
 
@@ -10496,21 +10335,25 @@ msgstr "Upotrijebi lozinku"
 msgid "Use password instead"
 msgstr "Upotrijebi lozinku"
 
-#: app/link-receive.tsx
-msgid "Use pasted data"
-msgstr "Upotrijebi zalijepljene podatke"
-
 #: src/components/vault-manager/unlock-tab.tsx
 msgid "Use recovery code"
 msgstr "Upotrijebi kôd za oporavak"
 
-#: app/(app)/devices/link-send.tsx
-msgid "Use selected connection"
-msgstr "Upotrijebi odabranu vezu"
-
 #: app/(app)/share/server.tsx
 msgid "Use the Cryptex Vault server with Online Services, or your own share server. This setting stays on this phone."
 msgstr "Koristi poslužitelj Cryptex Vault uz Online Services ili vlastiti poslužitelj za dijeljenje. Ova postavka ostaje na ovom telefonu."
+
+#: app/(app)/devices/link-send.tsx
+msgid "Use them for this invitation."
+msgstr "Koristi ih za ovu pozivnicu."
+
+#: app/(app)/devices/link-send.tsx
+msgid "Use your own servers"
+msgstr "Koristi vlastite poslužitelje"
+
+#: app/(app)/devices/link-send.tsx
+msgid "Use your root device"
+msgstr "Koristi svoj root uređaj"
 
 #: app/(app)/settings/autofill.tsx
 msgid "Use your saved passwords and passkeys in apps and browsers."
@@ -10519,10 +10362,6 @@ msgstr "Koristi spremljene lozinke i pristupne ključeve u aplikacijama i pregle
 #: app/(app)/settings/autofill.tsx
 msgid "Use your saved passwords and passkeys in apps and Safari."
 msgstr "Koristite spremljene lozinke i pristupne ključeve u aplikacijama i Safariju."
-
-#: app/(app)/devices/link-send.tsx
-msgid "Use your signed-in account connection."
-msgstr "Koristi vezu svog prijavljenog računa."
 
 #: app/(app)/settings/autofill.tsx
 msgid "Used to offer the Cryptex button"
@@ -10570,6 +10409,10 @@ msgstr "Korisničko ime, lozinka i web-mjesta"
 #: app/(app)/settings/autofill.tsx
 msgid "Uses the keyboard suggestion strip when supported."
 msgstr "Koristi traku s prijedlozima na tipkovnici kad je podržana."
+
+#: app/(app)/(tabs)/devices.tsx
+msgid "Uses your account connection."
+msgstr "Koristi vezu tvojeg računa."
 
 #: src/components/vault/credential-form.tsx
 msgid "Value"
@@ -10629,18 +10472,9 @@ msgid "Vault is unavailable."
 msgstr "Trezor nije dostupan."
 
 #: app/link-receive.tsx
-msgid "Vault is unlocked. Received data will merge into the active vault. Existing credentials keep their current values; missing IDs are added."
-msgstr "Trezor je otključan. Primljeni podaci spojit će se s aktivnim trezorom. Postojeće stavke zadržavaju trenutačne vrijednosti, a dodaju se one koje nedostaju."
-
-#: app/link-receive.tsx
-msgid "Vault linked."
-msgstr "Trezor je povezan."
-
-#: app/link-receive.tsx
 msgid "Vault merged"
 msgstr "Trezor je spojen"
 
-#: app/(app)/devices/link-send.tsx
 #: src/components/account/account-controller.tsx
 #: src/components/vault-security/vault-security-dialog.tsx
 msgid "Vault metadata is unavailable."
@@ -10667,14 +10501,6 @@ msgstr "Zaštita trezora"
 msgid "Vault protection phrase for biometric unlock"
 msgstr "Zaštitna fraza trezora za biometrijsko otključavanje"
 
-#: app/link-receive.tsx
-msgid "Vault received. Preparing merge…"
-msgstr "Trezor je primljen. Priprema spajanja…"
-
-#: app/link-receive.tsx
-msgid "Vault received. Set up its local password and protection."
-msgstr "Trezor je primljen. Postavi njegovu lokalnu lozinku i zaštitu."
-
 #: app/(app)/settings/backup-center/index.tsx
 #: app/(app)/settings/security/action.tsx
 #: app/(app)/settings/security/index.tsx
@@ -10689,6 +10515,10 @@ msgstr "Trezor je uklonjen s ovog uređaja."
 #: app/(app)/settings/autofill.tsx
 msgid "Vault secrets"
 msgstr "Tajne iz trezora"
+
+#: app/(app)/devices/link-send.tsx
+msgid "Vault sent"
+msgstr "Trezor je poslan"
 
 #: src/components/account/account-controller.tsx
 #: src/utils/atoms.ts
@@ -10720,11 +10550,6 @@ msgstr "Kôd za potvrdu"
 msgid "Verification page returned an error."
 msgstr "Stranica za provjeru vratila je pogrešku."
 
-#: app/(app)/devices/link-send.tsx
-#: app/link-receive.tsx
-msgid "Verification words"
-msgstr "Riječi za potvrdu"
-
 #. Badge next to the SSH server's host key fingerprint: the server proved it holds this key
 #: app/(app)/agent-request.tsx
 msgid "verified"
@@ -10745,10 +10570,6 @@ msgstr "Potvrdi da si čovjek"
 #: app/credential-request.tsx
 msgid "Verifying request…"
 msgstr "Provjera zahtjeva…"
-
-#: app/link-receive.tsx
-msgid "Verifying the sender and exchanging sync keys."
-msgstr "Provjera pošiljatelja i razmjena ključeva za sinkronizaciju."
 
 #: src/components/about-sheet.tsx
 msgid "Version {version} ({build}) on Android"
@@ -10821,10 +10642,6 @@ msgstr "Prije napuštanja ovog zaslona pričekaj da se oporavak računa dovrši.
 msgid "Wait for the account update to finish before leaving this screen."
 msgstr "Prije napuštanja ovog zaslona pričekaj da se ažuriranje računa dovrši."
 
-#: app/(app)/devices/link-send.tsx
-msgid "Wait for the other device"
-msgstr "Pričekaj drugi uređaj"
-
 #: src/components/account/payment-status.tsx
 msgid "Waiting for a connection"
 msgstr "Čeka se veza"
@@ -10840,6 +10657,11 @@ msgstr "Čeka se odobrenje"
 #: src/components/account/payment-status.tsx
 msgid "Waiting for Google Play"
 msgstr "Čeka se Google Play"
+
+#: app/(app)/devices/link-send.tsx
+#: app/link-receive.tsx
+msgid "Waiting for it to answer."
+msgstr "Čekanje odgovora."
 
 #: src/utils/linking-messages.ts
 msgid "Waiting for other device to notice us..."
@@ -10865,9 +10687,9 @@ msgstr "Čekanje agenta…"
 msgid "Waiting for the App Store"
 msgstr "Čeka se App Store"
 
-#: src/components/linking-progress.tsx
-msgid "Waiting for the first event…"
-msgstr "Čekanje prvog događaja…"
+#: app/(app)/devices/link-send.tsx
+msgid "Waiting for the other device. Keep this screen open."
+msgstr "Čekanje drugog uređaja. Ostavi ovaj zaslon otvorenim."
 
 #: app/(app)/agent-request.tsx
 msgid "Waiting for the request…"
@@ -10952,9 +10774,17 @@ msgstr "Wi-Fi za Anu"
 msgid "With no keys, this agent can't sign anything until you add some again."
 msgstr "Bez ključeva ovaj agent ne može ništa potpisati dok ponovno ne dodaš neke."
 
+#: app/(app)/(tabs)/devices.tsx
+msgid "With Online Services"
+msgstr "Putem usluge Online Services"
+
 #: src/components/devices/device-overviews.tsx
 msgid "With this device"
 msgstr "S ovim uređajem"
+
+#: app/(app)/(tabs)/devices.tsx
+msgid "With your own servers"
+msgstr "Putem vlastitih poslužitelja"
 
 #: src/components/vault/ssh-key-details.tsx
 msgid "Without a passphrase, anyone who gets the file can use the key."
@@ -10972,10 +10802,6 @@ msgstr "Razdjelnik riječi"
 #: src/components/vault/ssh-key-form.tsx
 msgid "work, personal"
 msgstr "posao, osobno"
-
-#: app/link-receive.tsx
-msgid "Wrong verification words or corrupt invitation."
-msgstr "Pogrešne riječi za potvrdu ili oštećena pozivnica."
 
 #: src/components/devices/connectivity-panel.tsx
 msgid "WS port"
@@ -11026,6 +10852,10 @@ msgstr "Možeš ponovno pokušati spremiti, nastaviti uređivati ili zaključati
 msgid "You don't need a second account. Link this vault to that device instead."
 msgstr "Ne treba ti drugi račun. Umjesto toga poveži ovaj trezor s tim uređajem."
 
+#: app/link-receive.tsx
+msgid "You don't need to link again. Only saving is left."
+msgstr "Ne moraš ponovno povezivati. Preostalo je samo spremanje."
+
 #: src/app_lib/share-messages.ts
 msgid "You have the maximum number of open share links. Revoke one or wait for one to expire."
 msgstr "Dosegnut je najveći broj otvorenih dijeljenih poveznica. Opozovi jednu ili pričekaj da neka istekne."
@@ -11034,13 +10864,13 @@ msgstr "Dosegnut je najveći broj otvorenih dijeljenih poveznica. Opozovi jednu 
 msgid "You have unsaved changes."
 msgstr "Imaš nespremljene promjene."
 
+#: src/utils/link-failure.ts
+msgid "You left Cryptex Vault while it was linking."
+msgstr "Aplikacija Cryptex Vault bila je u pozadini tijekom povezivanja."
+
 #: src/components/vault-security/vault-security-dialog.tsx
 msgid "You will need it when restoring on a new device."
 msgstr "Trebat će ti pri vraćanju na novom uređaju."
-
-#: app/link-receive.tsx
-msgid "You will receive an encrypted vault and merge it with this one."
-msgstr "Primit ćeš šifrirani trezor i spojiti ga s ovim."
 
 #: app/(app)/(tabs)/account.tsx
 msgid "Your account"
@@ -11054,9 +10884,9 @@ msgstr "Tvoj se račun promijenio. Prije naplate putem trgovine App Store ponovn
 msgid "Your account changed. Reopen Membership before using Google Play billing."
 msgstr "Tvoj se račun promijenio. Prije naplate putem trgovine Google Play ponovno otvori odjeljak „Članstvo“."
 
-#: src/utils/invitation-access.ts
-msgid "Your account does not allow granting root access to another device."
-msgstr "Tvoj račun ne dopušta dodjelu root pristupa drugom uređaju."
+#: app/(app)/devices/link-send.tsx
+msgid "Your account isn't connected"
+msgstr "Tvoj račun nije povezan"
 
 #: src/components/account/payment-status.tsx
 msgid "Your App Store account already has a subscription, but we couldn't link it yet."
@@ -11085,6 +10915,10 @@ msgstr "Sigurnosna kopija ostaje šifrirana. Nakon vraćanja otključaj je posto
 #: src/components/devices/device-details-sheet.tsx
 msgid "Your changes have been kept here. Return to settings and try saving again."
 msgstr "Tvoje promjene su sačuvane ovdje. Vrati se u postavke i ponovno ih pokušaj spremiti."
+
+#: app/(app)/devices/link-send.tsx
+msgid "Your devices find each other through a signaling server and connect through a STUN or TURN server, even on the same Wi-Fi. The invitation appears here once you've added both."
+msgstr "Uređaji se pronalaze putem signalizacijskog poslužitelja, a povezuju putem STUN ili TURN poslužitelja, čak i na istoj Wi-Fi mreži. Pozivnica će se pojaviti ovdje kad dodaš oba."
 
 #: src/components/vault/directory-manager.tsx
 msgid "Your directories"
@@ -11146,6 +10980,10 @@ msgstr "Ovdje će se prikazati tvoja sljedeća upravljana sigurnosna kopija."
 msgid "Your own relays"
 msgstr "Vlastiti releji"
 
+#: app/(app)/devices/link-send.tsx
+msgid "Your own servers"
+msgstr "Vlastiti poslužitelji"
+
 #: app/(app)/settings/backup-center/index.tsx
 #: app/(app)/settings/backup-center/storage.tsx
 #: src/components/vault-manager/restore-tab.tsx
@@ -11163,6 +11001,10 @@ msgstr "Plaćanje je prošlo, ali ga još nismo potvrdili. Nećemo ti ponovno na
 #: src/components/account/payment-status.tsx
 msgid "Your payment went through. Connect to the internet so we can confirm it. You won't be charged again."
 msgstr "Plaćanje je prošlo. Spoji se na internet da ga možemo potvrditi. Nećemo ti ponovno naplatiti."
+
+#: app/(app)/devices/link-send.tsx
+msgid "Your plan doesn't include linking, or you've reached its device limit. Check both under Account."
+msgstr "Tvoj plan ne uključuje povezivanje ili je dosegnuto ograničenje broja uređaja. Oboje provjeri na kartici „Račun“."
 
 #: src/components/vault-security/vault-security-dialog.tsx
 msgid "Your recovery code can restore access to the encrypted vault if you forget the password."

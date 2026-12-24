@@ -1061,7 +1061,10 @@ async function processMessageUncoordinated(
             }
 
             case MessageType.DeleteDirectory: {
-                if (!payload || typeof payload.id !== "string") {
+                if (
+                    typeof payload?.id !== "string" ||
+                    !Array.isArray(payload.credentialIDs)
+                ) {
                     return { ok: false, error: "INVALID_DIRECTORY_PAYLOAD" };
                 }
                 const vault = await getVaultFromSessionStorage();
@@ -1070,6 +1073,20 @@ async function processMessageUncoordinated(
 
                 if (!vault || !metadata || !dek) {
                     return { ok: false, error: "VAULT_NOT_UNLOCKED" };
+                }
+
+                // A popup or another tab can change the directory during confirmation.
+                const confirmed = new Set(payload.credentialIDs);
+                const contents = vault.Credentials.filter(
+                    (credential) =>
+                        !credential.Deleted &&
+                        credential.DirectoryID === payload.id,
+                );
+                if (
+                    contents.length !== confirmed.size ||
+                    contents.some((credential) => !confirmed.has(credential.ID))
+                ) {
+                    return { ok: false, error: "DIRECTORY_CONTENTS_CHANGED" };
                 }
 
                 const result = await Vault.deleteDirectory(

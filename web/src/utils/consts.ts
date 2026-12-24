@@ -11,5 +11,8 @@ export {
 
 export const DIALOG_BLUR_TIME = 200;
 
+export const directoryPinsKey = (dbIndex: number) =>
+    `cryptex-vault-directory-pins:${dbIndex}`;
+
 // Re-export algorithm enum for local callers that historically imported via consts.
 export { TOTPAlgorithm };

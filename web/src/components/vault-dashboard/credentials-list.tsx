@@ -7,15 +7,12 @@ import {
     Inbox,
     Globe,
     Clock,
+    CalendarPlus,
     ChevronDown,
-    Folder,
     FolderInput,
-    FolderRoot,
-    LayoutList,
-    Settings2,
     Fingerprint,
-    ArrowUpDown,
-    LoaderCircle,
+    ArrowDownAZ,
+    ArrowDownZA,
     FileKey,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -26,7 +23,8 @@ import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
-    DropdownMenuSeparator,
+    DropdownMenuRadioGroup,
+    DropdownMenuRadioItem,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -38,6 +36,7 @@ import { cn } from "@/lib/utils";
 import { ItemType } from "@cryptex-industries/vault-core/proto";
 import {
     CredentialSearch,
+    nameCollator,
     credentialMatchesSearch,
     parseTags,
 } from "@/components/vault-dashboard/credential-search";
@@ -45,15 +44,13 @@ import { ContextMenuButton } from "@/components/ui/context-menu";
 import { CredentialMenu } from "@/components/vault-dashboard/credential-menu";
 import {
     DirectoryEditorDialog,
-    DirectoryManagerDialog,
     MoveToDirectoryDialog,
 } from "@/components/vault-dashboard/directory-dialogs";
+import { DirectoryBar, SSH_KEYS_FILTER } from "./directory-bar";
 import { getSSHKeyInfo } from "@/utils/ssh-key";
 
-/** Directory selector value that lists SSH key items from every directory. */
-export const SSH_KEYS_FILTER = "ssh-keys";
-
 interface CredentialsListProps {
+    vaultIndex: number | undefined;
     credentials: VaultCredential[];
     selectedId: string | null;
     onSelect: (credential: VaultCredential) => void;
@@ -77,7 +74,7 @@ interface CredentialsListProps {
         directoryID: string,
         name: string,
     ) => Promise<void> | void;
-    onDeleteDirectory: (directoryID: string) => Promise<void> | void;
+    onDeleteDirectory: (directoryID: string) => void;
     onMoveCredentials: (
         credentialIDs: string[],
         directoryID: string,
@@ -86,29 +83,18 @@ interface CredentialsListProps {
 
 const MAX_VISIBLE_TAGS = 2;
 const SORT_STORAGE_KEY = "cryptex-vault-credentials-sort";
-const SORT_SETTLE_DELAY_MS = 180;
 const SORT_OPTIONS = [
-    { value: "name-asc", label: "Name A to Z" },
-    { value: "name-desc", label: "Name Z to A" },
-    { value: "modified-desc", label: "Recently updated" },
-    { value: "created-desc", label: "Newest created" },
+    { value: "name-asc", label: "Name A to Z", icon: ArrowDownAZ },
+    { value: "name-desc", label: "Name Z to A", icon: ArrowDownZA },
+    { value: "modified-desc", label: "Recently updated", icon: Clock },
+    { value: "created-desc", label: "Newest created", icon: CalendarPlus },
 ] as const;
-type CredentialSort = (typeof SORT_OPTIONS)[number]["value"];
-
-// Local storage is untrusted. Only a known option may enter sort state.
-function parseStoredSort(value: unknown): CredentialSort | null {
-    return SORT_OPTIONS.find((option) => option.value === value)?.value ?? null;
-}
-
-const nameCollator = new Intl.Collator(undefined, {
-    numeric: true,
-    sensitivity: "base",
-});
+type SortOption = (typeof SORT_OPTIONS)[number];
 
 function compareCredentials(
     a: VaultCredential,
     b: VaultCredential,
-    sort: CredentialSort,
+    sort: SortOption["value"],
 ): number {
     if (sort === "name-asc" || sort === "name-desc") {
         const byName = nameCollator.compare(a.Name, b.Name);
@@ -148,12 +134,8 @@ function VaultEmptyState({ sshKeys }: { sshKeys: boolean }) {
                 </p>
                 <p className="mx-auto mt-2 max-w-xs text-sm leading-6 text-muted-foreground">
                     {sshKeys
-                        ? "Open the arrow next to"
-                        : "You can add a new credential by clicking the"}{" "}
-                    <span className="font-medium text-foreground">
-                        {sshKeys ? "Add New" : "+ Add New"}
-                    </span>{" "}
-                    {sshKeys ? "and choose SSH key." : "button."}
+                        ? "Open the menu next to + and choose SSH key."
+                        : "Select + to add a credential."}
                 </p>
             </div>
         </div>
@@ -190,6 +172,7 @@ function formatDate(timestamp: number): string {
 }
 
 export function CredentialsList({
+    vaultIndex,
     credentials,
     selectedId,
     onSelect,
@@ -214,12 +197,9 @@ export function CredentialsList({
     onMoveCredentials,
 }: CredentialsListProps) {
     const [searchQuery, setSearchQuery] = useState("");
-    const [selectedSort, setSelectedSort] =
-        useState<CredentialSort>("name-asc");
-    const [appliedSort, setAppliedSort] = useState<CredentialSort>("name-asc");
+    const [currentSort, setCurrentSort] = useState<SortOption>(SORT_OPTIONS[0]);
     const [selectedIDs, setSelectedIDs] = useState<Set<string>>(new Set());
     const [directoryEditorOpen, setDirectoryEditorOpen] = useState(false);
-    const [directoryManagerOpen, setDirectoryManagerOpen] = useState(false);
     const [editingDirectory, setEditingDirectory] = useState<Directory | null>(
         null,
     );
@@ -241,43 +221,26 @@ export function CredentialsList({
                 .filter((credential) =>
                     credentialMatchesSearch(credential, searchQuery),
                 )
-                .sort((a, b) => compareCredentials(a, b, appliedSort)),
-        [credentials, searchQuery, appliedSort],
+                .sort((a, b) => compareCredentials(a, b, currentSort.value)),
+        [credentials, searchQuery, currentSort],
     );
 
-    const isSorting = selectedSort !== appliedSort;
-    const sortIndex = SORT_OPTIONS.findIndex(
-        (option) => option.value === selectedSort,
-    );
-    const currentSort = SORT_OPTIONS[sortIndex]!;
-    const nextSort = SORT_OPTIONS[(sortIndex + 1) % SORT_OPTIONS.length]!;
+    const hasSelection = selectedIDs.size > 0;
 
     useEffect(() => {
         try {
-            const saved = parseStoredSort(
-                window.localStorage.getItem(SORT_STORAGE_KEY),
-            );
-            if (saved === null) return;
-            setSelectedSort(saved);
-            setAppliedSort(saved);
+            const saved = window.localStorage.getItem(SORT_STORAGE_KEY);
+            const option = SORT_OPTIONS.find(({ value }) => value === saved);
+            if (option) setCurrentSort(option);
         } catch {
             // Browser storage may be unavailable.
         }
     }, []);
 
-    useEffect(() => {
-        if (selectedSort === appliedSort) return;
-        const timeout = window.setTimeout(
-            () => setAppliedSort(selectedSort),
-            SORT_SETTLE_DELAY_MS,
-        );
-        return () => window.clearTimeout(timeout);
-    }, [selectedSort, appliedSort]);
-
-    const cycleSort = () => {
-        setSelectedSort(nextSort.value);
+    const changeSort = (sort: SortOption) => {
+        setCurrentSort(sort);
         try {
-            window.localStorage.setItem(SORT_STORAGE_KEY, nextSort.value);
+            window.localStorage.setItem(SORT_STORAGE_KEY, sort.value);
         } catch {
             // Sorting still works for this session if storage is unavailable.
         }
@@ -304,6 +267,17 @@ export function CredentialsList({
     useEffect(() => {
         setSelectedIDs(new Set());
     }, [selectedDirectoryID]);
+
+    useEffect(() => {
+        setSelectedIDs((previous) => {
+            if (!previous.size) return previous;
+            const remaining = new Set<string>();
+            for (const { ID } of credentials) {
+                if (previous.has(ID)) remaining.add(ID);
+            }
+            return remaining.size === previous.size ? previous : remaining;
+        });
+    }, [credentials]);
 
     const toggleCredentialChecked = (credentialID: string) => {
         setSelectedIDs((previous) => {
@@ -374,26 +348,6 @@ export function CredentialsList({
         () => sortDirectories(directories),
         [directories],
     );
-    const selectedDirectory = directories.find(
-        (directory) => directory.ID === selectedDirectoryID,
-    );
-    const selectedDirectoryLabel =
-        selectedDirectoryID === "all"
-            ? "All credentials"
-            : selectedDirectoryID === SSH_KEYS_FILTER
-              ? "SSH keys"
-              : selectedDirectoryID === ""
-                ? "Root"
-                : (selectedDirectory?.Name ?? "All credentials");
-    const selectedDirectoryCount =
-        selectedDirectoryID === "all"
-            ? (credentialCounts.all ?? 0)
-            : selectedDirectoryID === SSH_KEYS_FILTER
-              ? (credentialCounts[SSH_KEYS_FILTER] ?? 0)
-              : selectedDirectoryID === ""
-                ? (credentialCounts.root ?? 0)
-                : (credentialCounts[selectedDirectoryID] ?? 0);
-
     const openMoveDialog = (ids: Set<string>) => {
         const name =
             ids.size === 1 && credentials.find(({ ID }) => ids.has(ID))?.Name;
@@ -429,240 +383,155 @@ export function CredentialsList({
 
     return (
         <div className="flex min-w-0 flex-1 flex-col bg-background">
-            {/* Header */}
-            <div className="border-b border-border p-2 sm:p-3">
-                {/* Search */}
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+            <div className="border-b border-border bg-gradient-to-t from-muted/30 to-transparent px-3 pt-3 [container-type:inline-size]">
+                <div className="flex items-center gap-2">
+                    <CredentialSearch
+                        className={
+                            hasSelection
+                                ? "[&_[role=listbox]]:mt-14"
+                                : undefined
+                        }
+                        value={searchQuery}
+                        onChange={setSearchQuery}
+                        focusRequestToken={searchFocusRequestToken}
+                        resultCount={filteredCredentials.length}
+                    />
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                             <Button
                                 variant="outline"
-                                size="sm"
-                                className="w-full justify-between gap-2 bg-card sm:w-52"
-                                aria-label="Browse directories"
+                                size="icon"
+                                className="h-10 w-10 shrink-0 rounded-lg text-muted-foreground"
+                                aria-label={`Sort credentials: ${currentSort.label}`}
+                                title={`Sort by ${currentSort.label}`}
                             >
-                                <span className="flex min-w-0 items-center gap-2">
-                                    {selectedDirectoryID === "all" ? (
-                                        <LayoutList className="h-4 w-4 shrink-0" />
-                                    ) : selectedDirectoryID ===
-                                      SSH_KEYS_FILTER ? (
-                                        <FileKey className="h-4 w-4 shrink-0" />
-                                    ) : selectedDirectoryID === "" ? (
-                                        <FolderRoot className="h-4 w-4 shrink-0" />
-                                    ) : (
-                                        <Folder className="h-4 w-4 shrink-0" />
-                                    )}
-                                    <span className="truncate">
-                                        {selectedDirectoryLabel}
-                                    </span>
-                                </span>
-                                <span className="ml-auto flex shrink-0 items-center gap-1.5 text-muted-foreground">
-                                    <span className="text-xs">
-                                        {selectedDirectoryCount}
-                                    </span>
-                                    <ChevronDown className="h-3.5 w-3.5" />
-                                </span>
+                                <currentSort.icon />
                             </Button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent
-                            align="start"
-                            className="w-64"
-                            onCloseAutoFocus={(event) => event.preventDefault()}
-                        >
-                            <DropdownMenuItem
-                                className={cn(
-                                    selectedDirectoryID === "all" &&
-                                        "bg-accent",
-                                )}
-                                onSelect={() => onSelectDirectory("all")}
-                            >
-                                <LayoutList className="mr-2 h-4 w-4" />
-                                <span className="flex-1">All credentials</span>
-                                <span className="text-xs text-muted-foreground">
-                                    {credentialCounts.all ?? 0}
-                                </span>
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                                className={cn(
-                                    selectedDirectoryID === SSH_KEYS_FILTER &&
-                                        "bg-accent",
-                                )}
-                                onSelect={() =>
-                                    onSelectDirectory(SSH_KEYS_FILTER)
-                                }
-                            >
-                                <FileKey className="mr-2 h-4 w-4" />
-                                <span className="flex-1">SSH keys</span>
-                                <span className="text-xs text-muted-foreground">
-                                    {credentialCounts[SSH_KEYS_FILTER] ?? 0}
-                                </span>
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                                className={cn(
-                                    selectedDirectoryID === "" && "bg-accent",
-                                )}
-                                onSelect={() => onSelectDirectory("")}
-                            >
-                                <FolderRoot className="mr-2 h-4 w-4" />
-                                <span className="flex-1">Root</span>
-                                <span className="text-xs text-muted-foreground">
-                                    {credentialCounts.root ?? 0}
-                                </span>
-                            </DropdownMenuItem>
-                            {sortedDirectories.length > 0 ? (
-                                <DropdownMenuSeparator />
-                            ) : null}
-                            {sortedDirectories.map((directory) => (
-                                <DropdownMenuItem
-                                    key={directory.ID}
-                                    className={cn(
-                                        selectedDirectoryID === directory.ID &&
-                                            "bg-accent",
-                                    )}
-                                    onSelect={() =>
-                                        onSelectDirectory(directory.ID)
-                                    }
-                                >
-                                    <Folder className="mr-2 h-4 w-4" />
-                                    <span className="flex-1 truncate">
-                                        {directory.Name}
-                                    </span>
-                                    <span className="text-xs text-muted-foreground">
-                                        {credentialCounts[directory.ID] ?? 0}
-                                    </span>
-                                </DropdownMenuItem>
-                            ))}
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                                onSelect={() => openDirectoryEditor(null)}
-                            >
-                                <Plus className="mr-2 h-4 w-4" />
-                                New directory
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                                onSelect={() => setDirectoryManagerOpen(true)}
-                            >
-                                <Settings2 className="mr-2 h-4 w-4" />
-                                Manage directories
-                            </DropdownMenuItem>
+                        <DropdownMenuContent align="end">
+                            <DropdownMenuRadioGroup value={currentSort.value}>
+                                {SORT_OPTIONS.map((option) => (
+                                    <DropdownMenuRadioItem
+                                        key={option.value}
+                                        value={option.value}
+                                        onSelect={() => changeSort(option)}
+                                    >
+                                        {option.label}
+                                    </DropdownMenuRadioItem>
+                                ))}
+                            </DropdownMenuRadioGroup>
                         </DropdownMenuContent>
                     </DropdownMenu>
-                    <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
-                        <CredentialSearch
-                            value={searchQuery}
-                            onChange={setSearchQuery}
-                            focusRequestToken={searchFocusRequestToken}
-                        />
-                        <div className="inline-flex shrink-0">
-                            <Button
-                                onClick={() => onAddNew(ItemType.Credentials)}
-                                className="inline-flex gap-2 rounded-r-none"
-                                size="sm"
+                    <div className="inline-flex shrink-0">
+                        <Button
+                            onClick={() => onAddNew(ItemType.Credentials)}
+                            className="h-10 gap-1.5 rounded-l-lg rounded-r-none px-3 [@container(max-width:30rem)]:px-2"
+                            size="sm"
+                            aria-label="Add New"
+                        >
+                            <Plus />
+                            <span className="[@container(max-width:20rem)]:hidden">
+                                Add
+                                <span className="[@container(max-width:30rem)]:hidden">
+                                    {" "}
+                                    New
+                                </span>
+                            </span>
+                        </Button>
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button
+                                    size="sm"
+                                    className="h-10 rounded-l-none rounded-r-lg border-l border-primary-foreground/25 px-2"
+                                    aria-label="Choose item type"
+                                >
+                                    <ChevronDown />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent
+                                align="end"
+                                className="w-44"
+                                onCloseAutoFocus={(event) =>
+                                    event.preventDefault()
+                                }
                             >
-                                <Plus className="h-4 w-4" />
-                                <span>Add New</span>
-                            </Button>
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <Button
-                                        size="sm"
-                                        className="rounded-l-none border-l border-primary-foreground/25 px-2"
-                                        aria-label="Choose item type"
-                                    >
-                                        <ChevronDown className="h-4 w-4" />
-                                    </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent
-                                    align="end"
-                                    className="w-44"
-                                    onCloseAutoFocus={(event) =>
-                                        event.preventDefault()
+                                <DropdownMenuItem
+                                    onSelect={() =>
+                                        onAddNew(ItemType.Credentials)
                                     }
                                 >
-                                    <DropdownMenuItem
-                                        onSelect={() =>
-                                            onAddNew(ItemType.Credentials)
-                                        }
-                                    >
-                                        <Globe className="mr-2 h-4 w-4" />
-                                        Login
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem
-                                        onSelect={() =>
-                                            onAddNew(ItemType.SSHKey)
-                                        }
-                                    >
-                                        <FileKey className="mr-2 h-4 w-4" />
-                                        SSH key
-                                    </DropdownMenuItem>
-                                </DropdownMenuContent>
-                            </DropdownMenu>
-                        </div>
+                                    <Globe />
+                                    Login
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                    onSelect={() => onAddNew(ItemType.SSHKey)}
+                                >
+                                    <FileKey />
+                                    SSH key
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                     </div>
                 </div>
-                <div className="flex items-center justify-between gap-3 px-2 pt-2">
-                    <p className="hidden text-xs text-muted-foreground sm:block">
-                        Press{" "}
-                        <kbd className="rounded bg-muted px-1 py-0.5 font-mono text-[11px]">
-                            ?
-                        </kbd>{" "}
-                        for shortcuts
-                    </p>
-                    <div className="flex flex-1 items-center justify-between gap-2 sm:ml-auto sm:flex-none">
-                        <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
-                            {filteredCredentials.length} rows
+                {hasSelection ? (
+                    <div className="flex h-14 items-center gap-1">
+                        <span
+                            role="status"
+                            className="mr-1 truncate text-sm font-semibold tabular-nums text-primary [@container(max-width:24rem)]:text-xs"
+                        >
+                            {selectedIDs.size} selected
                         </span>
                         <Button
-                            variant="outline"
+                            variant="ghost"
                             size="sm"
-                            className={cn(
-                                "min-w-[152px] gap-2 rounded-full border-border/80 bg-card px-2.5 text-xs shadow-sm hover:border-primary/40 hover:bg-accent/60",
-                                isSorting && "border-primary/40 bg-primary/5",
-                            )}
-                            onClick={cycleSort}
-                            aria-label={`${isSorting ? "Sorting" : "Sort"} credentials: ${currentSort.label}. Activate for ${nextSort.label}`}
-                            title={`${isSorting ? "Sorting" : "Sort"}: ${currentSort.label}. Next: ${nextSort.label}`}
-                        >
-                            {isSorting ? (
-                                <LoaderCircle className="h-4 w-4 animate-spin text-primary" />
-                            ) : (
-                                <ArrowUpDown className="h-4 w-4 text-muted-foreground" />
-                            )}
-                            <span aria-live="polite">{currentSort.label}</span>
-                        </Button>
-                    </div>
-                </div>
-                {selectedIDs.size > 0 ? (
-                    <div className="mt-2 flex items-center gap-2 rounded-md bg-muted p-2">
-                        <Button
-                            variant="outline"
-                            size="sm"
+                            className="px-2"
+                            disabled={!filteredCredentials.length}
                             onClick={() =>
                                 setSelectedIDs(
                                     new Set(
-                                        filteredCredentials.map(
-                                            (credential) => credential.ID,
-                                        ),
+                                        filteredCredentials.map(({ ID }) => ID),
                                     ),
                                 )
                             }
                         >
                             Select All
                         </Button>
-                        <span className="text-sm text-foreground">
-                            {selectedIDs.size} selected
-                        </span>
                         <Button
-                            variant="outline"
+                            variant="ghost"
                             size="sm"
-                            className="ml-auto"
+                            className="px-2"
+                            onClick={() => setSelectedIDs(new Set())}
+                        >
+                            Deselect All
+                        </Button>
+                        <Button
+                            variant="secondary"
+                            size="sm"
+                            className="ml-auto bg-muted px-2"
+                            title="Move to directory"
                             onClick={() => openMoveDialog(selectedIDs)}
                         >
-                            <FolderInput className="h-4 w-4" />
-                            Move to directory
+                            <FolderInput />
+                            <span className="[@container(max-width:21rem)]:sr-only">
+                                Move
+                                <span className="[@container(max-width:28rem)]:sr-only">
+                                    {" "}
+                                    to directory
+                                </span>
+                            </span>
                         </Button>
                     </div>
-                ) : null}
+                ) : (
+                    <DirectoryBar
+                        vaultIndex={vaultIndex}
+                        directories={sortedDirectories}
+                        credentialCounts={credentialCounts}
+                        selectedDirectoryID={selectedDirectoryID}
+                        onSelect={onSelectDirectory}
+                        onEdit={openDirectoryEditor}
+                        onDelete={onDeleteDirectory}
+                    />
+                )}
             </div>
 
             {/* Credentials list */}
@@ -681,6 +550,7 @@ export function CredentialsList({
                         data={filteredCredentials}
                         computeItemKey={(_index, credential) => credential.ID}
                         itemContent={(_index, credential) => {
+                            const checked = selectedIDs.has(credential.ID);
                             const tags = parseTags(credential.Tags);
                             const visibleTags = tags.slice(0, MAX_VISIBLE_TAGS);
                             const hiddenTagCount = Math.max(
@@ -762,15 +632,15 @@ export function CredentialsList({
                                             className={cn(
                                                 "w-full min-w-0 cursor-pointer select-none text-left transition-all",
                                                 "hover:border-primary/50 data-[state=open]:border-primary/50 flex items-start gap-2 rounded-lg border p-2.5 sm:items-center sm:gap-4 sm:p-3",
-                                                selectedId === credential.ID
-                                                    ? "bg-primary/5 border-primary"
+                                                checked
+                                                    ? "bg-primary/5 border-primary/40"
                                                     : "bg-card border-border",
+                                                selectedId === credential.ID &&
+                                                    "bg-primary/5 border-primary",
                                             )}
                                         >
                                             <Checkbox
-                                                checked={selectedIDs.has(
-                                                    credential.ID,
-                                                )}
+                                                checked={checked}
                                                 aria-label={`Select ${credential.Name}`}
                                                 onClick={(event) =>
                                                     event.stopPropagation()
@@ -942,15 +812,6 @@ export function CredentialsList({
                 directory={editingDirectory}
                 onCreate={onCreateDirectory}
                 onRename={onRenameDirectory}
-            />
-            <DirectoryManagerDialog
-                open={directoryManagerOpen}
-                onOpenChange={setDirectoryManagerOpen}
-                directories={directories}
-                credentialCounts={credentialCounts}
-                onDelete={onDeleteDirectory}
-                onEditDirectory={openDirectoryEditor}
-                onCreateDirectory={() => openDirectoryEditor(null)}
             />
             <MoveToDirectoryDialog
                 open={moveDialogOpen}

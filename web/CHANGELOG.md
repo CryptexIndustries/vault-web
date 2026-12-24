@@ -9,6 +9,8 @@ Each `web-vX.Y.Z` release and the Web app tab of the changelog page show that ve
 - "Sync all" updates connected devices in one click and lists any that couldn't confirm the sync.
 - Right-click a credential or a shared link to open its actions, or press and hold on a touchscreen. The "..." button opens the same menu.
 - Press "l" to open the selected credential's menu and Escape to unselect the credential. In a menu, "j" and "k" move down and up, "h" closes it, and each item shows its own shortcut letter.
+- Search, create and manage directories. Pin up to two per vault.
+- "Deselect All" clears the entire selection, including entries hidden by search.
 
 ### Changed
 

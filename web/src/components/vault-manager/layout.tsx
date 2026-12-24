@@ -46,6 +46,7 @@ import UnlockTab from "./unlock";
 import { ChangelogDialog } from "../changelog";
 import * as Vault from "@cryptex-industries/vault-core/vault-utils/vault";
 import { clearDeviceAdditionalKeyProtection } from "@/app_lib/vault-utils/vault-key-store";
+import { directoryPinsKey } from "@/utils/consts";
 import type { PurchasePlan } from "@/utils/purchase-onboarding";
 
 type OperationStatus = {
@@ -259,7 +260,11 @@ const VaultManager: React.FC<{
 
     const deleteVaultCallback = async (dbIndex: number) => {
         await Storage.db.vaults.delete(dbIndex);
-        await clearDeviceAdditionalKeyProtection(dbIndex);
+        try {
+            localStorage.removeItem(directoryPinsKey(dbIndex));
+        } finally {
+            await clearDeviceAdditionalKeyProtection(dbIndex);
+        }
 
         const newVaultCount = await Storage.db.vaults.count();
 

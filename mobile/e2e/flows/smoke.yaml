@@ -2,6 +2,7 @@ appId: ${CRYPTEX_APP_ID}
 name: Android local vault smoke
 ---
 - runFlow: setup-vault.yaml
+- tapOn: Filter items.*
 - tapOn: Manage directories
 - tapOn: Create directory
 - tapOn: Directory name

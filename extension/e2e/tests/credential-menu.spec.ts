@@ -29,7 +29,7 @@ test("opens the same credential actions by right-click and from the button", asy
     await popup.getByRole("button", { name: "Unlock", exact: true }).click();
 
     await popup.getByRole("button", { name: "Browse directories" }).click();
-    await menuItem(popup, "New directory").click();
+    await popup.getByRole("button", { name: "New directory" }).click();
     await popup.getByLabel("Name", { exact: true }).fill("Work");
     await popup.getByRole("button", { name: "Save", exact: true }).click();
     await expect(popup.getByText("Directory created.")).toBeVisible();

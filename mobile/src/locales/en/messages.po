@@ -606,6 +606,10 @@ msgstr "A relay-server you run in token mode. The token stays on this phone."
 msgid "A saved local link that is currently offline."
 msgstr "A saved local link that is currently offline."
 
+#: src/components/vault/vault-home.tsx
+msgid "A to Z"
+msgstr "A to Z"
+
 #: src/utils/link-failure.ts
 msgid "A VPN, a firewall or guest Wi-Fi can block the connection. Try another network."
 msgstr "A VPN, a firewall or guest Wi-Fi can block the connection. Try another network."
@@ -6246,6 +6250,10 @@ msgstr "Old"
 msgid "Old passwords"
 msgstr "Old passwords"
 
+#: src/components/vault/vault-home.tsx
+msgid "Oldest"
+msgstr "Oldest"
+
 #: src/app_lib/share-messages.ts
 #: src/components/vault/vault-home.tsx
 msgid "Oldest first"
@@ -7044,6 +7052,10 @@ msgstr "Receiving encrypted vault transfer and checking authenticity..."
 #: app/link-receive.tsx
 msgid "Receiving the vault and checking it."
 msgstr "Receiving the vault and checking it."
+
+#: src/components/vault/vault-home.tsx
+msgid "Recent"
+msgstr "Recent"
 
 #: app/(app)/settings/diagnostics.tsx
 msgid "Recent events ({recentCount})"
@@ -8175,6 +8187,7 @@ msgid "Select a vault."
 msgstr "Select a vault."
 
 #: src/components/agents/agent-rows.tsx
+#: src/components/vault/vault-home.tsx
 msgid "Select all"
 msgstr "Select all"
 
@@ -11079,6 +11092,10 @@ msgstr "Your vault was upgraded. These secrets are shown once; store them somewh
 #: src/components/vault/credential-form.tsx
 msgid "YYYY-MM-DD"
 msgstr "YYYY-MM-DD"
+
+#: src/components/vault/vault-home.tsx
+msgid "Z to A"
+msgstr "Z to A"
 
 #: src/components/devices/device-network.tsx
 msgid "Zoom in"

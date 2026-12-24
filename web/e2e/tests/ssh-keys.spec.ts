@@ -252,7 +252,7 @@ test("creates, imports, shows, copies, downloads and filters SSH keys", async ({
 
     // The SSH keys filter shows only SSH key items.
     await page.getByRole("button", { name: "Browse directories" }).click();
-    await page.getByRole("menuitem", { name: /SSH keys/ }).click();
+    await page.getByRole("option", { name: /SSH keys/ }).click();
     await expect(actionsFor(page, "Generated key")).toBeVisible();
     await expect(actionsFor(page, "Imported key")).toBeVisible();
     await expect(actionsFor(page, "Example login")).toHaveCount(0);
@@ -265,6 +265,6 @@ test("creates, imports, shows, copies, downloads and filters SSH keys", async ({
     await search.clear();
 
     await page.getByRole("button", { name: "Browse directories" }).click();
-    await page.getByRole("menuitem", { name: /All credentials/ }).click();
+    await page.getByRole("option", { name: /All credentials/ }).click();
     await expect(actionsFor(page, "Example login")).toBeVisible();
 });

@@ -12,7 +12,10 @@ import {
 } from "@cryptex-industries/vault-core/credential-url";
 import { sshPublicKeyLine } from "@cryptex-industries/vault-core/vault-utils/ssh-key-info";
 import { CredentialDetail } from "@/components/vault-dashboard/credential-detail";
-import { CredentialSearch } from "@/components/vault-dashboard/credential-search";
+import {
+    CredentialSearch,
+    nameCollator,
+} from "@/components/vault-dashboard/credential-search";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
     Copy,
@@ -30,9 +33,8 @@ import {
     Link2,
     Key,
     FileKey,
-    Folder,
-    FolderRoot,
-    LayoutList,
+    ArrowDownAZ,
+    ArrowDownZA,
     Loader2,
     LockKeyhole,
     MoreHorizontal,
@@ -40,7 +42,6 @@ import {
     PlusCircle,
     RefreshCw,
     Search,
-    Settings2,
     Shield,
     Trash2,
     User,
@@ -128,14 +129,22 @@ import {
     WarningDialog,
     WarningDialogShowFn,
 } from "@/components/dialog/warning";
-import { CredentialConstants, TOTPConstants } from "@/utils/consts";
+import {
+    CredentialConstants,
+    TOTPConstants,
+    directoryPinsKey,
+} from "@/utils/consts";
 import { CredentialURLRulesEditor } from "@/components/vault-dashboard/credential-url-rules";
 import {
     DirectoryEditorDialog,
-    DirectoryManagerDialog,
     DirectoryPicker,
     MoveToDirectoryDialog,
 } from "@/components/vault-dashboard/directory-dialogs";
+import {
+    DirectoryBar,
+    SSH_KEYS_FILTER,
+    resolveDirectoryFilter,
+} from "@/components/vault-dashboard/directory-bar";
 import { CredentialListIcon } from "./components/credential-list-icon";
 import {
     type CredentialListActions,
@@ -166,6 +175,7 @@ import {
 import { credentialMatchesSearch } from "./utils/credential-search";
 
 type VaultViewProps = {
+    vaultIndex: number | undefined;
     lockVaultFn: () => void;
     openFullPageFn?: () => void;
     serverPublicKey: {
@@ -488,7 +498,20 @@ const ConnectionStatusIndicator: React.FC<{
 // Module-level so the worker logs it has fetched survive dialog reopening.
 const extensionLogSource = createExtensionLogSource();
 
+async function loadFullCredential(
+    id: string,
+): Promise<Result<VaultCredential, string>> {
+    const response = await sendEncryptedEnvelopeToSW<
+        { ok: true; credential: VaultCredential } | { ok: false; error: string }
+    >(MessageType.GetCredential, { id }).catch(() => null);
+    const result = response?.ok ? response.payload : response;
+    if (result?.ok && !result.credential.Deleted) return ok(result.credential);
+    vaultLog.error("Failed to load credential");
+    return err("FAILED_TO_REQUEST_CREDENTIAL");
+}
+
 const VaultView: React.FC<VaultViewProps> = ({
+    vaultIndex,
     lockVaultFn,
     openFullPageFn,
     serverPublicKey,
@@ -498,10 +521,15 @@ const VaultView: React.FC<VaultViewProps> = ({
     const [directories, setDirectories] = useState<VaultUtilTypes.Directory[]>(
         [],
     );
-    const [selectedDirectoryID, setSelectedDirectoryID] = useState<
-        "all" | string
-    >("all");
-    const [showSSHKeysOnly, setShowSSHKeysOnly] = useState(false);
+    const [directoriesLoaded, setDirectoriesLoaded] = useState(false);
+    const [directoryFilter, setSelectedDirectoryID] = useState("all");
+    const selectedDirectoryID = resolveDirectoryFilter(
+        directoryFilter,
+        directories,
+    );
+    const showSSHKeysOnly = selectedDirectoryID === SSH_KEYS_FILTER;
+    const [descending, setDescending] = useState(false);
+    const SortIcon = descending ? ArrowDownZA : ArrowDownAZ;
     const [credentialFormMode, setCredentialFormMode] =
         useState<CredentialFormMode>(null);
     const [editingCredential, setEditingCredential] =
@@ -537,7 +565,7 @@ const VaultView: React.FC<VaultViewProps> = ({
     const share = useExtensionShareBackend();
     const shareReloadRef = useRef(share.reload);
     shareReloadRef.current = share.reload;
-    const shareCredentialNames = useMemo(
+    const credentialNames = useMemo(
         () =>
             new Map(
                 credentials.map((credential) => [
@@ -547,8 +575,13 @@ const VaultView: React.FC<VaultViewProps> = ({
             ),
         [credentials],
     );
+    useEffect(() => {
+        if (selectedCredential && !credentialNames.has(selectedCredential.ID)) {
+            setSelectedCredential(null);
+        }
+    }, [credentialNames, selectedCredential]);
+
     const [directoryEditorOpen, setDirectoryEditorOpen] = useState(false);
-    const [directoryManagerOpen, setDirectoryManagerOpen] = useState(false);
     const [editingDirectory, setEditingDirectory] =
         useState<Vault.Directory | null>(null);
     const [directoryEditorContext, setDirectoryEditorContext] = useState<
@@ -559,7 +592,11 @@ const VaultView: React.FC<VaultViewProps> = ({
     const [isCreating, setIsCreating] = useState(false);
     const [isUpdating, setIsUpdating] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
-    const [isRefreshing, setIsRefreshing] = useState(false);
+    const [refreshingList, setRefreshingList] = useState(false);
+    const [loadingEdit, setLoadingEdit] = useState(false);
+    const [openingID, setOpeningID] = useState<string | null>(null);
+    const loadingCredential = loadingEdit || openingID !== null;
+    const isRefreshing = refreshingList || loadingCredential;
     const [sshKeyEditorBusy, setSSHKeyEditorBusy] = useState(false);
 
     const [searchQuery, setSearchQuery] = useState("");
@@ -597,9 +634,6 @@ const VaultView: React.FC<VaultViewProps> = ({
     const showWarningDialogFnRef = useRef<WarningDialogShowFn>(() => {
         // No-op
     });
-    const refreshCredentialsRef = useRef<
-        (() => Promise<Result<void, string>>) | null
-    >(null);
 
     // Form management
     const {
@@ -724,15 +758,27 @@ const VaultView: React.FC<VaultViewProps> = ({
 
     const filteredCredentials = useMemo(
         () =>
-            credentials.filter(
-                (cred) =>
-                    (selectedDirectoryID === "all" ||
-                        cred.directoryId === selectedDirectoryID) &&
-                    (!showSSHKeysOnly ||
-                        cred.type === VaultUtilTypes.ItemType.SSHKey) &&
-                    credentialMatchesSearch(cred, searchQuery),
-            ),
-        [credentials, selectedDirectoryID, showSSHKeysOnly, searchQuery],
+            credentials
+                .filter(
+                    (cred) =>
+                        (selectedDirectoryID === "all" ||
+                            (showSSHKeysOnly
+                                ? cred.type === VaultUtilTypes.ItemType.SSHKey
+                                : cred.directoryId === selectedDirectoryID)) &&
+                        credentialMatchesSearch(cred, searchQuery),
+                )
+                .sort(
+                    (a, b) =>
+                        (descending ? -1 : 1) *
+                        nameCollator.compare(a.name, b.name),
+                ),
+        [
+            credentials,
+            selectedDirectoryID,
+            showSSHKeysOnly,
+            searchQuery,
+            descending,
+        ],
     );
 
     // SSH keys are never offered for a site.
@@ -756,45 +802,23 @@ const VaultView: React.FC<VaultViewProps> = ({
     );
 
     const sortedDirectories = useMemo(
-        () =>
-            Vault.sortDirectories(
-                directories.filter((directory) => !directory.Deleted),
-            ),
+        () => Vault.sortDirectories(directories),
         [directories],
     );
-    const { credentialCounts, sshKeyCount } = useMemo(() => {
-        const counts: Record<string, number> = { all: 0, root: 0 };
-        let sshKeys = 0;
+    const credentialCounts = useMemo(() => {
+        const counts: Record<string, number> = {
+            all: credentials.length,
+            root: 0,
+            [SSH_KEYS_FILTER]: 0,
+        };
         for (const credential of credentials) {
-            counts.all = (counts.all ?? 0) + 1;
             const key = credential.directoryId || "root";
             counts[key] = (counts[key] ?? 0) + 1;
-            if (credential.type === VaultUtilTypes.ItemType.SSHKey) sshKeys++;
+            if (credential.type === VaultUtilTypes.ItemType.SSHKey)
+                counts[SSH_KEYS_FILTER]++;
         }
-        return { credentialCounts: counts, sshKeyCount: sshKeys };
+        return counts;
     }, [credentials]);
-    const selectedDirectory = directories.find(
-        (directory) => directory.ID === selectedDirectoryID,
-    );
-    const selectedDirectoryLabel = showSSHKeysOnly
-        ? "SSH keys"
-        : selectedDirectoryID === "all"
-          ? "All credentials"
-          : selectedDirectoryID === ""
-            ? "Root"
-            : (selectedDirectory?.Name ?? "All credentials");
-    const selectedDirectoryCount = showSSHKeysOnly
-        ? sshKeyCount
-        : selectedDirectoryID === "all"
-          ? (credentialCounts.all ?? 0)
-          : selectedDirectoryID === ""
-            ? (credentialCounts.root ?? 0)
-            : (credentialCounts[selectedDirectoryID] ?? 0);
-
-    const selectDirectoryView = (directoryID: "all" | string) => {
-        setShowSSHKeysOnly(false);
-        setSelectedDirectoryID(directoryID);
-    };
 
     const requestActivePageOrigin = useCallback(async () => {
         // A toolbar click normally exposes Tab.url through activeTab. Keep this
@@ -1348,131 +1372,91 @@ const VaultView: React.FC<VaultViewProps> = ({
         return err("UNKNOWN_NON_ENCRYPTED_ENVELOPE");
     };
 
+    const directoryRequest = useRef(0);
     const refreshDirectories = useCallback(async () => {
-        if (!serverPublicKey) return;
-        const envelope = await createPopupEnvelope(
-            MessageType.GetDirectories,
-            null,
-            serverPublicKey,
-        );
-        const response = await sendEnvelope(envelope);
-        if (!isEncryptedEnvelope(response)) return;
-        const decrypted = await decryptResponseEnvelope<
+        const request = ++directoryRequest.current;
+        const response = await sendEncryptedEnvelopeToSW<
             | { ok: true; directories: VaultUtilTypes.Directory[] }
             | { ok: false; error: string }
-        >(response, envelope.requestId);
-        if (decrypted.ok && decrypted.payload.ok) {
-            setDirectories(decrypted.payload.directories);
+        >(MessageType.GetDirectories, null);
+        if (
+            request === directoryRequest.current &&
+            response.ok &&
+            response.payload.ok
+        ) {
+            setDirectories(response.payload.directories);
+            setDirectoriesLoaded(true);
         }
-    }, [serverPublicKey]);
+    }, []);
 
-    const _refreshCredentials = useCallback(async () => {
-        if (!serverPublicKey) return err("NO_PUBLIC_KEY_AVAILABLE");
-
-        const envelope = await createPopupEnvelope(
-            MessageType.GetCredentials,
-            null,
-            serverPublicKey,
-        );
-
-        const res = await sendEnvelope(envelope);
-
-        if (isEncryptedEnvelope(res)) {
-            const decryptedPayload = await decryptResponseEnvelope<
-                | {
-                      ok: true;
-                      credentials: LiteCredential[];
-                  }
-                | {
-                      ok: false;
-                      error: string;
-                  }
-            >(res, envelope.requestId);
-
-            if (!decryptedPayload?.ok) {
-                vaultLog.error(
-                    "Failed to decrypt encrypted response (GetCredentials)",
-                    decryptedPayload.error,
-                );
-                return err("ENVELOPE_FAILED_DECRYPTION");
-            }
-
-            if (!decryptedPayload.payload.ok) {
-                vaultLog.error(
-                    "Failed to get credentials (GetCredentials)",
-                    decryptedPayload.payload.error,
-                );
-                return err("FAILED_TO_GET_CREDENTIALS");
-            }
-
-            return ok(decryptedPayload.payload.credentials);
-        }
-
-        if (res.payload?.code === "STALE_KEY") {
-            return err("STALE_KEY");
-        }
-
-        return err("UNKNOWN_NON_ENCRYPTED_ENVELOPE");
-    }, [serverPublicKey]);
-
+    const credentialRequest = useRef(0);
     const refreshCredentials = useCallback(async () => {
-        if (!serverPublicKey) {
-            vaultLog.error(
-                "REFRESH_CREDENTIALS_FAILED: No server public key available for encrypted messaging",
-            );
-            return err("NO_PUBLIC_KEY_AVAILABLE");
-        }
+        const request = ++credentialRequest.current;
+        setRefreshingList(true);
+        try {
+            const [response] = await Promise.all([
+                sendEncryptedEnvelopeToSW<
+                    | { ok: true; credentials: LiteCredential[] }
+                    | { ok: false; error: string }
+                >(MessageType.GetCredentials, null),
+                refreshDirectories(),
+            ]);
+            if (request !== credentialRequest.current) return ok();
 
-        setIsRefreshing(true);
-        const [res] = await Promise.all([
-            _refreshCredentials(),
-            refreshDirectories(),
-        ]);
-        if (res.isOk()) {
-            setCredentials(res.value);
-            setIsRefreshing(false);
+            const result = response.ok ? response.payload : response;
+            if (!result.ok) {
+                vaultLog.error(
+                    "Failed to refresh credentials: " + result.error,
+                );
+                return err("FAILED_TO_REFRESH_CREDENTIALS");
+            }
+            setCredentials(result.credentials);
             return ok();
+        } catch {
+            if (request !== credentialRequest.current) return ok();
+            vaultLog.error("Failed to refresh credentials");
+            return err("FAILED_TO_REFRESH_CREDENTIALS");
+        } finally {
+            if (request === credentialRequest.current) setRefreshingList(false);
         }
+    }, [refreshDirectories]);
 
-        if (res.error === "STALE_KEY") {
-            const refreshKeyResult = await onStaleKeyError();
-            if (refreshKeyResult.isErr()) {
-                vaultLog.error(
-                    "Failed to refresh credentials, tried to refresh public key but failed: " +
-                        refreshKeyResult.error,
-                );
-                return err("FAILED_TO_REFRESH_CREDENTIALS_STALE_KEY");
-            }
-
-            const resRetry = await _refreshCredentials();
-            if (resRetry.isErr()) {
-                vaultLog.error(
-                    "Failed to refresh credentials after retrying: " +
-                        resRetry.error,
-                );
-            } else {
-                setCredentials(resRetry.value);
-                await refreshDirectories();
-                setIsRefreshing(false);
-                return ok();
-            }
-        } else {
-            vaultLog.error("Failed to refresh credentials: " + res.error);
+    // A refresh can replace the list while a credential is opening.
+    useEffect(() => {
+        if (!openingID || refreshingList) return;
+        if (!credentialNames.has(openingID)) {
+            setOpeningID(null);
+            return;
         }
-
-        setIsRefreshing(false);
-
-        return err("FAILED_TO_REFRESH_CREDENTIALS");
-    }, [
-        serverPublicKey,
-        onStaleKeyError,
-        _refreshCredentials,
-        refreshDirectories,
-    ]);
+        const request = credentialRequest.current;
+        let cancelled = false;
+        void loadFullCredential(openingID).then((result) => {
+            if (cancelled || request !== credentialRequest.current) return;
+            setOpeningID(null);
+            setSelectedCredential(result.isOk() ? result.value : null);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [openingID, refreshingList, credentialNames]);
 
     useEffect(() => {
-        refreshCredentialsRef.current = refreshCredentials;
-    }, [refreshCredentials]);
+        if (vaultIndex == null) return;
+        const key = directoryPinsKey(vaultIndex);
+        const onStorage = async (event: StorageEvent) => {
+            if (event.key !== key) return;
+            const result = await refreshCredentials();
+            if (result.isErr()) {
+                setOpeningID(null);
+                setSelectedCredential(null);
+                toast.error(
+                    "Could not refresh credentials. Reopen the vault to try again.",
+                );
+            }
+        };
+        window.addEventListener("storage", onStorage);
+        return () => window.removeEventListener("storage", onStorage);
+    }, [vaultIndex, refreshCredentials]);
 
     const mutateDirectory = useCallback(
         async <T,>(
@@ -1523,7 +1507,6 @@ const VaultView: React.FC<VaultViewProps> = ({
 
             setDirectories((current) => [...current, result.value.directory]);
             await refreshDirectories();
-            setShowSSHKeysOnly(false);
             setSelectedDirectoryID(result.value.directory.ID);
             toast.success("Directory created.");
             return result.value.directory.ID;
@@ -1558,17 +1541,25 @@ const VaultView: React.FC<VaultViewProps> = ({
             );
             if (!directory) return;
 
-            const count = credentials.filter(
-                (credential) => credential.directoryId === directoryID,
-            ).length;
+            const credentialIDs = credentials
+                .filter((credential) => credential.directoryId === directoryID)
+                .map((credential) => credential.id);
+            const count = credentialIDs.length;
             showWarningDialogFnRef.current?.(
                 `Delete “${directory.Name}” and ${count} credential${count === 1 ? "" : "s"}? This permanently deletes every credential in the directory.`,
                 async () => {
                     const result = await mutateDirectory(
                         MessageType.DeleteDirectory,
-                        { id: directoryID },
+                        { id: directoryID, credentialIDs },
                     );
                     if (result.isErr()) {
+                        if (result.error === "DIRECTORY_CONTENTS_CHANGED") {
+                            toast.error(
+                                "The directory contents changed. Review them before deleting.",
+                            );
+                            await refreshCredentials();
+                            return;
+                        }
                         toast.error(result.error);
                         return;
                     }
@@ -1585,9 +1576,6 @@ const VaultView: React.FC<VaultViewProps> = ({
                         ),
                     );
                     await refreshCredentials();
-                    if (selectedCredential?.DirectoryID === directoryID) {
-                        setSelectedCredential(null);
-                    }
                     setSelectedDirectoryID("all");
                     toast.success("Directory and credentials deleted.");
                 },
@@ -1595,13 +1583,7 @@ const VaultView: React.FC<VaultViewProps> = ({
                 "Delete directory",
             );
         },
-        [
-            credentials,
-            directories,
-            mutateDirectory,
-            refreshCredentials,
-            selectedCredential,
-        ],
+        [credentials, directories, mutateDirectory, refreshCredentials],
     );
 
     /**
@@ -1666,110 +1648,15 @@ const VaultView: React.FC<VaultViewProps> = ({
         [serverPublicKey, onStaleKeyError],
     );
 
-    const loadFullCredential = async (
-        id: string,
-    ): Promise<Result<VaultCredential, string>> => {
-        if (!serverPublicKey) {
-            vaultLog.error(
-                "LOAD_CREDENTIAL_FAILED: No server public key available for encrypted messaging",
-            );
-            return err("NO_PUBLIC_KEY_AVAILABLE");
-        }
-
-        const res = await _requestCredential(id);
-        if (res.isOk()) {
-            return ok(res.value);
-        }
-
-        if (res.error === "STALE_KEY") {
-            const refreshKeyResult = await onStaleKeyError();
-            if (refreshKeyResult.isErr()) {
-                vaultLog.error(
-                    "Failed to request credential, tried to refresh public key but failed: " +
-                        refreshKeyResult.error,
-                );
-                return err("FAILED_TO_REQUEST_CREDENTIAL_STALE_KEY");
-            }
-
-            const resRetry = await _requestCredential(id);
-            if (resRetry.isErr()) {
-                vaultLog.error(
-                    "Failed to request credential after retrying: " +
-                        resRetry.error,
-                );
-                return err("FAILED_TO_REQUEST_CREDENTIAL");
-            }
-            return ok(resRetry.value);
-        }
-
-        vaultLog.error("Failed to request credential: " + res.error);
-        return err("FAILED_TO_REQUEST_CREDENTIAL");
-    };
-
-    const selectCredential = async (id: string) => {
-        setIsRefreshing(true);
-        const res = await loadFullCredential(id);
-        setIsRefreshing(false);
-        if (res.isOk()) {
-            setSelectedCredential(res.value);
-            return ok();
-        }
-        return err(res.error);
-    };
-
     const requestEditCredential = async (id: string) => {
-        setIsRefreshing(true);
+        setLoadingEdit(true);
         const res = await loadFullCredential(id);
-        setIsRefreshing(false);
+        setLoadingEdit(false);
         if (res.isOk()) {
             openEditForm(res.value);
             return ok();
         }
         return err(res.error);
-    };
-
-    const _requestCredential = async (id: string) => {
-        if (!serverPublicKey) return err("NO_PUBLIC_KEY_AVAILABLE");
-
-        const envelope = await createPopupEnvelope(
-            MessageType.GetCredential,
-            { id: id },
-            serverPublicKey,
-        );
-
-        const res = await sendEnvelope(envelope);
-
-        if (isEncryptedEnvelope(res)) {
-            const decryptedPayload = await decryptResponseEnvelope<
-                | { ok: true; credential: VaultCredential }
-                | { ok: false; error: string }
-            >(res, envelope.requestId);
-
-            if (!decryptedPayload?.ok || !decryptedPayload?.payload) {
-                if (!decryptedPayload?.ok) {
-                    return err(
-                        "ENVELOPE_FAILED_DECRYPTION: " +
-                            decryptedPayload?.error,
-                    );
-                }
-                return err("ENVELOPE_PAYLOAD_NULL");
-            }
-
-            if (!decryptedPayload.payload.ok) {
-                return err(
-                    "CREDENTIAL_REQUEST_FAILED: " +
-                        decryptedPayload.payload.error,
-                );
-            }
-
-            return ok(decryptedPayload.payload.credential);
-        }
-
-        if (!res.payload?.ok && res.payload?.code === "STALE_KEY") {
-            return err("STALE_KEY");
-        }
-
-        return err("UNKNOWN_NON_ENCRYPTED_ENVELOPE");
     };
 
     const openCreateForm = (
@@ -1785,7 +1672,9 @@ const VaultView: React.FC<VaultViewProps> = ({
             ID: null,
             Type: itemType,
             DirectoryID:
-                selectedDirectoryID === "all" ? "" : selectedDirectoryID,
+                selectedDirectoryID === "all" || showSSHKeysOnly
+                    ? ""
+                    : selectedDirectoryID,
             Name: "",
             Username: "",
             Password: "",
@@ -1971,7 +1860,7 @@ const VaultView: React.FC<VaultViewProps> = ({
     };
 
     useEffect(() => {
-        refreshCredentials();
+        void refreshCredentials();
     }, [refreshCredentials]);
 
     // Re-present an in-flight credential form draft left behind when the
@@ -2001,8 +1890,11 @@ const VaultView: React.FC<VaultViewProps> = ({
             const operations = createVaultOperations(
                 serverPublicKey,
                 async () => {
-                    await refreshCredentialsRef.current?.();
-                    await shareReloadRef.current?.();
+                    if (controller !== syncControllerRef.current) return;
+                    await refreshCredentials();
+                    if (controller === syncControllerRef.current) {
+                        await shareReloadRef.current?.();
+                    }
                 },
             );
             const controller = new SyncConnectionController(operations);
@@ -2066,13 +1958,18 @@ const VaultView: React.FC<VaultViewProps> = ({
                     if (controller !== syncControllerRef.current) return;
                     controller.registerSyncSignalingHandler(
                         device.SignalingServerID,
-                        (event) =>
-                            setSignalingStatus(event.data.connectionState),
+                        (event) => {
+                            if (controller !== syncControllerRef.current)
+                                return;
+                            setSignalingStatus(event.data.connectionState);
+                        },
                     );
 
                     controller.registerSyncWebRTCHandler(
                         device.ID,
                         async (event) => {
+                            if (controller !== syncControllerRef.current)
+                                return;
                             if (
                                 event.type ===
                                 SynchronizationUtils
@@ -2140,12 +2037,13 @@ const VaultView: React.FC<VaultViewProps> = ({
 
             return () => {
                 chrome.storage.onChanged.removeListener(onChange);
-                controller.teardown();
+                // Teardown reports a disconnect. Ignore it so we don't reconnect.
                 syncControllerRef.current = null;
                 linkedDevicesRef.current = [];
+                controller.teardown();
             };
         }
-    }, [recordDeviceLastSync, serverPublicKey]);
+    }, [recordDeviceLastSync, refreshCredentials, serverPublicKey]);
 
     const handleQuickCopy = async (
         credential: LiteCredential,
@@ -2288,8 +2186,7 @@ const VaultView: React.FC<VaultViewProps> = ({
     useLayoutEffect(() => {
         credentialListHandlersRef.current = {
             select: (id) => {
-                if (isRefreshing) return;
-                void selectCredential(id);
+                if (!loadingCredential) setOpeningID(id);
             },
             edit: (id) => void requestEditCredential(id),
             remove: requestDeleteCredential,
@@ -2359,8 +2256,7 @@ const VaultView: React.FC<VaultViewProps> = ({
 
     return (
         <div className="flex h-full flex-col">
-            {/* Brand, primary actions, and search share one compact top bar. */}
-            <header className="flex items-center gap-3 border-b border-border bg-gradient-to-r from-background via-background to-primary/[0.05] px-3 py-2">
+            <header className="flex items-center gap-3 px-3 pt-3">
                 <div className="flex shrink-0 items-center gap-2.5 pr-1">
                     <span className="whitespace-nowrap text-sm font-semibold tracking-wide text-foreground">
                         Cryptex <span className="text-primary">Vault</span>
@@ -2372,7 +2268,8 @@ const VaultView: React.FC<VaultViewProps> = ({
                         <CredentialSearch
                             value={searchQuery}
                             onChange={setSearchQuery}
-                            className="[&_input]:h-8 [&_input]:border-border/80 [&_input]:bg-secondary/60 [&_input]:shadow-inner [&_input]:focus:border-primary/60 [&_input]:focus:ring-primary/20"
+                            resultCount={filteredCredentials.length}
+                            className="[&_input]:h-9 [&_input]:border-border/80 [&_input]:bg-secondary/60 [&_input]:shadow-inner [&_input]:focus:border-primary/60 [&_input]:focus:ring-primary/20"
                         />
                     </div>
                     {/* Split add button: the main part adds a login, the
@@ -2383,8 +2280,8 @@ const VaultView: React.FC<VaultViewProps> = ({
                                 <TooltipTrigger asChild>
                                     <Button
                                         type="button"
-                                        size="icon"
-                                        className="h-8 w-8 rounded-r-none"
+                                        size="sm"
+                                        className="h-9 gap-1.5 rounded-r-none px-3"
                                         onClick={() => openCreateForm()}
                                         disabled={
                                             isCreating ||
@@ -2395,6 +2292,7 @@ const VaultView: React.FC<VaultViewProps> = ({
                                         aria-label="Add credential"
                                     >
                                         <Plus className="h-4 w-4" />
+                                        Add
                                     </Button>
                                 </TooltipTrigger>
                                 <TooltipContent>Add credential</TooltipContent>
@@ -2405,7 +2303,7 @@ const VaultView: React.FC<VaultViewProps> = ({
                                 <Button
                                     type="button"
                                     size="icon"
-                                    className="h-8 w-5 rounded-l-none border-l border-primary-foreground/25"
+                                    className="h-9 w-7 rounded-l-none border-l border-primary-foreground/25"
                                     disabled={
                                         isCreating ||
                                         isUpdating ||
@@ -2685,138 +2583,34 @@ const VaultView: React.FC<VaultViewProps> = ({
                 </div>
             </header>
 
-            {/* Body: split pane */}
-            <div className="flex min-h-0 flex-1">
-                {/* Left pane: directory + credential list */}
-                <aside className="flex w-[320px] flex-shrink-0 flex-col border-r border-border bg-background">
-                    <div className="border-b border-border p-2">
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    className="w-full justify-between gap-2 bg-card"
-                                    aria-label="Browse directories"
-                                >
-                                    <span className="flex min-w-0 items-center gap-2">
-                                        {showSSHKeysOnly ? (
-                                            <FileKey className="h-4 w-4 shrink-0" />
-                                        ) : selectedDirectoryID === "all" ? (
-                                            <LayoutList className="h-4 w-4 shrink-0" />
-                                        ) : selectedDirectoryID === "" ? (
-                                            <FolderRoot className="h-4 w-4 shrink-0" />
-                                        ) : (
-                                            <Folder className="h-4 w-4 shrink-0" />
-                                        )}
-                                        <span className="truncate">
-                                            {selectedDirectoryLabel}
-                                        </span>
-                                    </span>
-                                    <span className="ml-auto flex shrink-0 items-center gap-1.5 text-muted-foreground">
-                                        <span className="text-xs">
-                                            {selectedDirectoryCount}
-                                        </span>
-                                        <ChevronDown className="h-3.5 w-3.5" />
-                                    </span>
-                                </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent
-                                align="start"
-                                className="w-64"
-                                onCloseAutoFocus={(event) =>
-                                    event.preventDefault()
-                                }
-                            >
-                                <DropdownMenuItem
-                                    className={cn(
-                                        selectedDirectoryID === "all" &&
-                                            !showSSHKeysOnly &&
-                                            "bg-accent",
-                                    )}
-                                    onSelect={() => selectDirectoryView("all")}
-                                >
-                                    <LayoutList className="mr-2 h-4 w-4" />
-                                    <span className="flex-1">
-                                        All credentials
-                                    </span>
-                                    <span className="text-xs text-muted-foreground">
-                                        {credentialCounts.all ?? 0}
-                                    </span>
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                    className={cn(
-                                        showSSHKeysOnly && "bg-accent",
-                                    )}
-                                    onSelect={() => {
-                                        setSelectedDirectoryID("all");
-                                        setShowSSHKeysOnly(true);
-                                    }}
-                                >
-                                    <FileKey className="mr-2 h-4 w-4" />
-                                    <span className="flex-1">SSH keys</span>
-                                    <span className="text-xs text-muted-foreground">
-                                        {sshKeyCount}
-                                    </span>
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                    className={cn(
-                                        selectedDirectoryID === "" &&
-                                            !showSSHKeysOnly &&
-                                            "bg-accent",
-                                    )}
-                                    onSelect={() => selectDirectoryView("")}
-                                >
-                                    <FolderRoot className="mr-2 h-4 w-4" />
-                                    <span className="flex-1">Root</span>
-                                    <span className="text-xs text-muted-foreground">
-                                        {credentialCounts.root ?? 0}
-                                    </span>
-                                </DropdownMenuItem>
-                                {sortedDirectories.length > 0 ? (
-                                    <DropdownMenuSeparator />
-                                ) : null}
-                                {sortedDirectories.map((directory) => (
-                                    <DropdownMenuItem
-                                        key={directory.ID}
-                                        className={cn(
-                                            selectedDirectoryID ===
-                                                directory.ID &&
-                                                !showSSHKeysOnly &&
-                                                "bg-accent",
-                                        )}
-                                        onSelect={() =>
-                                            selectDirectoryView(directory.ID)
-                                        }
-                                    >
-                                        <Folder className="mr-2 h-4 w-4" />
-                                        <span className="flex-1 truncate">
-                                            {directory.Name}
-                                        </span>
-                                        <span className="text-xs text-muted-foreground">
-                                            {credentialCounts[directory.ID] ??
-                                                0}
-                                        </span>
-                                    </DropdownMenuItem>
-                                ))}
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem
-                                    onSelect={() => openDirectoryEditor(null)}
-                                >
-                                    <Plus className="mr-2 h-4 w-4" />
-                                    New directory
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                    onSelect={() =>
-                                        setDirectoryManagerOpen(true)
-                                    }
-                                >
-                                    <Settings2 className="mr-2 h-4 w-4" />
-                                    Manage directories
-                                </DropdownMenuItem>
-                            </DropdownMenuContent>
-                        </DropdownMenu>
-                    </div>
+            <div className="flex items-center justify-between gap-3 border-b bg-gradient-to-t from-muted/30 to-transparent px-3 [container-type:inline-size] [&>div]:h-11">
+                <DirectoryBar
+                    vaultIndex={directoriesLoaded ? vaultIndex : undefined}
+                    directories={sortedDirectories}
+                    credentialCounts={credentialCounts}
+                    selectedDirectoryID={selectedDirectoryID}
+                    onSelect={setSelectedDirectoryID}
+                    onEdit={openDirectoryEditor}
+                    onDelete={handleDeleteDirectory}
+                />
+                <Button
+                    size="sm"
+                    variant="ghost"
+                    className="gap-1.5 px-2 text-muted-foreground"
+                    aria-label={
+                        descending
+                            ? "Sort by name A to Z"
+                            : "Sort by name Z to A"
+                    }
+                    onClick={() => setDescending(!descending)}
+                >
+                    <SortIcon />
+                    Name
+                </Button>
+            </div>
 
+            <div className="flex min-h-0 flex-1">
+                <aside className="flex w-[320px] flex-shrink-0 flex-col border-r border-border bg-background">
                     {/* Chromium repaints the list on every scroll unless it has
                         its own opaque background. */}
                     <div
@@ -2867,14 +2661,14 @@ const VaultView: React.FC<VaultViewProps> = ({
                                                     <button
                                                         type="button"
                                                         className="flex min-w-0 flex-1 items-center gap-3 rounded-md px-1 py-1 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                                                        onClick={() => {
-                                                            if (isRefreshing)
-                                                                return;
-                                                            void selectCredential(
+                                                        onClick={() =>
+                                                            setOpeningID(
                                                                 credential.id,
-                                                            );
-                                                        }}
-                                                        disabled={isRefreshing}
+                                                            )
+                                                        }
+                                                        disabled={
+                                                            loadingCredential
+                                                        }
                                                         aria-label={`Open ${credential.name}`}
                                                     >
                                                         <CredentialListIcon
@@ -3065,7 +2859,7 @@ const VaultView: React.FC<VaultViewProps> = ({
                                 })
                             }
                             directoryName={
-                                directories.find(
+                                sortedDirectories.find(
                                     (directory) =>
                                         directory.ID ===
                                         selectedCredential.DirectoryID,
@@ -4012,7 +3806,7 @@ const VaultView: React.FC<VaultViewProps> = ({
                 >
                     <SharedLinksView
                         records={share.shareLinks}
-                        credentialNames={shareCredentialNames}
+                        credentialNames={credentialNames}
                         backend={share.backend}
                         onBack={() => setShowSharedLinks(false)}
                         onShareSecret={() => setShareTarget({ kind: "text" })}
@@ -4026,7 +3820,7 @@ const VaultView: React.FC<VaultViewProps> = ({
                         }
                         onOpenItem={(credentialId) => {
                             setShowSharedLinks(false);
-                            void selectCredential(credentialId);
+                            setOpeningID(credentialId);
                         }}
                     />
                 </div>
@@ -4064,16 +3858,6 @@ const VaultView: React.FC<VaultViewProps> = ({
                     return directoryID;
                 }}
                 onRename={handleRenameDirectory}
-            />
-
-            <DirectoryManagerDialog
-                open={directoryManagerOpen}
-                onOpenChange={setDirectoryManagerOpen}
-                directories={directories}
-                credentialCounts={credentialCounts}
-                onDelete={handleDeleteDirectory}
-                onEditDirectory={openDirectoryEditor}
-                onCreateDirectory={() => openDirectoryEditor(null)}
             />
 
             {moveTarget ? (

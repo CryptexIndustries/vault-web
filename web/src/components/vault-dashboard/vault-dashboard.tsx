@@ -79,7 +79,8 @@ import {
 } from "@/components/share/share-dialog";
 import { SharedLinksView } from "@/components/share/shared-links-view";
 import { useWebShareBackend } from "@/app_lib/share-links";
-import { CredentialsList, SSH_KEYS_FILTER } from "./credentials-list";
+import { CredentialsList } from "./credentials-list";
+import { SSH_KEYS_FILTER, resolveDirectoryFilter } from "./directory-bar";
 import {
     DeviceSidebar,
     DeviceConfigurationDialog,
@@ -469,8 +470,11 @@ export function VaultDashboard({
     const [shareTarget, setShareTarget] = useState<ShareDialogTarget | null>(
         null,
     );
-    const [selectedDirectoryID, setSelectedDirectoryID] =
-        useState<string>("all");
+    const [directoryFilter, setSelectedDirectoryID] = useState("all");
+    const selectedDirectoryID = resolveDirectoryFilter(
+        directoryFilter,
+        unlockedVault.Directories,
+    );
     const [editingCredential, setEditingCredential] =
         useState<VaultCredential | null>(null);
     const [newItemType, setNewItemType] = useState<ItemType>(
@@ -796,7 +800,7 @@ export function VaultDashboard({
     );
 
     const handleDeleteDirectory = useCallback(
-        async (directoryID: string) => {
+        (directoryID: string) => {
             const directory = unlockedVault.Directories.find(
                 (entry) => entry.ID === directoryID && !entry.Deleted,
             );
@@ -1556,11 +1560,11 @@ export function VaultDashboard({
     ]);
 
     useEffect(() => {
-        const isTypingElement = (target: EventTarget | null) => {
+        const handlesKeyboardInput = (target: EventTarget | null) => {
             if (!(target instanceof HTMLElement)) return false;
             return Boolean(
                 target.closest(
-                    'input, textarea, select, [contenteditable="true"], [role="textbox"]',
+                    'input, textarea, select, [contenteditable="true"], [role="textbox"], [role="menu"]',
                 ),
             );
         };
@@ -1585,7 +1589,7 @@ export function VaultDashboard({
                 shareTarget !== null;
             if (hasBlockingOverlay) return;
 
-            if (isTypingElement(event.target)) return;
+            if (handlesKeyboardInput(event.target)) return;
 
             if (event.key === "?") {
                 event.preventDefault();
@@ -1835,6 +1839,7 @@ export function VaultDashboard({
                 ) : (
                     <>
                         <CredentialsList
+                            vaultIndex={unlockedVaultMetadata?.DBIndex}
                             credentials={credentials}
                             selectedId={selectedCredential?.ID || null}
                             onSelect={handleSelectCredential}

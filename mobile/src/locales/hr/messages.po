@@ -606,6 +606,10 @@ msgstr "Vlastiti relej poslužitelj u načinu rada s tokenom. Token ostaje na ov
 msgid "A saved local link that is currently offline."
 msgstr "Spremljena lokalna veza koja je trenutačno izvan mreže."
 
+#: src/components/vault/vault-home.tsx
+msgid "A to Z"
+msgstr "A do Ž"
+
 #: src/utils/link-failure.ts
 msgid "A VPN, a firewall or guest Wi-Fi can block the connection. Try another network."
 msgstr "VPN, vatrozid ili Wi-Fi za goste mogu blokirati vezu. Pokušaj s drugom mrežom."
@@ -6246,6 +6250,10 @@ msgstr "Stare"
 msgid "Old passwords"
 msgstr "Stare lozinke"
 
+#: src/components/vault/vault-home.tsx
+msgid "Oldest"
+msgstr "Najstarije"
+
 #: src/app_lib/share-messages.ts
 #: src/components/vault/vault-home.tsx
 msgid "Oldest first"
@@ -7044,6 +7052,10 @@ msgstr "Primanje šifriranog prijenosa trezora i provjera autentičnosti..."
 #: app/link-receive.tsx
 msgid "Receiving the vault and checking it."
 msgstr "Primanje i provjera trezora."
+
+#: src/components/vault/vault-home.tsx
+msgid "Recent"
+msgstr "Nedavno"
 
 #: app/(app)/settings/diagnostics.tsx
 msgid "Recent events ({recentCount})"
@@ -8175,6 +8187,7 @@ msgid "Select a vault."
 msgstr "Odaberi trezor."
 
 #: src/components/agents/agent-rows.tsx
+#: src/components/vault/vault-home.tsx
 msgid "Select all"
 msgstr "Odaberi sve"
 
@@ -11079,6 +11092,10 @@ msgstr "Tvoj trezor je nadograđen. Ove tajne prikazuju se samo jednom, pohrani 
 #: src/components/vault/credential-form.tsx
 msgid "YYYY-MM-DD"
 msgstr "GGGG-MM-DD"
+
+#: src/components/vault/vault-home.tsx
+msgid "Z to A"
+msgstr "Ž do A"
 
 #: src/components/devices/device-network.tsx
 msgid "Zoom in"

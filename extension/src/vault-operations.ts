@@ -10,7 +10,11 @@ import {
     decryptResponseEnvelope,
     isEncryptedEnvelope,
 } from "./utils/session-utils";
-import { createPopupEnvelope, sendEnvelope } from "./utils/sw-envelope-client";
+import {
+    createPopupEnvelope,
+    sendEncryptedEnvelopeToSW,
+    sendEnvelope,
+} from "./utils/sw-envelope-client";
 import { syncLog } from "./utils/ext-logging";
 
 export type ServerPublicKey = {
@@ -117,32 +121,14 @@ const getVersionVectors = async (serverPublicKey: ServerPublicKey) => {
     throw new Error("Could not read the vault for sync.");
 };
 
-export const getSynchronizationConfig = async (
-    serverPublicKey: ServerPublicKey,
-): Promise<VaultUtilTypes.LinkedDevices> => {
-    const envelope = await createPopupEnvelope(
-        MessageType.SyncGetConfiguration,
-        null,
-        serverPublicKey,
-    );
-
-    const res = await sendEnvelope(envelope);
-    if (isEncryptedEnvelope(res)) {
-        const decryptedPayload = await decryptResponseEnvelope<
-            | { ok: false; error: string }
-            | { ok: true; config: VaultUtilTypes.LinkedDevices }
-        >(res, envelope.requestId);
-        const result = decryptedPayload.ok
-            ? decryptedPayload.payload
-            : decryptedPayload;
-        if (result.ok) return result.config;
-        syncLog.error("Could not read the sync configuration", result.error);
-    } else {
-        syncLog.error(
-            "Expected an encrypted SyncGetConfiguration response",
-            res.payload,
-        );
-    }
+const getSynchronizationConfig = async () => {
+    const response = await sendEncryptedEnvelopeToSW<
+        | { ok: false; error: string }
+        | { ok: true; config: VaultUtilTypes.LinkedDevices }
+    >(MessageType.SyncGetConfiguration, null);
+    const result = response.ok ? response.payload : response;
+    if (result.ok) return result.config;
+    syncLog.error("Could not read the sync configuration", result.error);
     throw new Error("Could not read the sync configuration.");
 };
 
@@ -196,8 +182,7 @@ export const createVaultOperations = (
     },
 ): VaultOperations => {
     const loadConfig = createCachedSyncConfigLoader(
-        options?.loadConfig ??
-            (() => getSynchronizationConfig(serverPublicKey)),
+        options?.loadConfig ?? getSynchronizationConfig,
     );
 
     return {

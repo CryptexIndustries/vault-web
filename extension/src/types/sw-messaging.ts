@@ -335,6 +335,7 @@ export interface UpdateDirectoryRequest {
 
 export interface DeleteDirectoryRequest {
     id: string;
+    credentialIDs: string[];
 }
 
 export interface MoveCredentialRequest {

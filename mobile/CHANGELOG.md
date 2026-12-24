@@ -7,6 +7,7 @@ Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the
 ### Changed
 
 - Connected devices can now sync changes automatically through your phone, even if they aren't linked directly to each other.
+- Vault filters, sorting and selection controls share the bottom toolbar.
 - Tap + on the Devices tab and choose Online Services or your own servers. The app creates the invitation right away. Name the other device after it receives your vault.
 - The gear next to + opens Connection settings so you can add your servers before linking.
 - If linking fails, the app explains why and tells you whether to retry, change the connection or create a new invitation.

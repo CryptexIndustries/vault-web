@@ -1,5 +1,6 @@
 import { useUnlockedConfirmation } from "@/components/unlocked/confirmation-sheet";
 import { useUnlockedSnackbar } from "@/components/unlocked/unlocked-snackbar";
+import { useSnackbarFloor } from "@/components/snackbar";
 import {
     UnlockedDialogTitle as DialogTitle,
     UnlockedScreen,
@@ -14,23 +15,32 @@ import {
     useMemo,
     useState,
 } from "react";
-import { Pressable, ScrollView, SectionList, View } from "react-native";
+import {
+    Pressable,
+    ScrollView,
+    SectionList,
+    View,
+    useWindowDimensions,
+} from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAtomValue } from "jotai";
 import type { MessageDescriptor } from "@lingui/core";
 import { msg, plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import {
-    ArrowDown,
     ArrowUpDown,
     Check,
+    ChevronDown,
     ChevronRight,
     Copy,
-    Folder,
     FileKey,
+    Folder,
+    FolderInput,
     Key,
     Search,
-    Settings2,
+    Layers,
+    Share2,
     ShieldCheck,
 } from "lucide-react-native";
 
@@ -50,7 +60,6 @@ import {
     sortCredentials,
     type CredentialSort,
 } from "@/utils/credential-search";
-import { useBreakpoint } from "@/hooks/use-breakpoint";
 import {
     Dialog,
     DialogDescription,
@@ -62,10 +71,13 @@ import {
 } from "@/components/vault/credential-detail-panel";
 import { AddItemSheet, openNewItem } from "@/components/vault/add-item-sheet";
 import { isSSHKeyItem, SSH_KEYS_FILTER, sshKeySummary } from "@/utils/ssh-keys";
-import { colors } from "@/theme";
+import { colors, isTabletViewport } from "@/theme";
 
 /** A directory ID, or all items, items without a directory, or SSH keys. */
 type DirectoryFilter = "all" | "root" | typeof SSH_KEYS_FILTER | string;
+
+const TOOLBAR_HEIGHT = 52;
+const TOOLBAR_MARGIN = 12;
 
 const SORT_OPTIONS: Array<{
     value: CredentialSort;
@@ -76,6 +88,13 @@ const SORT_OPTIONS: Array<{
     { value: "name-asc", label: msg`Name A–Z` },
     { value: "name-desc", label: msg`Name Z–A` },
 ];
+
+const SHORT_SORT_LABELS: Record<CredentialSort, MessageDescriptor> = {
+    "modified-desc": msg`Recent`,
+    "modified-asc": msg`Oldest`,
+    "name-asc": msg`A to Z`,
+    "name-desc": msg`Z to A`,
+};
 
 function initials(name: string): string {
     const words = name.trim().split(/\s+/).filter(Boolean);
@@ -104,7 +123,11 @@ export function VaultHomeScreen({
     const params = useLocalSearchParams<{ directoryId?: string }>();
     const vault = useAtomValue(unlockedVaultAtom);
     const credentials = useAtomValue(vaultCredentialsAtom);
-    const { isTablet } = useBreakpoint();
+    const { width, height, fontScale } = useWindowDimensions();
+    const insets = useSafeAreaInsets();
+    const isTablet = isTabletViewport(width, height);
+    const compact = isTablet || width < 360 * fontScale;
+    useSnackbarFloor(TOOLBAR_HEIGHT + TOOLBAR_MARGIN);
     const [filter, setFilter] = useState<DirectoryFilter>("all");
     const [sort, setSort] = useState<CredentialSort>("modified-desc");
     const [filterOpen, setFilterOpen] = useState(false);
@@ -234,8 +257,9 @@ export function VaultHomeScreen({
         [],
     );
 
-    const selectionMode = selectedIDs.size > 0;
     const selectedCount = selectedIDs.size;
+    const selectionMode = selectedCount > 0;
+    const sortLabel = t(SHORT_SORT_LABELS[sort]);
     // A share link holds one item, and passkeys are never shared.
     const shareableSelection = useMemo(() => {
         if (selectedIDs.size !== 1) return null;
@@ -335,8 +359,8 @@ export function VaultHomeScreen({
         ],
     );
 
-    const toolbar = (
-        <View style={{ paddingTop: 12 }}>
+    const search = (
+        <View style={{ paddingVertical: 8 }}>
             <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={t`Search your vault`}
@@ -344,15 +368,15 @@ export function VaultHomeScreen({
                     router.push("/(app)/(tabs)/vault/search" as never)
                 }
                 style={{
-                    height: 54,
+                    minHeight: 46,
                     flexDirection: "row",
                     alignItems: "center",
                     gap: 10,
                     paddingHorizontal: 15,
                     borderWidth: 1,
                     borderColor: colors.border,
-                    borderRadius: 4,
-                    backgroundColor: colors.secondary,
+                    borderRadius: 24,
+                    backgroundColor: colors.navigation,
                 }}
             >
                 <Search size={21} color={colors.muted} strokeWidth={1.7} />
@@ -360,109 +384,84 @@ export function VaultHomeScreen({
                     {t`Search your vault`}
                 </UnlockedText>
             </Pressable>
-            <View
-                style={{
-                    minHeight: 52,
-                    flexDirection: "row",
-                    alignItems: "center",
-                }}
-            >
-                <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={t`Filter items, ${filterLabel}`}
-                    onPress={() => setFilterOpen(true)}
-                    style={{
-                        minHeight: 48,
-                        minWidth: 0,
-                        flex: 1,
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: 8,
-                    }}
-                >
-                    <ArrowDown size={16} color={colors.primary} />
+        </View>
+    );
+
+    const toolbar = (
+        <View
+            style={{
+                height: TOOLBAR_HEIGHT,
+                flexDirection: "row",
+                alignItems: "center",
+                marginHorizontal: TOOLBAR_MARGIN,
+                marginTop: 8,
+                // The tablet detail route hides the tab bar and its safe area.
+                marginBottom:
+                    TOOLBAR_MARGIN + (selectedIdProp ? insets.bottom : 0),
+                paddingLeft: 16,
+                paddingRight: 6,
+                borderRadius: 26,
+                borderWidth: 1,
+                borderColor: selectionMode ? colors.primary : colors.trackOff,
+                backgroundColor: selectionMode
+                    ? colors.primary
+                    : colors.secondary,
+            }}
+        >
+            {selectionMode ? (
+                <>
                     <UnlockedText
+                        accessibilityLiveRegion="polite"
                         numberOfLines={1}
+                        adjustsFontSizeToFit
                         style={{
-                            minWidth: 0,
-                            flexShrink: 1,
-                            color: colors.primary,
+                            flex: 1,
+                            color: colors.navigation,
+                            fontWeight: "700",
                             fontSize: 13,
                         }}
                     >
-                        {filterLabel}
-                    </UnlockedText>
-                    <UnlockedText style={{ color: colors.muted, fontSize: 11 }}>
-                        {visible.length}
-                    </UnlockedText>
-                </Pressable>
-                <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={t`Manage directories`}
-                    onPress={() => router.push("/(app)/directories" as never)}
-                    style={{
-                        width: 48,
-                        height: 48,
-                        alignItems: "center",
-                        justifyContent: "center",
-                    }}
-                >
-                    <Folder size={20} color={colors.muted} strokeWidth={1.7} />
-                </Pressable>
-                <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={t`Sort items`}
-                    onPress={() => setSortOpen(true)}
-                    style={{
-                        width: 48,
-                        height: 48,
-                        alignItems: "center",
-                        justifyContent: "center",
-                    }}
-                >
-                    <Settings2
-                        size={20}
-                        color={colors.muted}
-                        strokeWidth={1.7}
-                    />
-                </Pressable>
-            </View>
-            {selectedIDs.size ? (
-                <View
-                    style={{
-                        minHeight: 48,
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: 4,
-                        paddingLeft: 12,
-                        borderWidth: 1,
-                        borderColor: colors.border,
-                        borderRadius: 6,
-                        backgroundColor: colors.secondary,
-                        marginBottom: 8,
-                    }}
-                >
-                    <UnlockedText style={{ flex: 1, fontSize: 13 }}>
                         {t`${selectedCount} selected`}
                     </UnlockedText>
                     <Button
                         size="sm"
                         variant="ghost"
+                        className="h-11 px-2"
+                        textClassName="text-[13px] text-[#111520]"
+                        accessibilityLabel={t`Select all`}
                         onPress={() =>
                             setSelectedIDs(
                                 new Set(visible.map((item) => item.ID)),
                             )
                         }
                     >
+                        {compact
+                            ? t({
+                                  message: "All",
+                                  comment: "Button: select all items",
+                              })
+                            : t`Select all`}
+                    </Button>
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-11 px-2"
+                        textClassName="text-[13px] text-[#111520]"
+                        onPress={() => setSelectedIDs(new Set())}
+                    >
                         {t({
-                            message: "All",
-                            comment: "Button: select all items",
+                            message: "Clear",
+                            comment: "Button: clear the selection",
                         })}
                     </Button>
                     {shareableSelection ? (
                         <Button
-                            size="sm"
+                            size="icon"
                             variant="ghost"
+                            accessibilityLabel={t({
+                                message: "Share",
+                                comment: "Button: share the selected item",
+                            })}
                             onPress={() => {
                                 setSelectedIDs(new Set());
                                 router.push({
@@ -471,35 +470,77 @@ export function VaultHomeScreen({
                                 });
                             }}
                         >
-                            {t({
-                                message: "Share",
-                                comment: "Button: share the selected item",
-                            })}
+                            <Share2 size={19} color={colors.navigation} />
                         </Button>
                     ) : null}
                     <Button
-                        size="sm"
+                        size="icon"
                         variant="ghost"
-                        onPress={() => setMoveIDs(Array.from(selectedIDs))}
-                    >
-                        {t({
+                        accessibilityLabel={t({
                             message: "Move",
                             comment:
                                 "Button: move selected items to a directory",
                         })}
-                    </Button>
-                    <Button
-                        size="sm"
-                        variant="ghost"
-                        onPress={() => setSelectedIDs(new Set())}
+                        onPress={() => setMoveIDs(Array.from(selectedIDs))}
                     >
-                        {t({
-                            message: "Clear",
-                            comment: "Button: clear the selection",
-                        })}
+                        <FolderInput size={20} color={colors.navigation} />
                     </Button>
-                </View>
-            ) : null}
+                </>
+            ) : (
+                <>
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t`Filter items, ${filterLabel}`}
+                        onPress={() => setFilterOpen(true)}
+                        style={{
+                            flex: 1,
+                            height: "100%",
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 8,
+                            paddingRight: 8,
+                        }}
+                    >
+                        <Layers size={19} color={colors.primary} />
+                        <UnlockedText
+                            numberOfLines={1}
+                            style={{
+                                flexShrink: 1,
+                                fontSize: 14,
+                                fontWeight: "600",
+                            }}
+                        >
+                            {filterLabel}
+                        </UnlockedText>
+                        <ChevronDown size={16} color={colors.foreground} />
+                    </Pressable>
+                    <View
+                        style={{
+                            width: 1,
+                            height: 22,
+                            backgroundColor: colors.trackOff,
+                        }}
+                    />
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t`Sort items`}
+                        accessibilityValue={{ text: sortLabel }}
+                        onPress={() => setSortOpen(true)}
+                        style={{
+                            height: "100%",
+                            flexDirection: "row",
+                            alignItems: "center",
+                            paddingHorizontal: 14,
+                            gap: 8,
+                        }}
+                    >
+                        <ArrowUpDown size={17} color={colors.foreground} />
+                        <UnlockedText style={{ fontSize: 13 }}>
+                            {sortLabel}
+                        </UnlockedText>
+                    </Pressable>
+                </>
+            )}
         </View>
     );
 
@@ -635,17 +676,18 @@ export function VaultHomeScreen({
                                 </UnlockedText>
                             </View>
                         )}
-                        ListHeaderComponent={toolbar}
+                        ListHeaderComponent={search}
                         ListEmptyComponent={empty}
                         stickySectionHeadersEnabled={false}
                         keyboardShouldPersistTaps="handled"
                         contentContainerStyle={{
                             flexGrow: 1,
                             paddingHorizontal: 20,
-                            paddingBottom: 24,
+                            paddingBottom: 8,
                         }}
                         showsVerticalScrollIndicator={false}
                     />
+                    {toolbar}
                 </View>
                 {isTablet ? (
                     <ScrollView
@@ -700,6 +742,7 @@ export function VaultHomeScreen({
                 open={moveIDs.length > 0}
                 onOpenChange={(open) => !open && setMoveIDs([])}
                 placement="bottom"
+                scroll
             >
                 <DialogHeader>
                     <DialogTitle>{t`Move to directory`}</DialogTitle>
@@ -788,7 +831,23 @@ function DirectoryFilterSheet({
         })),
     ];
     return (
-        <Dialog open={open} onOpenChange={onOpenChange} placement="bottom">
+        <Dialog
+            open={open}
+            onOpenChange={onOpenChange}
+            placement="bottom"
+            scroll
+            footer={
+                <Button
+                    variant="ghost"
+                    onPress={() => {
+                        onOpenChange(false);
+                        router.push("/(app)/directories" as never);
+                    }}
+                >
+                    {t`Manage directories`}
+                </Button>
+            }
+        >
             <DialogHeader>
                 <DialogTitle>{t`Filter items`}</DialogTitle>
             </DialogHeader>
@@ -860,16 +919,6 @@ function DirectoryFilterSheet({
                     )}
                 </Pressable>
             ))}
-            <Button
-                variant="ghost"
-                className="mt-2"
-                onPress={() => {
-                    onOpenChange(false);
-                    router.push("/(app)/directories" as never);
-                }}
-            >
-                {t`Manage directories`}
-            </Button>
         </Dialog>
     );
 }
@@ -975,6 +1024,7 @@ const VaultRow = memo(function VaultRow({
                 alignItems: "center",
                 borderBottomWidth: 1,
                 borderBottomColor: colors.border,
+                ...(selected && { backgroundColor: "rgba(255,86,104,0.07)" }),
                 ...(open && {
                     marginHorizontal: -12,
                     paddingLeft: 10,

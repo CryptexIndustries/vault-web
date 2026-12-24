@@ -48,13 +48,20 @@ test("popup requests recover after the worker rotates its key", async ({
 
     await rotateWorkerKey(bootstrap);
     await popupPage.getByRole("button", { name: "Add credential" }).click();
-    await popupPage.locator("#cred-name").fill("Created after key rotation");
+    const name = "Created after key rotation";
+    await popupPage.locator("#cred-name").fill(name);
     await popupPage.getByRole("button", { name: "Create Credential" }).click();
     await expect(
         popupPage.getByRole("button", {
-            name: "Actions for Created after key rotation",
+            name: `Actions for ${name}`,
             exact: true,
         }),
+    ).toBeVisible();
+
+    await rotateWorkerKey(bootstrap);
+    await popupPage.getByText(name, { exact: true }).click();
+    await expect(
+        popupPage.getByRole("main").getByText(name, { exact: true }),
     ).toBeVisible();
 
     await rotateWorkerKey(bootstrap);

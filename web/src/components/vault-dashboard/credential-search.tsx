@@ -1,10 +1,16 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Search } from "lucide-react";
+import { Search, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { CredentialConstants } from "@/utils/consts";
 import type { VaultCredential } from "@cryptex-industries/vault-core/vault-utils/vault";
 import { getSSHKeyInfo } from "@/utils/ssh-key";
+
+export const nameCollator = new Intl.Collator(undefined, {
+    numeric: true,
+    sensitivity: "base",
+});
 
 const FIELDS = ["name", "tag", "note", "url"] as const;
 type Field = (typeof FIELDS)[number];
@@ -91,22 +97,11 @@ export function credentialMatchesSearch(
     );
 }
 
-/** Trailing word-boundary token that can complete to a search field. */
-function autocompleteToken(query: string): string | null {
-    const match = query.match(/(?:^|\s)([a-z]*)$/i);
-    if (!match) return null;
-
-    const token = match[1] ?? "";
-    if (!token) return query === "" || /\s$/.test(query) ? "" : null;
-
-    const lower = token.toLowerCase();
-    return FIELDS.some((field) => field.startsWith(lower)) ? token : null;
-}
-
 type CredentialSearchProps = {
     value: string;
     onChange: (value: string) => void;
     focusRequestToken?: number;
+    resultCount: number;
     className?: string;
 };
 
@@ -114,24 +109,22 @@ export function CredentialSearch({
     value,
     onChange,
     focusRequestToken = 0,
+    resultCount,
     className,
 }: CredentialSearchProps) {
     const listId = useId();
     const inputRef = useRef<HTMLInputElement | null>(null);
-    const [focused, setFocused] = useState(false);
-    const [dismissed, setDismissed] = useState(false);
-    const [hasUserInput, setHasUserInput] = useState(false);
+    const [suggesting, setSuggesting] = useState(false);
     const [active, setActive] = useState(0);
 
     const token =
-        focused && hasUserInput && !dismissed ? autocompleteToken(value) : null;
+        suggesting && value
+            ? value.match(/(?:^|\s)([a-z]*)$/i)?.[1]?.toLowerCase()
+            : undefined;
     const suggestions =
-        token === null
+        token === undefined
             ? []
-            : FIELDS.filter(
-                  (field) =>
-                      token === "" || field.startsWith(token.toLowerCase()),
-              );
+            : FIELDS.filter((field) => field.startsWith(token));
     const open = suggestions.length > 0;
     const activeIndex = open ? Math.min(active, suggestions.length - 1) : 0;
     const activeOptionId = open
@@ -148,7 +141,7 @@ export function CredentialSearch({
     const applyField = (field: Field) => {
         const next = `${value.slice(0, value.length - (token?.length ?? 0))}${field}:`;
         onChange(next);
-        setDismissed(true);
+        setSuggesting(false);
         requestAnimationFrame(() => {
             const input = inputRef.current;
             if (!input) return;
@@ -172,22 +165,20 @@ export function CredentialSearch({
                 aria-controls={listId}
                 aria-activedescendant={activeOptionId}
                 aria-haspopup="listbox"
-                placeholder="Search… try name: tag: note: or url:"
+                placeholder="Search credentials"
                 value={value}
                 autoComplete="off"
                 spellCheck={false}
-                className="bg-card pl-9 text-sm"
+                className={cn(
+                    "h-10 rounded-lg bg-card pl-9 text-sm",
+                    value && "pr-20",
+                )}
                 onChange={(event) => {
-                    setDismissed(false);
-                    setHasUserInput(true);
+                    setSuggesting(true);
                     setActive(0);
                     onChange(event.target.value);
                 }}
-                onFocus={() => setFocused(true)}
-                onBlur={() => {
-                    setFocused(false);
-                    setHasUserInput(false);
-                }}
+                onBlur={() => setSuggesting(false)}
                 onKeyDown={(event) => {
                     if (open) {
                         if (event.key === "ArrowDown") {
@@ -211,7 +202,7 @@ export function CredentialSearch({
                         }
                         if (event.key === "Escape") {
                             event.preventDefault();
-                            setDismissed(true);
+                            setSuggesting(false);
                             return;
                         }
                     }
@@ -223,6 +214,32 @@ export function CredentialSearch({
                     }
                 }}
             />
+            {value ? (
+                <>
+                    <span
+                        role="status"
+                        className="pointer-events-none absolute right-10 top-1/2 -translate-y-1/2 text-xs tabular-nums text-muted-foreground"
+                    >
+                        {resultCount}
+                        <span className="sr-only">
+                            {resultCount === 1 ? " result" : " results"}
+                        </span>
+                    </span>
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        className="absolute right-1 top-1/2 h-8 w-8 -translate-y-1/2 text-muted-foreground"
+                        aria-label="Clear search"
+                        onClick={() => {
+                            onChange("");
+                            setSuggesting(false);
+                            inputRef.current?.focus();
+                        }}
+                    >
+                        <X />
+                    </Button>
+                </>
+            ) : null}
             <div
                 id={listId}
                 role="listbox"

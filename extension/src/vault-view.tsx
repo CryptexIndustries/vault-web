@@ -67,7 +67,9 @@ import {
     MessageType,
     MoveCredentialRequest,
     SaveCredentialDraftRequest,
+    type SessionVault,
     SyncSetLastSyncRequest,
+    UNLOCKED_VAULT_KEY,
     UpdateDirectoryRequest,
 } from "./types/sw-messaging";
 import {
@@ -77,6 +79,8 @@ import {
 
 // Shadcn UI Components
 import { SyncConnectionController } from "@cryptex-industries/vault-core/synchronization";
+import { syncRecordRevision } from "@cryptex-industries/vault-core/sync-operations";
+import { connectedAgentsFromTransport } from "@cryptex-industries/vault-core/vault-utils/connected-agents";
 import { createVaultOperations } from "./vault-operations";
 import { Button } from "@/components/ui/button";
 import {
@@ -97,6 +101,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+    Popover,
+    PopoverContent,
+    PopoverTrigger,
+} from "@/components/ui/popover";
 import {
     Select,
     SelectContent,
@@ -168,7 +177,14 @@ type VaultViewProps = {
 
 type CredentialFormMode = "create" | "edit" | null;
 
-let GlobalSyncConnectionController: SyncConnectionController | null = null;
+const AUTO_SYNC_KEY = "syncAutomatically";
+
+function sessionRevision(vault: SessionVault) {
+    return syncRecordRevision({
+        ...vault,
+        ConnectedAgents: connectedAgentsFromTransport(vault.ConnectedAgents),
+    });
+}
 
 /** Delay after the last dirty form change before the draft is stashed. */
 const DRAFT_DEBOUNCE_MS = 500;
@@ -372,8 +388,8 @@ const formatStatusLabel = (status: string) =>
 const ConnectionStatusIndicator: React.FC<{
     signaling: SynchronizationUtils.SignalingStatus;
     webrtc: SynchronizationUtils.WebRTCStatus;
-}> = ({ signaling, webrtc }) => {
-    const [detailsOpen, setDetailsOpen] = useState(false);
+    automaticSync: boolean;
+}> = ({ signaling, webrtc, automaticSync }) => {
     const webrtcDisplay = getWebRTCDisplayStatus(webrtc);
     const signalingDisplay = getSignalingDisplayStatus(
         signaling,
@@ -397,17 +413,13 @@ const ConnectionStatusIndicator: React.FC<{
     };
 
     return (
-        <DropdownMenu
-            open={detailsOpen}
-            onOpenChange={setDetailsOpen}
-            modal={false}
-        >
-            <DropdownMenuTrigger asChild>
+        <Popover>
+            <PopoverTrigger asChild>
                 <Button
                     variant="ghost"
                     size="sm"
-                    className="h-6 px-2 py-0 hover:bg-muted/50"
-                    onMouseEnter={() => setDetailsOpen(true)}
+                    className="h-8 px-1 py-0 hover:bg-muted/50 [&_svg]:size-3"
+                    aria-label={`${overall.label}. Connection details`}
                 >
                     <span
                         className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${toneClasses[overall.tone]}`}
@@ -416,14 +428,14 @@ const ConnectionStatusIndicator: React.FC<{
                             className={`h-1.5 w-1.5 rounded-full ${dotClasses[overall.tone]}`}
                         />
                         {overall.label}
+                        <ChevronDown />
                     </span>
                 </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
+            </PopoverTrigger>
+            <PopoverContent
+                aria-label="Connection details"
                 align="end"
-                className="w-52 p-3"
-                onMouseEnter={() => setDetailsOpen(true)}
-                onMouseLeave={() => setDetailsOpen(false)}
+                className="w-60 p-3"
             >
                 <div className="space-y-2">
                     <div className="text-xs font-semibold text-foreground">
@@ -446,8 +458,30 @@ const ConnectionStatusIndicator: React.FC<{
                         </span>
                     </div>
                 </div>
-            </DropdownMenuContent>
-        </DropdownMenu>
+                <Separator className="my-3" />
+                <div className="flex items-center justify-between">
+                    <Label
+                        className="cursor-pointer text-xs"
+                        htmlFor="automatic-sync"
+                    >
+                        Sync automatically
+                    </Label>
+                    <Switch
+                        id="automatic-sync"
+                        checked={automaticSync}
+                        onCheckedChange={(enabled) => {
+                            void chrome.storage.local
+                                .set({ [AUTO_SYNC_KEY]: enabled })
+                                .catch(() =>
+                                    toast.error(
+                                        "Could not save your sync preference.",
+                                    ),
+                                );
+                        }}
+                    />
+                </div>
+            </PopoverContent>
+        </Popover>
     );
 };
 
@@ -552,6 +586,11 @@ const VaultView: React.FC<VaultViewProps> = ({
             SynchronizationUtils.WebRTCStatus.Disconnected,
         );
     const [lastSync, setLastSync] = useState<Date | null>(null);
+    const connected =
+        webRTCStatus === SynchronizationUtils.WebRTCStatus.Connected;
+    const [syncing, setSyncing] = useState(false);
+    const [automaticSync, setAutomaticSync] = useState(true);
+    const syncControllerRef = useRef<SyncConnectionController | null>(null);
     const linkedDevicesRef = useRef<VaultUtilTypes.LinkedDevice[]>([]);
 
     const showLogInspectorFnRef = useRef<(() => void) | null>(null);
@@ -1565,57 +1604,6 @@ const VaultView: React.FC<VaultViewProps> = ({
         ],
     );
 
-    const _getSyncConfig = useCallback(async () => {
-        if (!serverPublicKey) return err("NO_PUBLIC_KEY_AVAILABLE");
-
-        const envelope = await createPopupEnvelope(
-            MessageType.SyncGetConfiguration,
-            null,
-            serverPublicKey,
-        );
-
-        const res = await sendEnvelope(envelope);
-
-        if (isEncryptedEnvelope(res)) {
-            const decryptedPayload = await decryptResponseEnvelope<
-                | {
-                      ok: true;
-                      config: VaultUtilTypes.LinkedDevices;
-                  }
-                | {
-                      ok: false;
-                      error: string;
-                  }
-            >(res, envelope.requestId);
-
-            if (!decryptedPayload?.ok) {
-                syncLog.error(
-                    "Failed to decrypt encrypted response (SyncGetConfiguration)",
-                    decryptedPayload.error,
-                );
-                return err("ENVELOPE_FAILED_DECRYPTION");
-            }
-
-            if (!decryptedPayload.payload.ok) {
-                syncLog.error(
-                    "Failed to get synchronization configuration (SyncGetConfiguration)",
-                    decryptedPayload.payload.error,
-                );
-                return err("FAILED_TO_GET_SYNCHRONIZATION_CONFIGURATION");
-            }
-
-            return ok({
-                devices: decryptedPayload.payload.config.Devices,
-            });
-        }
-
-        if (res.payload?.code === "STALE_KEY") {
-            return err("STALE_KEY");
-        }
-
-        return err("UNKNOWN_NON_ENCRYPTED_ENVELOPE");
-    }, [serverPublicKey]);
-
     /**
      * Persists a completed synchronization to the vault
      * (`LinkedDevice.LastSync`) so the "Last sync" label survives popup
@@ -1944,34 +1932,46 @@ const VaultView: React.FC<VaultViewProps> = ({
     };
 
     const handleConnectOrSync = async () => {
-        const controller = GlobalSyncConnectionController;
-        const device = linkedDevicesRef.current[0];
-        if (!controller || !device) return;
-
-        if (
-            controller.getWebRTCStatus(device.ID) ===
-            SynchronizationUtils.WebRTCStatus.Connected
-        ) {
-            controller.transmitSyncHello(device.ID);
-        } else {
-            try {
-                await controller.connectDevice(device.ID);
-            } catch {
-                toast.error(
-                    "Could not connect. Keep the other vault open and try again.",
+        const controller = syncControllerRef.current;
+        const devices = linkedDevicesRef.current;
+        if (!controller || !devices.length || syncing) return;
+        const connectedIds = devices
+            .map((device) => device.ID)
+            .filter(
+                (id) =>
+                    controller.getWebRTCStatus(id) ===
+                    SynchronizationUtils.WebRTCStatus.Connected,
+            );
+        setSyncing(true);
+        try {
+            if (!connectedIds.length) {
+                await Promise.all(
+                    devices.map((device) =>
+                        controller.connectDevice(device.ID),
+                    ),
                 );
+                return;
             }
+            const results = await controller.syncConnected(connectedIds, {
+                all: true,
+            });
+            if (!results.size) return;
+            if (connectedIds.every((id) => results.get(id))) {
+                toast.success("Synced all connected devices.");
+            } else {
+                toast.error("Could not confirm sync with all devices.");
+            }
+        } catch {
+            toast.error(
+                "Could not sync. Keep the other vaults open and try again.",
+            );
+        } finally {
+            setSyncing(false);
         }
     };
 
     useEffect(() => {
         refreshCredentials();
-
-        // Clean up and close up the sync connection controller
-        return () => {
-            if (GlobalSyncConnectionController)
-                GlobalSyncConnectionController.teardown();
-        };
     }, [refreshCredentials]);
 
     // Re-present an in-flight credential form draft left behind when the
@@ -1997,39 +1997,51 @@ const VaultView: React.FC<VaultViewProps> = ({
     }, [applyDraft]);
 
     useEffect(() => {
-        // Clean up and close up the sync connection controller before we refresh it's instance w/ the new server public key
-        if (GlobalSyncConnectionController) {
-            GlobalSyncConnectionController.teardown();
-            GlobalSyncConnectionController = null;
-        }
-
         if (serverPublicKey) {
-            GlobalSyncConnectionController = new SyncConnectionController(
-                createVaultOperations(serverPublicKey, async () => {
+            const operations = createVaultOperations(
+                serverPublicKey,
+                async () => {
                     await refreshCredentialsRef.current?.();
-                    // Synced share records arrive with the same update.
                     await shareReloadRef.current?.();
-                }),
+                },
             );
-            GlobalSyncConnectionController.init();
-
-            // Initiate the connection to the linked devices
-            (async () => {
-                const syncConfig = await _getSyncConfig();
-                if (syncConfig.isErr()) {
-                    syncLog.error(
-                        "Failed to get synchronization configuration",
-                        syncConfig.error,
-                    );
-                    return;
+            const controller = new SyncConnectionController(operations);
+            syncControllerRef.current = controller;
+            controller.init();
+            const onChange = (
+                changes: Record<string, chrome.storage.StorageChange>,
+                area: string,
+            ) => {
+                if (area === "local" && AUTO_SYNC_KEY in changes) {
+                    const enabled = changes[AUTO_SYNC_KEY].newValue !== false;
+                    setAutomaticSync(enabled);
+                    controller.automaticSync = enabled;
+                    if (enabled) controller.recordsChanged();
                 }
+                const change = changes[UNLOCKED_VAULT_KEY];
+                if (
+                    area === "session" &&
+                    change?.oldValue &&
+                    change.newValue &&
+                    sessionRevision(change.oldValue) !==
+                        sessionRevision(change.newValue)
+                ) {
+                    controller.recordsChanged();
+                }
+            };
+            chrome.storage.onChanged.addListener(onChange);
 
-                const { devices } = syncConfig.value;
+            (async () => {
+                const settings = await chrome.storage.local.get(AUTO_SYNC_KEY);
+                if (controller !== syncControllerRef.current) return;
+                controller.automaticSync = settings[AUTO_SYNC_KEY] !== false;
+                setAutomaticSync(controller.automaticSync);
 
+                const { Devices: devices } =
+                    await operations.getSynchronizationConfig();
+                if (controller !== syncControllerRef.current) return;
                 linkedDevicesRef.current = devices;
 
-                // Seed the "Last sync" label from the most recent persisted
-                // synchronization across all linked devices.
                 const lastSyncTimestamps = devices
                     .map((device) => device.LastSync)
                     .filter((value): value is string => Boolean(value))
@@ -2041,66 +2053,24 @@ const VaultView: React.FC<VaultViewProps> = ({
                 if (devices.length > 0) {
                     const primaryDevice = devices[0];
                     setSignalingStatus(
-                        GlobalSyncConnectionController.getSignalingStatus(
+                        controller.getSignalingStatus(
                             primaryDevice.SignalingServerID,
                         ),
                     );
                     setWebRTCStatus(
-                        GlobalSyncConnectionController.getWebRTCStatus(
-                            primaryDevice.ID,
-                        ),
+                        controller.getWebRTCStatus(primaryDevice.ID),
                     );
                 }
 
                 for (const device of devices) {
-                    GlobalSyncConnectionController.registerSyncSignalingHandler(
+                    if (controller !== syncControllerRef.current) return;
+                    controller.registerSyncSignalingHandler(
                         device.SignalingServerID,
-                        (event) => {
-                            if (
-                                event.data.connectionState ===
-                                SynchronizationUtils.SignalingStatus.Connected
-                            ) {
-                                setSignalingStatus(
-                                    SynchronizationUtils.SignalingStatus
-                                        .Connected,
-                                );
-                            } else if (
-                                event.data.connectionState ===
-                                SynchronizationUtils.SignalingStatus
-                                    .Disconnected
-                            ) {
-                                setSignalingStatus(
-                                    SynchronizationUtils.SignalingStatus
-                                        .Disconnected,
-                                );
-                            } else if (
-                                event.data.connectionState ===
-                                SynchronizationUtils.SignalingStatus.Connecting
-                            ) {
-                                setSignalingStatus(
-                                    SynchronizationUtils.SignalingStatus
-                                        .Connecting,
-                                );
-                            } else if (
-                                event.data.connectionState ===
-                                SynchronizationUtils.SignalingStatus.Unavailable
-                            ) {
-                                setSignalingStatus(
-                                    SynchronizationUtils.SignalingStatus
-                                        .Unavailable,
-                                );
-                            } else if (
-                                event.data.connectionState ===
-                                SynchronizationUtils.SignalingStatus.Failed
-                            ) {
-                                setSignalingStatus(
-                                    SynchronizationUtils.SignalingStatus.Failed,
-                                );
-                            }
-                        },
+                        (event) =>
+                            setSignalingStatus(event.data.connectionState),
                     );
 
-                    GlobalSyncConnectionController.registerSyncWebRTCHandler(
+                    controller.registerSyncWebRTCHandler(
                         device.ID,
                         async (event) => {
                             if (
@@ -2109,17 +2079,25 @@ const VaultView: React.FC<VaultViewProps> = ({
                                     .SyncConnectionControllerEventType
                                     .ConnectionStatus
                             ) {
-                                setWebRTCStatus(event.connectionState);
+                                const anyConnected = devices.some(
+                                    ({ ID }) =>
+                                        controller.getWebRTCStatus(ID) ===
+                                        SynchronizationUtils.WebRTCStatus
+                                            .Connected,
+                                );
+                                setWebRTCStatus(
+                                    anyConnected
+                                        ? SynchronizationUtils.WebRTCStatus
+                                              .Connected
+                                        : event.connectionState,
+                                );
 
                                 if (
                                     shouldAutoReconnectAfterWebRTCStatus(
                                         event.connectionState,
                                     )
                                 ) {
-                                    // Trigger a reconnection attempt
-                                    await GlobalSyncConnectionController?.connectDevice(
-                                        device.ID,
-                                    );
+                                    await controller.connectDevice(device.ID);
                                 }
                             }
 
@@ -2145,11 +2123,6 @@ const VaultView: React.FC<VaultViewProps> = ({
                                     SynchronizationUtils.WebRTCMessageEventType
                                         .Error
                                 ) {
-                                    setWebRTCStatus(
-                                        SynchronizationUtils.WebRTCStatus
-                                            .Failed,
-                                    );
-
                                     syncLog.warn(
                                         "Synchronization with a linked device failed",
                                         { deviceId: device.ID },
@@ -2159,15 +2132,20 @@ const VaultView: React.FC<VaultViewProps> = ({
                         },
                     );
 
-                    // TODO: figure out what to do with the VaultDataUpdate event... That crap was supposed to be used exclusively for triggering a UI update and not for updating global vault state
-
-                    await GlobalSyncConnectionController.connectDevice(
-                        device.ID,
-                    );
+                    await controller.connectDevice(device.ID);
                 }
-            })();
+            })().catch((error) =>
+                syncLog.warn("Could not connect linked devices", { error }),
+            );
+
+            return () => {
+                chrome.storage.onChanged.removeListener(onChange);
+                controller.teardown();
+                syncControllerRef.current = null;
+                linkedDevicesRef.current = [];
+            };
         }
-    }, [_getSyncConfig, recordDeviceLastSync, serverPublicKey]);
+    }, [recordDeviceLastSync, serverPublicKey]);
 
     const handleQuickCopy = async (
         credential: LiteCredential,
@@ -2473,6 +2451,7 @@ const VaultView: React.FC<VaultViewProps> = ({
                     <ConnectionStatusIndicator
                         signaling={signalingStatus}
                         webrtc={webRTCStatus}
+                        automaticSync={automaticSync}
                     />
                     {lastSync ? (
                         <span className="whitespace-nowrap text-[11px] text-muted-foreground">
@@ -2490,6 +2469,7 @@ const VaultView: React.FC<VaultViewProps> = ({
                                     className="h-8 w-8 text-muted-foreground hover:bg-primary/10 hover:text-primary"
                                     onClick={() => void handleConnectOrSync()}
                                     disabled={
+                                        syncing ||
                                         isCreating ||
                                         isUpdating ||
                                         isDeleting ||
@@ -2499,21 +2479,21 @@ const VaultView: React.FC<VaultViewProps> = ({
                                                 .Connecting
                                     }
                                     aria-label={
-                                        webRTCStatus ===
-                                        SynchronizationUtils.WebRTCStatus
-                                            .Connected
-                                            ? "Sync now"
-                                            : "Connect"
+                                        connected ? "Sync all" : "Connect"
                                     }
                                 >
-                                    <RefreshCw className="h-4 w-4" />
+                                    <RefreshCw
+                                        className={cn(
+                                            "h-4 w-4",
+                                            syncing && "animate-spin",
+                                        )}
+                                    />
                                 </Button>
                             </TooltipTrigger>
                             <TooltipContent>
-                                {webRTCStatus ===
-                                SynchronizationUtils.WebRTCStatus.Connected
-                                    ? "Sync now"
-                                    : "Connect to your other device. Keep its vault open and unlocked."}
+                                {connected
+                                    ? "Sync all"
+                                    : "Keep the vault open and unlocked on your other devices to connect."}
                             </TooltipContent>
                         </Tooltip>
                     </TooltipProvider>

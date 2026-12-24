@@ -10,7 +10,10 @@ import { useAtomValue } from "jotai";
 import { AppState } from "react-native";
 import NetInfo from "@react-native-community/netinfo";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import type { SyncConnectionController } from "@cryptex-industries/vault-core/synchronization";
+import type {
+    SyncConnectionController,
+    SyncQueueResult,
+} from "@cryptex-industries/vault-core/synchronization";
 import {
     SignalingStatus,
     SyncConnectionControllerEventType,
@@ -18,8 +21,8 @@ import {
     WebRTCStatus,
     type SCCEvent,
     type SignalingEventData,
-    type WebRTCEventDataPayload,
 } from "@cryptex-industries/vault-core/synchronization-utils";
+import { watchSyncRecords } from "@cryptex-industries/vault-core/sync-operations";
 import { Vault } from "@cryptex-industries/vault-core/vault-utils/vault";
 import { ONLINE_SERVICES_SELECTION_ID } from "@cryptex-industries/vault-core/consts";
 import { createSyncConnectionController } from "@/components/sync-controller";
@@ -28,6 +31,8 @@ import {
     onlineServicesStore,
     onlineServicesDataAtom,
     linkedDevicesAtom,
+    vaultStore,
+    unlockedVaultAtom,
 } from "@/utils/atoms";
 import {
     ensureFreshOnlineServicesSession,
@@ -43,6 +48,7 @@ import {
     subscribeVaultTimeoutChanges,
     vaultTimeoutRemainingMs,
 } from "@/utils/session-timeout";
+import { vaultLockStateAtom } from "@/utils/vault-lock";
 import { registerActiveSyncController } from "@/utils/active-sync-controllers";
 
 export const AUTO_CONNECT_KEY = "cryptex:auto-connect-sync";
@@ -51,9 +57,9 @@ export type DeviceConnectionStatus = {
     webRTCStatus: WebRTCStatus;
     lastSync: Date | null;
 };
-type SyncQueueResult = "Queued" | "Syncing" | "Synced" | "Failed";
 type SyncQueueState = {
     active: boolean;
+    all: boolean;
     total: number;
     done: number;
     stopRequested: boolean;
@@ -65,7 +71,7 @@ type SyncRuntime = {
     connectionStatuses: Record<string, DeviceConnectionStatus>;
     connectedDeviceCount: number;
     syncQueue: SyncQueueState;
-    runSyncQueue: (deviceIds: string[]) => Promise<void>;
+    runSyncQueue: (deviceIds: string[], all?: boolean) => Promise<void>;
     stopSyncQueue: () => void;
 };
 
@@ -75,9 +81,6 @@ const SyncControllerContext = createContext<SyncRuntime | null>(null);
 export function SyncControllerProvider({ children }: { children: ReactNode }) {
     const [controller] = useState(createSyncConnectionController);
     const devices = useAtomValue(linkedDevicesAtom);
-    const listeners = useRef(
-        new Map<string, Set<(event: WebRTCEventDataPayload) => void>>(),
-    );
     const manualSyncActiveDevices = useRef(new Set<string>());
     const syncTimeoutIDs = useRef(
         new Map<string, ReturnType<typeof setTimeout>>(),
@@ -87,6 +90,7 @@ export function SyncControllerProvider({ children }: { children: ReactNode }) {
     >({});
     const [syncQueue, setSyncQueue] = useState<SyncQueueState>({
         active: false,
+        all: false,
         total: 0,
         done: 0,
         stopRequested: false,
@@ -94,7 +98,6 @@ export function SyncControllerProvider({ children }: { children: ReactNode }) {
     });
     const queueActive = useRef(false);
     const queueStopRequested = useRef(false);
-    const cancelActiveQueueItem = useRef<(() => void) | null>(null);
 
     useEffect(() => {
         const timeoutIDs = syncTimeoutIDs.current;
@@ -186,10 +189,23 @@ export function SyncControllerProvider({ children }: { children: ReactNode }) {
                     event.event === WebRTCMessageEventType.Synchronized
                 ) {
                     mergeStatus({ lastSync: new Date() });
+                    if (!queueActive.current) {
+                        setSyncQueue((current) => {
+                            if (
+                                current.all ||
+                                current.results[device.ID] !== "Failed"
+                            )
+                                return current;
+                            return {
+                                ...current,
+                                results: {
+                                    ...current.results,
+                                    [device.ID]: "Synced",
+                                },
+                            };
+                        });
+                    }
                 }
-                listeners.current
-                    .get(device.ID)
-                    ?.forEach((listener) => listener(event));
             });
         }
 
@@ -214,7 +230,6 @@ export function SyncControllerProvider({ children }: { children: ReactNode }) {
         let sessionPauseTimer: ReturnType<typeof setTimeout> | null = null;
         const pauseConnections = () => {
             queueStopRequested.current = true;
-            cancelActiveQueueItem.current?.();
             controller.pauseConnections();
             managedBackupCoordinator.stop();
             // Upload now in case JS is suspended next. Unlike managed backup,
@@ -237,6 +252,7 @@ export function SyncControllerProvider({ children }: { children: ReactNode }) {
             !stopped &&
             generation === getVaultSessionGeneration() &&
             AppState.currentState === "active" &&
+            vaultStore.get(vaultLockStateAtom) === "idle" &&
             !isAutoLockDue() &&
             reachable;
 
@@ -302,6 +318,17 @@ export function SyncControllerProvider({ children }: { children: ReactNode }) {
             }
         };
         controller.init();
+        const unsubscribeLock = vaultStore.sub(vaultLockStateAtom, () => {
+            if (vaultStore.get(vaultLockStateAtom) === "locking")
+                controller.pauseConnections();
+        });
+        const unsubscribeRecords = vaultStore.sub(
+            unlockedVaultAtom,
+            watchSyncRecords(
+                () => vaultStore.get(unlockedVaultAtom),
+                () => controller.recordsChanged(),
+            ),
+        );
         void backupDestinationScheduler.start();
         scheduleSessionPause();
         const timeoutSubscription =
@@ -332,112 +359,46 @@ export function SyncControllerProvider({ children }: { children: ReactNode }) {
         const interval = setInterval(() => void reconcile(), 30_000);
         return () => {
             stopped = true;
+            queueStopRequested.current = true;
             networkSubscription();
             appSubscription.remove();
             authSubscription();
             timeoutSubscription();
             if (sessionPauseTimer != null) clearTimeout(sessionPauseTimer);
             clearInterval(interval);
+            unsubscribeLock();
+            unsubscribeRecords();
             unregisterController();
             managedBackupCoordinator.stop();
             backupDestinationScheduler.stop();
         };
     }, [controller]);
 
-    useEffect(
-        () => () => {
-            queueStopRequested.current = true;
-            cancelActiveQueueItem.current?.();
-        },
-        [],
-    );
-
     const setManualSyncActive = (deviceId: string, active: boolean) => {
+        clearTimeout(syncTimeoutIDs.current.get(deviceId));
+        syncTimeoutIDs.current.delete(deviceId);
         if (active) {
             manualSyncActiveDevices.current.add(deviceId);
-            const timeout = syncTimeoutIDs.current.get(deviceId);
-            if (timeout) clearTimeout(timeout);
-            syncTimeoutIDs.current.delete(deviceId);
-        } else {
-            manualSyncActiveDevices.current.delete(deviceId);
-            const device = devices.find(
-                (candidate) => candidate.ID === deviceId,
+            return;
+        }
+
+        manualSyncActiveDevices.current.delete(deviceId);
+        const device = devices.find((candidate) => candidate.ID === deviceId);
+        if (
+            device?.SyncTimeout &&
+            controller.getWebRTCStatus(deviceId) === WebRTCStatus.Connected
+        ) {
+            syncTimeoutIDs.current.set(
+                deviceId,
+                setTimeout(
+                    () => void controller.disconnectDevice(device),
+                    Math.abs(device.SyncTimeoutPeriod || 30) * 1000,
+                ),
             );
-            const currentTimeout = syncTimeoutIDs.current.get(deviceId);
-            if (currentTimeout) clearTimeout(currentTimeout);
-            syncTimeoutIDs.current.delete(deviceId);
-            if (
-                device?.SyncTimeout &&
-                controller.getWebRTCStatus(deviceId) === WebRTCStatus.Connected
-            ) {
-                syncTimeoutIDs.current.set(
-                    deviceId,
-                    setTimeout(
-                        () => void controller.disconnectDevice(device),
-                        Math.abs(device.SyncTimeoutPeriod || 30) * 1000,
-                    ),
-                );
-            }
         }
     };
 
-    const waitForSync = (deviceId: string) => {
-        const device = devices.find((candidate) => candidate.ID === deviceId);
-        if (!device) return Promise.resolve(false);
-        return new Promise<boolean>((resolve) => {
-            let settled = false;
-            let timeout: ReturnType<typeof setTimeout> | undefined;
-            const deviceListeners =
-                listeners.current.get(deviceId) ?? new Set();
-            const finish = async (success: boolean) => {
-                if (settled) return;
-                settled = true;
-                if (timeout) clearTimeout(timeout);
-                deviceListeners.delete(listener);
-                if (deviceListeners.size === 0)
-                    listeners.current.delete(deviceId);
-                cancelActiveQueueItem.current = null;
-                if (!success) {
-                    // A failed or timed-out item is torn down before the queue
-                    // advances, so two synchronization sessions cannot overlap.
-                    await controller
-                        .disconnectDevice(device)
-                        .catch(() => false);
-                }
-                resolve(success);
-            };
-            const listener = (event: WebRTCEventDataPayload) => {
-                if (
-                    event.type ===
-                        SyncConnectionControllerEventType.SynchronizationMessage &&
-                    event.event === WebRTCMessageEventType.Synchronized
-                ) {
-                    void finish(true);
-                } else if (
-                    (event.type ===
-                        SyncConnectionControllerEventType.SynchronizationMessage &&
-                        event.event === WebRTCMessageEventType.Error) ||
-                    (event.type ===
-                        SyncConnectionControllerEventType.ConnectionStatus &&
-                        event.connectionState === WebRTCStatus.Failed)
-                ) {
-                    void finish(false);
-                }
-            };
-            deviceListeners.add(listener);
-            listeners.current.set(deviceId, deviceListeners);
-            cancelActiveQueueItem.current = () => void finish(false);
-            timeout = setTimeout(() => void finish(false), 45_000);
-            void controller
-                .synchronizeDevice(deviceId)
-                .then((started) => {
-                    if (!started) void finish(false);
-                })
-                .catch(() => void finish(false));
-        });
-    };
-
-    const runSyncQueue = async (requestedIds: string[]) => {
+    const runSyncQueue = async (requestedIds: string[], all = false) => {
         const deviceIds = [...new Set(requestedIds)];
         if (
             queueActive.current ||
@@ -449,70 +410,49 @@ export function SyncControllerProvider({ children }: { children: ReactNode }) {
         queueActive.current = true;
         queueStopRequested.current = false;
         setSyncQueue((current) => {
-            const results = { ...current.results };
-            deviceIds.forEach((id) => (results[id] = "Queued"));
+            const results: SyncQueueState["results"] =
+                all || current.all ? {} : { ...current.results };
+            for (const id of deviceIds) results[id] = "Queued";
             return {
                 active: true,
+                all,
                 total: deviceIds.length,
                 done: 0,
                 stopRequested: false,
                 results,
             };
         });
-        let processed = 0;
-        let total = deviceIds.length;
+        for (const id of deviceIds) setManualSyncActive(id, true);
         try {
-            for (const deviceId of deviceIds) {
-                if (
+            await controller.syncConnected(deviceIds, {
+                all,
+                stopped: () =>
                     queueStopRequested.current ||
                     AppState.currentState !== "active" ||
-                    isAutoLockDue()
-                )
-                    break;
-                if (
-                    controller.getWebRTCStatus(deviceId) !==
-                    WebRTCStatus.Connected
-                ) {
-                    total -= 1;
+                    isAutoLockDue(),
+                progress: (id, status) =>
                     setSyncQueue((current) => {
-                        const results = { ...current.results };
-                        delete results[deviceId];
-                        return { ...current, total, results };
-                    });
-                    continue;
-                }
-                setSyncQueue((current) => ({
-                    ...current,
-                    results: { ...current.results, [deviceId]: "Syncing" },
-                }));
-                setManualSyncActive(deviceId, true);
-                const success = await waitForSync(deviceId).finally(() =>
-                    setManualSyncActive(deviceId, false),
-                );
-                processed += 1;
-                setSyncQueue((current) => ({
-                    ...current,
-                    done: processed,
-                    results: {
-                        ...current.results,
-                        [deviceId]: success ? "Synced" : "Failed",
-                    },
-                }));
-            }
+                        const results = { ...current.results, [id]: status };
+                        const done = deviceIds.filter(
+                            (deviceId) =>
+                                results[deviceId] === "Synced" ||
+                                results[deviceId] === "Failed",
+                        ).length;
+                        return { ...current, results, done };
+                    }),
+            });
         } finally {
-            cancelActiveQueueItem.current = null;
+            for (const id of deviceIds) setManualSyncActive(id, false);
             queueActive.current = false;
-            const finalTotal = queueStopRequested.current ? processed : total;
             setSyncQueue((current) => {
                 const results = { ...current.results };
-                deviceIds.forEach((id) => {
+                for (const id of deviceIds) {
                     if (results[id] === "Queued") delete results[id];
-                });
+                }
                 return {
                     ...current,
                     active: false,
-                    total: finalTotal,
-                    done: processed,
+                    total: current.done,
                     stopRequested: false,
                     results,
                 };

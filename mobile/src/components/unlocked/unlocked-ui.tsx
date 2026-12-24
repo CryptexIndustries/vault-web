@@ -1024,7 +1024,7 @@ function UnlockedBrandHeader() {
                 ) : (
                     <UnlockedButton
                         disabled={connectedIds.length === 0}
-                        onPress={() => void runSyncQueue(connectedIds)}
+                        onPress={() => void runSyncQueue(connectedIds, true)}
                     >
                         {t`Sync all (${connectedCount})`}
                     </UnlockedButton>
@@ -1042,15 +1042,17 @@ function UnlockedBrandHeader() {
                                 {t`Reconnect failed devices to retry.`}
                             </UnlockedText>
                         ) : null}
-                        <UnlockedButton
-                            variant="ghost"
-                            disabled={connectedFailedIds.length === 0}
-                            onPress={() =>
-                                void runSyncQueue(connectedFailedIds)
-                            }
-                        >
-                            {t`Retry failed (${connectedFailedCount})`}
-                        </UnlockedButton>
+                        {!syncQueue.all && (
+                            <UnlockedButton
+                                variant="ghost"
+                                disabled={connectedFailedIds.length === 0}
+                                onPress={() =>
+                                    void runSyncQueue(connectedFailedIds)
+                                }
+                            >
+                                {t`Retry failed (${connectedFailedCount})`}
+                            </UnlockedButton>
+                        )}
                     </>
                 ) : null}
             </Dialog>

@@ -569,6 +569,8 @@ enum VaultItemSynchronizationMessageCommand {
     SyncHelloEcho = 1;
     SyncDataRequest = 2;
     SyncDataResponse = 3;
+    SyncSaved = 4;
+    SyncFailed = 5;
 }
 
 enum SyncWireMessageCommand {
@@ -601,6 +603,10 @@ message SyncHelloMessage {
     repeated VersionVector ShareLinkVersionVectors = 3;
     repeated VersionVector ConnectedAgentVersionVectors = 4;
     repeated VersionVector BackupDestinationVersionVectors = 5;
+    // Confirmed exchanges reuse the hello ID in both directions until both saves finish.
+    bool RequestReceipt = 6;
+    bool Automatic = 7;
+    string SyncAllID = 8;
 }
 
 message SyncHelloEchoMessage {
@@ -609,6 +615,7 @@ message SyncHelloEchoMessage {
     repeated VersionVector ShareLinkVersionVectors = 3;
     repeated VersionVector ConnectedAgentVersionVectors = 4;
     repeated VersionVector BackupDestinationVersionVectors = 5;
+    bool Incomplete = 6;
 }
 
 enum SyncItemType {

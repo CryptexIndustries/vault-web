@@ -170,7 +170,7 @@ test("creates a vault and manages a credential through lock and unlock", async (
     ).toBeVisible();
 
     // Local device management stays available without an Online Services account.
-    await page.getByRole("button", { name: "Manage", exact: true }).click();
+    await page.getByRole("button", { name: "Manage linked devices" }).click();
     const account = page.getByRole("dialog", { name: "Account", exact: true });
     await expect(
         account.getByRole("tab", { name: "Devices", exact: true }),

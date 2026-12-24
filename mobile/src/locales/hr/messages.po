@@ -8775,13 +8775,13 @@ msgstr "Sinkroniziraj uređaj {deviceName}"
 msgid "Sync {name}"
 msgstr "Sinkroniziraj uređaj {name}"
 
-#: src/components/devices/device-connection-settings.tsx
-msgid "Sync after connecting"
-msgstr "Sinkroniziraj nakon povezivanja"
-
 #: src/components/unlocked/unlocked-ui.tsx
 msgid "Sync all ({connectedCount})"
 msgstr "Sinkroniziraj sve ({connectedCount})"
+
+#: src/components/devices/device-connection-settings.tsx
+msgid "Sync automatically"
+msgstr "Sinkroniziraj automatski"
 
 #: app/(app)/devices/connectivity/index.tsx
 msgid "Sync connection"

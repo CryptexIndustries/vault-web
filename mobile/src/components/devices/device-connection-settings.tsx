@@ -246,7 +246,7 @@ export function DeviceConnectionSettings({
                 />
             </View>
             {setting(t`Connect automatically`, "AutoConnect")}
-            {setting(t`Sync after connecting`, "AutoSync")}
+            {setting(t`Sync automatically`, "AutoSync")}
             {setting(t`Disconnect after inactivity`, "SyncTimeout")}
             <View style={{ marginVertical: 16 }}>
                 <Label style={{ fontSize: 11, lineHeight: 15 }}>

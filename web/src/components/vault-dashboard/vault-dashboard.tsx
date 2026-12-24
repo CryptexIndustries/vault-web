@@ -36,7 +36,7 @@ import { PasswordGeneratorDialog } from "@/components/ui/password-generator";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import {
-    linkedDevicesAtom,
+    vaultGet,
     onlineServicesAuthConnectionStatusAtom,
     onlineServicesAuthenticationStatus,
     onlineServicesDataAtom,
@@ -101,6 +101,7 @@ import { useDeviceActions } from "./use-device-actions";
 import { trpcReact } from "@/utils/trpc";
 import type { DeviceControls } from "./device-controls";
 import {
+    canKeepDeviceConnection,
     shouldAutoReconnectAfterWebRTCStatus,
     useSyncConnectionController,
 } from "./sync-controller";
@@ -176,21 +177,12 @@ function buildDeviceConnectionStatuses(
 ) {
     return devices.reduce<Record<string, DeviceConnectionStatus>>(
         (statuses, device) => {
-            const previousStatus = previousStatuses[device.ID];
-            statuses[device.ID] = {
-                signalingServerStatus:
-                    previousStatus?.signalingServerStatus ??
-                    syncConnectionController.getSignalingStatus(
-                        device.SignalingServerID,
-                    ),
-                webRTCStatus:
-                    previousStatus?.webRTCStatus ??
-                    syncConnectionController.getWebRTCStatus(device.ID),
-                lastSync:
-                    getDeviceLastSyncDate(device) ??
-                    previousStatus?.lastSync ??
-                    null,
-            };
+            const live = getDeviceConnectionStatus(
+                device,
+                syncConnectionController,
+            );
+            live.lastSync ??= previousStatuses[device.ID]?.lastSync ?? null;
+            statuses[device.ID] = live;
             return statuses;
         },
         {},
@@ -198,9 +190,10 @@ function buildDeviceConnectionStatuses(
 }
 
 function useDeviceConnectionLifecycle(
-    devices: LinkedDevice[],
+    links: LinkedDevices,
     syncConnectionController: SyncConnectionController,
 ) {
+    const devices = links.Devices;
     const [deviceConnectionStatuses, setDeviceConnectionStatuses] = useState<
         Record<string, DeviceConnectionStatus>
     >(() => buildDeviceConnectionStatuses(devices, syncConnectionController));
@@ -216,7 +209,7 @@ function useDeviceConnectionLifecycle(
     }, [devices, syncConnectionController]);
 
     useEffect(() => {
-        const timeoutIDs: ReturnType<typeof setTimeout>[] = [];
+        const timeoutIDs = new Map<string, ReturnType<typeof setTimeout>>();
         const signalingHandlerIDs: Array<{
             serverID: string;
             handlerID: string;
@@ -269,6 +262,17 @@ function useDeviceConnectionLifecycle(
                 }
             };
 
+            const scheduleDisconnect = () => {
+                if (!device.SyncTimeout) return;
+                const period = Math.abs(device.SyncTimeoutPeriod) * 1000;
+                timeoutIDs.set(
+                    device.ID,
+                    setTimeout(() => {
+                        void syncConnectionController.disconnectDevice(device);
+                    }, period),
+                );
+            };
+
             const syncWebRTCEventHandler = (event: WebRTCEventDataPayload) => {
                 webrtcLog.debug("Received sync WebRTC event", {
                     deviceId: device.ID,
@@ -313,31 +317,9 @@ function useDeviceConnectionLifecycle(
                         webRTCStatus: event.connectionState,
                     });
 
-                    if (
-                        device.SyncTimeout &&
-                        event.connectionState === WebRTCStatus.Connected
-                    ) {
-                        const period =
-                            Math.abs(device.SyncTimeoutPeriod) * 1000;
-                        webrtcLog.debug("Sync timeout scheduled", {
-                            deviceId: device.ID,
-                            deviceName: device.Name,
-                            timeoutMs: period,
-                        });
-                        const timeoutID = setTimeout(() => {
-                            void syncConnectionController.disconnectDevice(
-                                device,
-                            );
-                            webrtcLog.info(
-                                "Sync timeout expired, disconnecting device",
-                                {
-                                    deviceId: device.ID,
-                                    deviceName: device.Name,
-                                    timeoutMs: period,
-                                },
-                            );
-                        }, period);
-                        timeoutIDs.push(timeoutID);
+                    clearTimeout(timeoutIDs.get(device.ID));
+                    if (event.connectionState === WebRTCStatus.Connected) {
+                        scheduleDisconnect();
                     } else if (
                         shouldAutoReconnectAfterWebRTCStatus(
                             device,
@@ -378,7 +360,12 @@ function useDeviceConnectionLifecycle(
                 syncWebRTCEventHandler,
             );
 
-            if (device.AutoConnect) {
+            if (
+                syncConnectionController.getWebRTCStatus(device.ID) ===
+                WebRTCStatus.Connected
+            ) {
+                scheduleDisconnect();
+            } else if (device.AutoConnect) {
                 void syncConnectionController.connectDevice(device.ID);
             }
         });
@@ -401,15 +388,19 @@ function useDeviceConnectionLifecycle(
                 );
             });
 
+            // Adding a device replaces the list without closing the other connections.
+            const nextLinks = vaultGet().LinkedDevices;
             devices.forEach((device) => {
                 syncConnectionController.removeSyncWebRTCHandler(device.ID);
-                void syncConnectionController.disconnectDevice(device);
+                if (!canKeepDeviceConnection(device, links, nextLinks)) {
+                    void syncConnectionController.disconnectDevice(device);
+                }
             });
 
-            timeoutIDs.forEach(clearTimeout);
+            timeoutIDs.forEach((timer) => clearTimeout(timer));
             clearInterval(lastSyncRefreshIntervalID);
         };
-    }, [devices, syncConnectionController]);
+    }, [devices, links, syncConnectionController]);
 
     return deviceConnectionStatuses;
 }
@@ -442,16 +433,14 @@ export function VaultDashboard({
     const unlockedVaultMetadata = useAtomValue(unlockedVaultMetadataAtom);
     const vaultAutoLockTimeoutMs = useAtomValue(vaultAutoLockTimeoutAtom);
     const vaultCredentials = useAtomValue(vaultCredentialsAtom);
-    const linkedDevices = useAtomValue(linkedDevicesAtom);
+    const linkedDevices = unlockedVault.LinkedDevices.Devices;
     const setUnlockedVaultMetadata = useSetAtom(unlockedVaultMetadataAtom);
     const setUnlockedVault = useSetAtom(unlockedVaultWriteOnlyAtom);
-    // const setLinkedDevices = useSetAtom(linkedDevicesAtom);
     const unlockedVaultName = unlockedVaultMetadata?.Name?.trim() || "Vault";
     const unlockedVaultDescription = unlockedVaultMetadata?.Description?.trim();
 
     const allCredentials = vaultCredentials.filter((c) => !c.Deleted);
     const cloudServicesEnabled = isCloudServicesEnabled();
-    // const devices = linkedDevices;
     const vaultSignalingConfig: VaultSignalingConfig = {
         stunServers: unlockedVault.LinkedDevices.STUNServers,
         turnServers: unlockedVault.LinkedDevices.TURNServers,
@@ -582,7 +571,7 @@ export function VaultDashboard({
     );
 
     const deviceConnectionStatuses = useDeviceConnectionLifecycle(
-        linkedDevices,
+        unlockedVault.LinkedDevices,
         syncConnectionController,
     );
 

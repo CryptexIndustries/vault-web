@@ -13,7 +13,6 @@ Object.defineProperty(globalThis, "TextEncoder", {
 
 jest.mock("sonner", () => ({
     toast: {
-        loading: jest.fn(() => "toast-id"),
         error: jest.fn(),
         success: jest.fn(),
     },
@@ -44,6 +43,7 @@ import {
     VaultCredential,
 } from "@cryptex-industries/vault-core/vault-utils/vault";
 import {
+    canKeepDeviceConnection,
     createVaultOperations,
     getVaultMetadataLifecycleKey,
     shouldAutoReconnectAfterWebRTCStatus,
@@ -134,6 +134,28 @@ describe("vault dashboard sync controller helpers", () => {
         );
     });
 
+    it("keeps existing links when a device is added and drops changed connections", () => {
+        const device = VaultUtilTypes.LinkedDevice.create({
+            ID: "laptop",
+            SyncID: "original",
+            SignalingServerID: "local",
+        });
+        const previous = VaultUtilTypes.LinkedDevices.create({
+            Devices: [device],
+            SignalingServers: [{ ID: "local", Host: "first" }],
+        });
+        const current = VaultUtilTypes.LinkedDevices.create(previous);
+        current.Devices.push(
+            VaultUtilTypes.LinkedDevice.create({ ID: "tablet" }),
+        );
+        expect(canKeepDeviceConnection(device, previous, current)).toBe(true);
+        current.SignalingServers[0]!.Host = "second";
+        expect(canKeepDeviceConnection(device, previous, current)).toBe(false);
+        current.SignalingServers[0]!.Host = "first";
+        current.Devices[0]!.SyncID = "relinked";
+        expect(canKeepDeviceConnection(device, previous, current)).toBe(false);
+    });
+
     it("auto-reconnects clean disconnects but not failed connection setup", () => {
         const autoConnectDevice = {
             AutoConnect: true,
@@ -205,7 +227,7 @@ describe("vault dashboard sync controller helpers", () => {
         expect(
             vaultStore.get(unlockedVaultAtom).Credentials.map((c) => c.ID),
         ).toContain("from-sync");
-        expect(toast.success).toHaveBeenCalledTimes(1);
+        expect(toast.success).not.toHaveBeenCalled();
     });
 
     it("persists empty synchronized directories", async () => {

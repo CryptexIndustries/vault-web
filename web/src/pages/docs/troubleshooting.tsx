@@ -153,7 +153,7 @@ export default function Troubleshooting() {
                     recent errors.
                 </p>
                 <p>
-                    Choose <strong>Manage</strong> beside Linked Devices, then
+                    Choose <strong>Linked Devices</strong> in the sidebar, then
                     select the device. New links are set to connect and sync
                     automatically when both vaults are available.{" "}
                     <strong>Ready to connect</strong> means signaling is
@@ -163,11 +163,10 @@ export default function Troubleshooting() {
                     check that the other vault is online and unlocked, then
                     review the connection logs. Use <strong>Connect</strong> if
                     automatic connection is off or you want to retry manually.
-                    Once connected, sync starts automatically if{" "}
-                    <strong>Sync after connecting</strong> is on; otherwise,
-                    choose <strong>Sync now</strong>. Check that{" "}
-                    <strong>Last successful sync</strong> updates to confirm it
-                    finished.
+                    If <strong>Sync automatically</strong> is off, choose{" "}
+                    <strong>Sync now</strong> for one device or{" "}
+                    <strong>Sync all</strong> for all connected devices. Check
+                    the time under <strong>Last successful sync</strong>.
                 </p>
                 <p>
                     To review the automatic settings, open the three-dot menu

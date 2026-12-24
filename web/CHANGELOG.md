@@ -6,15 +6,18 @@ Each `web-vX.Y.Z` release and the Web app tab of the changelog page show that ve
 
 ### Added
 
+- "Sync all" updates connected devices in one click and lists any that couldn't confirm the sync.
 - Right-click a credential or a shared link to open its actions, or press and hold on a touchscreen. The "..." button opens the same menu.
 - Press "l" to open the selected credential's menu and Escape to unselect the credential. In a menu, "j" and "k" move down and up, "h" closes it, and each item shows its own shortcut letter.
 
 ### Changed
 
+- Saved changes now sync automatically across connected devices.
 - "Move to directory" opens a dialog with a search field instead of a dropdown.
 
 ### Fixed
 
+- Linking a new device no longer disconnects the others.
 - Linking and syncing work with your own signaling and STUN servers when you have no TURN server.
 
 ## 1.15.0 - 2026-12-10

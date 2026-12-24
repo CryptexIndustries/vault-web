@@ -425,8 +425,8 @@ export default function LinkingDevices() {
                                                 and choose{" "}
                                                 <strong>Use invitation</strong>.
                                                 You can also choose{" "}
-                                                <strong>Manage</strong>, then{" "}
-                                                <strong>Link</strong> and{" "}
+                                                <strong>Linked Devices</strong>,
+                                                then <strong>Link</strong> and{" "}
                                                 <strong>
                                                     Receive invitation
                                                 </strong>
@@ -588,18 +588,29 @@ export default function LinkingDevices() {
             </DocSection>
             <DocSection id="sync" title="Sync your changes">
                 <p>
-                    New links connect automatically and sync after connecting.
-                    Open and unlock both vaults so they can exchange changes.
-                    The web app can sync in a background tab. If you use the
-                    extension, keep its popup open while syncing.
+                    Linked devices sync by default when they connect and when
+                    you save changes. Keep both vaults open and unlocked. The
+                    web app can sync in a background tab. On mobile, keep the
+                    app in the foreground.
                 </p>
                 <p>
-                    In the web vault, choose <strong>Manage</strong> beside
-                    <strong> Linked Devices</strong> and select the other
-                    device. Check that <strong>Last successful sync</strong>{" "}
-                    updates. If automatic connection is off, use{" "}
-                    <strong>Connect</strong>. Once connected,{" "}
-                    <strong>Sync now</strong> lets you start a sync manually.
+                    In the browser extension, keep the popup or vault tab open.
+                    Select the connection status to turn{" "}
+                    <strong>Sync automatically</strong> on or off.
+                </p>
+                <p>
+                    To update all connected devices, choose{" "}
+                    <strong>Sync all</strong>. On the web, select the circular
+                    arrows beside <strong>Linked Devices</strong>. If your phone
+                    links two other devices, keep its vault open too. It passes
+                    changes between them when automatic sync is on.
+                </p>
+                <p>
+                    To sync one device on the web, open{" "}
+                    <strong>Linked Devices</strong> and select the device.
+                    Choose <strong>Connect</strong> if automatic connection is
+                    off, then <strong>Sync now</strong>. Check that{" "}
+                    <strong>Last successful sync</strong> updates.
                 </p>
                 <DocScreenshot
                     src="/images/walkthrough/sync.png"
@@ -613,13 +624,13 @@ export default function LinkingDevices() {
                     sidebar, or press and hold its row on a touch screen. Choose{" "}
                     <strong>Edit name and sync settings</strong> to change{" "}
                     <strong>Connect automatically</strong>,
-                    <strong> Sync after connecting</strong>, or
+                    <strong> Sync automatically</strong>, or
                     <strong> Disconnect after inactivity</strong>.
                 </p>
             </DocSection>
             <DocSection id="manage" title="Manage devices and links">
                 <p>
-                    Choose <strong>Manage</strong> beside Linked Devices, or
+                    Choose <strong>Linked Devices</strong> in the sidebar, or
                     open the <strong>Devices</strong> tab in Account. Selecting
                     a device in the sidebar, or choosing{" "}
                     <strong>View details</strong> in its menu, opens the same
@@ -691,7 +702,7 @@ export default function LinkingDevices() {
                                 ? "Web application: select a device to see its connection status and last successful sync."
                                 : deviceView === "list"
                                   ? "Web application: search by device name or ID and filter the device list."
-                                  : "Web application: configure automatic connection, sync after connecting, and idle disconnection."
+                                  : "The web app can connect and sync automatically, then disconnect after a period of inactivity."
                         }
                     />
                 </div>

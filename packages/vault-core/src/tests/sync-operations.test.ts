@@ -1,12 +1,39 @@
 /** @jest-environment node */
-import { expect, it } from "@jest/globals";
+import { expect, it, jest } from "@jest/globals";
 import { SyncItemType } from "../proto/vault";
 import {
     applyReceivedSyncDirectories,
     getSyncVersionVectors,
     selectSyncItems,
+    watchSyncRecords,
 } from "../sync-operations";
-import { Directory, Vault, VaultCredential } from "../vault-utils/vault";
+import {
+    Directory,
+    LinkedDevice,
+    Vault,
+    VaultCredential,
+} from "../vault-utils/vault";
+
+it("syncs record edits and re-enabled links without looping on last-sync writes", () => {
+    const vault = new Vault();
+    const device = new LinkedDevice("Phone", "id", "sign", "kem");
+    vault.LinkedDevices.Devices.push(device);
+    const changed = jest.fn();
+    const observe = watchSyncRecords(() => vault, changed);
+    device.LastSync = new Date().toISOString();
+    observe();
+    device.AutoSync = false;
+    observe();
+    expect(changed).not.toHaveBeenCalled();
+    device.AutoSync = true;
+    observe();
+    const credential = new VaultCredential();
+    vault.Credentials.push(credential);
+    observe();
+    credential.Deleted = true;
+    observe();
+    expect(changed).toHaveBeenCalledTimes(3);
+});
 
 it("selects requested types in vault order and includes tombstones without credential secrets in vectors", () => {
     const vault = new Vault();

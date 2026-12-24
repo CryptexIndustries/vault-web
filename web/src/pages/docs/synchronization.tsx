@@ -133,11 +133,11 @@ export default function Synchronization() {
 
             <DocSection id="exchange" title="Record exchange">
                 <p>
-                    The initiating peer sends <code>SyncHello</code> with
-                    summaries of its credentials and directories. The other peer
-                    returns its summaries in <code>SyncHelloEcho</code>. Each
-                    side independently compares the remote summaries with its
-                    local records.
+                    The first device sends its record summaries in{" "}
+                    <code>SyncHello</code>. The second device requests and saves
+                    the records it needs, then returns its own summaries in{" "}
+                    <code>SyncHelloEcho</code>. The first device uses those
+                    summaries to request changes.
                 </p>
                 <p>
                     A <code>SyncDataRequest</code> identifies the records needed
@@ -153,17 +153,14 @@ export default function Synchronization() {
                 </p>
                 <h3>What completion means</h3>
                 <p>
-                    Each device records completion after saving the records it
-                    requested, or after comparing summaries and finding nothing
-                    it needs to request. A failed local save does not advance
-                    that device's last-sync status.
+                    After saving the records it requested, the first device
+                    sends <code>SyncSaved</code>. If neither device needs any
+                    records, they can confirm immediately. A failed transfer or
+                    save leaves that sync unconfirmed.
                 </p>
                 <p>
-                    Completion describes that device's comparison with one peer
-                    at that time. It is not an acknowledgement that the peer has
-                    saved changes sent in the other direction, or that every
-                    linked device has received them. Later edits require another
-                    exchange.
+                    Older app versions can exchange records but cannot confirm a
+                    save. Update both devices to see a confirmed sync.
                 </p>
             </DocSection>
 
@@ -232,11 +229,18 @@ export default function Synchronization() {
 
             <DocSection id="many-devices" title="Three or more devices">
                 <p>
-                    Sync is pairwise, not a broadcast transaction. If device A
-                    syncs with B while C is offline, C remains unchanged. Later,
-                    B can carry the winning records to C, or A can sync with C
-                    directly. A change has reached every device only after a
-                    chain of successful pairwise sessions covers them all.
+                    If a laptop and tablet are both linked to your phone, the
+                    phone passes changes between them while all three vaults are
+                    open, unlocked and connected. With automatic sync on, an
+                    offline device catches up when it reconnects.
+                </p>
+                <p>
+                    <strong>Sync all</strong> updates your connected devices.
+                    Each device passes the request on to other devices with
+                    automatic sync enabled. If the tablet sends a change after
+                    the phone has synced with the laptop, the phone sends that
+                    change back to the laptop. Use <strong>Sync now</strong>
+                    for a single link.
                 </p>
                 <p>
                     When several devices edit the same record before meeting,

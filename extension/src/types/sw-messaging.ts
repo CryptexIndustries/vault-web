@@ -4,9 +4,17 @@ import type {
     ItemType,
     PasskeyData,
     AdditionalKeyProtectionKind,
+    Vault,
 } from "@cryptex-industries/vault-core/proto";
 import { type CredentialDraftFormSchemaType } from "@cryptex-industries/vault-core/vault-utils/vault";
 import type { LogEntry } from "@/utils/logging";
+
+export const UNLOCKED_VAULT_KEY = "UV";
+
+// Session storage holds agent keys as base64 because JSON cannot store typed arrays.
+export type SessionVault = Omit<Vault, "ConnectedAgents"> & {
+    ConnectedAgents?: unknown;
+};
 
 export enum MessageType {
     GetState = 0,

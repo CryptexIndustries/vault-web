@@ -6,6 +6,7 @@ Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the
 
 ### Changed
 
+- Connected devices can now sync changes automatically through your phone, even if they aren't linked directly to each other.
 - Tap + on the Devices tab and choose Online Services or your own servers. The app creates the invitation right away. Name the other device after it receives your vault.
 - The gear next to + opens Connection settings so you can add your servers before linking.
 - If linking fails, the app explains why and tells you whether to retry, change the connection or create a new invitation.
@@ -15,6 +16,8 @@ Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the
 
 ### Fixed
 
+- "Sync all" now brings connected devices up to date in one tap. Devices that synced first used to miss changes from the others.
+- The app no longer shows "Synced" before the other device saves your changes.
 - The app stays responsive while it prepares an invitation, checks the 12 words, unlocks a vault or creates a password-protected share link.
 - Linking and syncing work with your own signaling and STUN servers when you have no TURN server.
 - After a link through Online Services fails, the receiving phone asks for a new invitation instead of retrying the cancelled one.

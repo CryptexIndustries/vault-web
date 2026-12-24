@@ -168,22 +168,15 @@ export class SynchronizationEnvelope
     }
 
     public static async deserialize(data: ArrayBuffer) {
-        let decoded: VaultUtilTypes.SyncPlaintextMessage;
+        let message: VaultUtilTypes.SyncPlaintextMessage;
         try {
-            decoded = VaultUtilTypes.SyncPlaintextMessage.decode(
+            message = VaultUtilTypes.SyncPlaintextMessage.decode(
                 new Uint8Array(data),
             );
         } catch {
             return err("SYNC_ENVELOPE_DESERIALIZATION_FAILED");
         }
 
-        const message: VaultUtilTypes.SyncPlaintextMessage = {
-            ID: decoded.ID,
-            Command: decoded.Command,
-            Payload: decoded.Payload,
-        };
-
-        // Based on the command, deserialize the payload
         switch (message.Command) {
             case VaultUtilTypes.VaultItemSynchronizationMessageCommand
                 .SyncHello:
@@ -243,6 +236,15 @@ export class SynchronizationEnvelope
                 } catch {
                     return err("SYNC_DATA_RESPONSE_DESERIALIZATION_FAILED");
                 }
+            case VaultUtilTypes.VaultItemSynchronizationMessageCommand
+                .SyncSaved:
+            case VaultUtilTypes.VaultItemSynchronizationMessageCommand
+                .SyncFailed:
+                return ok({
+                    id: message.ID,
+                    command: message.Command,
+                    data: null,
+                });
             default:
                 return err("SYNC_INVALID_COMMAND");
         }
@@ -252,7 +254,7 @@ export class SynchronizationEnvelope
         return VaultUtilTypes.SynchronizationEnvelope.encode(instance).finish();
     }
 
-    private static async encodeEnvelope(
+    public static async encodeEnvelope(
         envelopeID: string,
         command: VaultUtilTypes.VaultItemSynchronizationMessageCommand,
         payload: Uint8Array,
@@ -272,9 +274,13 @@ export class SynchronizationEnvelope
         shareLinkVersionVectors: VaultUtilTypes.VersionVector[] = [],
         connectedAgentVersionVectors: VaultUtilTypes.VersionVector[] = [],
         backupDestinationVersionVectors: VaultUtilTypes.VersionVector[] = [],
+        options: { automatic?: boolean; syncAllID?: string } = {},
+        envelopeID = ulid(),
     ) {
-        const envelopeID = ulid();
         const payload = VaultUtilTypes.SyncHelloMessage.encode({
+            RequestReceipt: true,
+            Automatic: options.automatic ?? false,
+            SyncAllID: options.syncAllID ?? "",
             CredentialVersionVectors: credentialVersionVectors,
             DirectoryVersionVectors: directoryVersionVectors,
             ShareLinkVersionVectors: shareLinkVersionVectors,
@@ -299,9 +305,11 @@ export class SynchronizationEnvelope
         shareLinkVersionVectors: VaultUtilTypes.VersionVector[] = [],
         connectedAgentVersionVectors: VaultUtilTypes.VersionVector[] = [],
         backupDestinationVersionVectors: VaultUtilTypes.VersionVector[] = [],
+        envelopeID = ulid(),
+        incomplete = false,
     ) {
-        const envelopeID = ulid();
         const payload = VaultUtilTypes.SyncHelloEchoMessage.encode({
+            Incomplete: incomplete,
             CredentialVersionVectors: credentialVersionVectors,
             DirectoryVersionVectors: directoryVersionVectors,
             ShareLinkVersionVectors: shareLinkVersionVectors,
@@ -322,8 +330,8 @@ export class SynchronizationEnvelope
 
     public static async createSyncDataRequestMessage(
         items: VaultUtilTypes.SyncItemReference[],
+        envelopeID = ulid(),
     ) {
-        const envelopeID = ulid();
         const payload = VaultUtilTypes.SyncDataRequestMessage.encode({
             Items: items,
         }).finish();

@@ -15,6 +15,7 @@ import {
     applyReceivedSyncDirectories,
     getSyncVersionVectors,
     selectSyncItems,
+    watchSyncRecords,
 } from "@cryptex-industries/vault-core/sync-operations";
 import { VaultMetadata } from "@/app_lib/vault-utils/storage";
 import {
@@ -23,7 +24,8 @@ import {
 } from "@cryptex-industries/vault-core/synchronization";
 import { WebRTCStatus } from "@cryptex-industries/vault-core/synchronization-utils";
 import { uiLog } from "@/utils/logging";
-import { vaultGet } from "@/utils/atoms";
+import { vaultGet, vaultStore, unlockedVaultAtom } from "@/utils/atoms";
+import { addVaultLockListener } from "@/utils/vault-lock-listeners";
 import { persistVaultMutation } from "@/utils/vault-mutations";
 
 const fallbackVaultMetadataKeys = new WeakMap<VaultMetadata, string>();
@@ -57,6 +59,35 @@ export function getVaultMetadataLifecycleKey(
     return fallbackKey;
 }
 
+export function canKeepDeviceConnection(
+    device: VaultUtilTypes.LinkedDevice,
+    previous: VaultUtilTypes.LinkedDevices,
+    current: VaultUtilTypes.LinkedDevices,
+) {
+    const next = current.Devices.find((link) => link.ID === device.ID);
+    if (!next) return false;
+    const connection = (
+        link: VaultUtilTypes.LinkedDevice,
+        config: VaultUtilTypes.LinkedDevices,
+    ) =>
+        JSON.stringify([
+            link.SyncID,
+            link.RemoteSyncPublicKey,
+            link.RemoteSyncKemPublicKey,
+            link.SignalingServerID,
+            config.SignalingServers.find(
+                (server) => server.ID === link.SignalingServerID,
+            ),
+            config.STUNServers.filter((server) =>
+                link.STUNServerIDs.includes(server.ID),
+            ),
+            config.TURNServers.filter((server) =>
+                link.TURNServerIDs.includes(server.ID),
+            ),
+        ]);
+    return connection(device, previous) === connection(next, current);
+}
+
 export function shouldAutoReconnectAfterWebRTCStatus(
     device: Pick<VaultUtilTypes.LinkedDevice, "AutoConnect">,
     connectionState: WebRTCStatus,
@@ -85,7 +116,6 @@ export const createVaultOperations = (): VaultOperations => {
             connectedAgents: VaultUtilTypes.ConnectedAgent[],
             backupDestinations: VaultUtilTypes.BackupDestination[],
         ) => {
-            const toastId = toast.loading("Updating vault data...");
             const mutationResult = await persistVaultMutation(
                 "synchronization.apply",
                 async (currentVault) => {
@@ -207,17 +237,11 @@ export const createVaultOperations = (): VaultOperations => {
                 toast.error(
                     "An error occurred while saving the vault data after synchronization. Please check the logs for more information.",
                     {
-                        id: toastId,
                         duration: 3000,
                     },
                 );
                 throw new Error(mutationResult.error);
             }
-
-            toast.success("Vault data saved.", {
-                id: toastId,
-                duration: 3000,
-            });
         },
         getSynchronizationConfig: async () => vaultGet().LinkedDevices,
         getSyncSigningPublicKey: async () => {
@@ -260,18 +284,24 @@ export function useSyncConnectionController(
 ) {
     const vaultMetadataLifecycleKey =
         getVaultMetadataLifecycleKey(vaultMetadata);
-    const syncConnectionControllerEntry = useMemo(
-        () => ({
-            key: vaultMetadataLifecycleKey,
-            controller: createSyncConnectionController(),
-        }),
-        [vaultMetadataLifecycleKey],
-    );
-    const syncConnectionController = syncConnectionControllerEntry.controller;
+    const syncConnectionController = useMemo(createSyncConnectionController, [
+        vaultMetadataLifecycleKey,
+    ]);
 
     useEffect(() => {
         syncConnectionController.init();
+        const removeLockListener = addVaultLockListener({
+            lockStarted: () => syncConnectionController.teardown(),
+        });
+        const unsubscribe = vaultStore.sub(
+            unlockedVaultAtom,
+            watchSyncRecords(vaultGet, () =>
+                syncConnectionController.recordsChanged(),
+            ),
+        );
         return () => {
+            removeLockListener();
+            unsubscribe();
             syncConnectionController.teardown();
         };
     }, [syncConnectionController]);

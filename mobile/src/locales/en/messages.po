@@ -8775,13 +8775,13 @@ msgstr "Sync {deviceName}"
 msgid "Sync {name}"
 msgstr "Sync {name}"
 
-#: src/components/devices/device-connection-settings.tsx
-msgid "Sync after connecting"
-msgstr "Sync after connecting"
-
 #: src/components/unlocked/unlocked-ui.tsx
 msgid "Sync all ({connectedCount})"
 msgstr "Sync all ({connectedCount})"
+
+#: src/components/devices/device-connection-settings.tsx
+msgid "Sync automatically"
+msgstr "Sync automatically"
 
 #: app/(app)/devices/connectivity/index.tsx
 msgid "Sync connection"

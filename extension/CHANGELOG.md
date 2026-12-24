@@ -6,12 +6,18 @@ Each `extension-vX.Y.Z` release and the Extension tab of the changelog page show
 
 ### Added
 
+- The extension now syncs saved changes automatically while the popup or vault tab is open.
 - The browser's right-click menu on website text fields opens the password generator. Where it can't open beside the field, the extension's popup opens instead.
 - Right-click a credential or a shared link to open its actions. The "..." button opens the same menu. "j" and "k" move down and up, "h" closes it, and each item shows its own shortcut letter.
 - Move a credential to another directory from its menu, in a dialog with a search field.
 
+### Changed
+
+- "Sync all" updates every connected device. The old "Sync now" button only updated the first device in the list.
+
 ### Fixed
 
+- The extension no longer reports a successful sync if the other device fails to save your changes.
 - Linking and syncing work with your own signaling and STUN servers when you have no TURN server.
 - A new passkey sign-in no longer disappears from the popup when an earlier one finishes at the same moment. This was rare.
 

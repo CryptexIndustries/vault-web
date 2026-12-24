@@ -425,7 +425,10 @@ describe("SyncConnectionController orchestration", () => {
         controller.transmitSyncHello("device-1");
         expect(sync.transmitSyncHello).not.toHaveBeenCalled();
 
-        const dataChannel = { send: jest.fn() } as unknown as RTCDataChannel;
+        const dataChannel = {
+            readyState: "open",
+            send: jest.fn(),
+        } as unknown as RTCDataChannel;
         injectInternalState(controller, {
             webRTConnections: new Map([
                 [
@@ -441,6 +444,8 @@ describe("SyncConnectionController orchestration", () => {
         expect(sync.transmitSyncHello).toHaveBeenCalledWith(
             "device-1",
             dataChannel,
+            expect.objectContaining({ automatic: false }),
+            expect.any(Function),
         );
     });
 
@@ -1138,10 +1143,9 @@ describe("SyncConnectionController orchestration", () => {
                 TURNServerIDs: [],
             } as unknown as VaultUtilTypes.LinkedDevice;
 
-            const linkedDevices = {
-                STUNServers: [],
-                TURNServers: [],
-            } as unknown as VaultUtilTypes.LinkedDevices;
+            const linkedDevices = await vaultOps.getSynchronizationConfig();
+            linkedDevices.Devices = [device];
+            vaultOps.getSynchronizationConfig.mockResolvedValue(linkedDevices);
 
             await (
                 controller as unknown as {
@@ -1179,6 +1183,7 @@ describe("SyncConnectionController orchestration", () => {
                 onclose: null as ((e: Event) => void) | null,
                 onerror: null as ((e: Event) => void) | null,
                 onmessage: null as ((e: MessageEvent) => void) | null,
+                readyState: "connecting",
                 label: "remote-data-channel",
                 send: jest.fn(),
                 close: jest.fn(),
@@ -1204,9 +1209,7 @@ describe("SyncConnectionController orchestration", () => {
                     ],
                 ]),
             });
-            const transmitSyncHello = jest
-                .spyOn(controller, "transmitSyncHello")
-                .mockImplementation(() => undefined);
+            remoteDataChannel.readyState = "open";
             (remoteDataChannel.onopen as unknown as (e: Event) => void)(
                 new Event("open"),
             );
@@ -1216,14 +1219,14 @@ describe("SyncConnectionController orchestration", () => {
                 }
             )._webRTConnections.get("device-1");
             expect(trackedConn?.dataChannel).toBe(remoteDataChannel);
-            expect(transmitSyncHello).toHaveBeenCalledWith("device-1");
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            expect(vaultOps.getCredentialVersionVectors).toHaveBeenCalled();
 
-            transmitSyncHello.mockClear();
+            vaultOps.getCredentialVersionVectors.mockClear();
             device.AutoSync = false;
-            (remoteDataChannel.onopen as unknown as (e: Event) => void)(
-                new Event("open"),
-            );
-            expect(transmitSyncHello).not.toHaveBeenCalled();
+            fakePeer.ondatachannel!({ channel: { ...remoteDataChannel } });
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            expect(vaultOps.getCredentialVersionVectors).not.toHaveBeenCalled();
 
             // onclose should set WebRTCStatus to Disconnected and broadcast.
             const handler = jest.fn();

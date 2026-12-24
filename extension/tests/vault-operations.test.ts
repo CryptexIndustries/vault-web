@@ -145,6 +145,19 @@ describe("sync save acknowledgement", () => {
         }
     });
 
+    it("rejects sync reads when the vault locks", async () => {
+        jest.mocked(decryptResponseEnvelope).mockResolvedValue({
+            ok: true,
+            payload: { ok: false, error: "VAULT_NOT_UNLOCKED" },
+        });
+        const vault = ops();
+        const item = VaultUtilTypes.SyncItemReference.create({ ID: "entry" });
+        await expect(vault.getCredentialVersionVectors()).rejects.toThrow(
+            "Could not read",
+        );
+        await expect(vault.getItems([item])).rejects.toThrow("Could not read");
+    });
+
     it("rejects background save failure without refreshing credentials", async () => {
         jest.mocked(decryptResponseEnvelope).mockResolvedValueOnce({
             ok: true,

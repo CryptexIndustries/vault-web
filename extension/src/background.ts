@@ -1,7 +1,7 @@
 import * as Storage from "@/app_lib/vault-utils/storage";
 import * as Vault from "@cryptex-industries/vault-core/vault-utils/vault";
 import "./vault-core-runtime";
-import { MessageType } from "./types/sw-messaging";
+import { MessageType, UNLOCKED_VAULT_KEY } from "./types/sw-messaging";
 import type {
     AttachPasskeyRequest,
     EncryptedEnvelope,
@@ -9,6 +9,7 @@ import type {
     GetSecurityBackupJobResponse,
     LiteCredential,
     PlaintextEnvelope,
+    SessionVault,
     VaultSecurityMutationResponse,
     VaultSecurityStateResponse,
 } from "./types/sw-messaging";
@@ -37,7 +38,10 @@ import {
     visibleBackupDestinations,
 } from "@cryptex-industries/vault-core/vault-utils/backup-destinations";
 import { S3Error } from "@cryptex-industries/vault-core/vault-utils/s3-client";
-import { getSyncVersionVectors } from "@cryptex-industries/vault-core/sync-operations";
+import {
+    getSyncVersionVectors,
+    selectSyncItems,
+} from "@cryptex-industries/vault-core/sync-operations";
 import { KeyDerivationConfig_Argon2ID } from "@cryptex-industries/vault-core/vault-utils/encryption";
 import {
     hasMlDsaSeed,
@@ -145,7 +149,6 @@ import {
 } from "./background/vault-security-service";
 
 const UNLOCKED_VAULT_METADATA_KEY = "UVM";
-const UNLOCKED_VAULT_KEY = "UV";
 const ACTIVE_VAULT_DB_INDEX_KEY = "AVI";
 
 const backupBlobStore = createIndexedDbBackupBlobStore();
@@ -1177,86 +1180,16 @@ async function processMessageUncoordinated(
                     };
                 }
 
-                const credentialIDs = new Set(
-                    payload.items
-                        .filter(
-                            (item: VaultUtilTypes.SyncItemReference) =>
-                                item.Type ===
-                                VaultUtilTypes.SyncItemType.CredentialItem,
-                        )
-                        .map(
-                            (item: VaultUtilTypes.SyncItemReference) => item.ID,
-                        ),
-                );
-                const directoryIDs = new Set(
-                    payload.items
-                        .filter(
-                            (item: VaultUtilTypes.SyncItemReference) =>
-                                item.Type ===
-                                VaultUtilTypes.SyncItemType.DirectoryItem,
-                        )
-                        .map(
-                            (item: VaultUtilTypes.SyncItemReference) => item.ID,
-                        ),
-                );
-                const credentials = vault.Credentials.filter((credential) =>
-                    credentialIDs.has(credential.ID),
-                );
-                const directories = vault.Directories.filter((directory) =>
-                    directoryIDs.has(directory.ID),
-                );
-                const shareLinkIDs = new Set(
-                    payload.items
-                        .filter(
-                            (item: VaultUtilTypes.SyncItemReference) =>
-                                item.Type ===
-                                VaultUtilTypes.SyncItemType.ShareLinkItem,
-                        )
-                        .map(
-                            (item: VaultUtilTypes.SyncItemReference) => item.ID,
-                        ),
-                );
-                const shareLinks = (vault.ShareLinks ?? []).filter(
-                    (shareLink) => shareLinkIDs.has(shareLink.ID),
-                );
-                const connectedAgentIDs = new Set(
-                    payload.items
-                        .filter(
-                            (item: VaultUtilTypes.SyncItemReference) =>
-                                item.Type ===
-                                VaultUtilTypes.SyncItemType.ConnectedAgentItem,
-                        )
-                        .map(
-                            (item: VaultUtilTypes.SyncItemReference) => item.ID,
-                        ),
-                );
-                const connectedAgents = connectedAgentsToTransport(
-                    (vault.ConnectedAgents ?? []).filter((agent) =>
-                        connectedAgentIDs.has(agent.ID),
-                    ),
-                );
-                const backupDestinationIDs = new Set(
-                    payload.items
-                        .filter(
-                            (item: VaultUtilTypes.SyncItemReference) =>
-                                item.Type ===
-                                VaultUtilTypes.SyncItemType
-                                    .BackupDestinationItem,
-                        )
-                        .map(
-                            (item: VaultUtilTypes.SyncItemReference) => item.ID,
-                        ),
-                );
+                const items = selectSyncItems(vault, payload.items);
                 return {
                     ok: true,
-                    credentials,
-                    directories,
-                    shareLinks,
-                    connectedAgents,
-                    backupDestinations: (vault.BackupDestinations ?? []).filter(
-                        (destination) =>
-                            backupDestinationIDs.has(destination.ID),
+                    credentials: items.Credentials,
+                    directories: items.Directories,
+                    shareLinks: items.ShareLinks,
+                    connectedAgents: connectedAgentsToTransport(
+                        items.ConnectedAgents,
                     ),
+                    backupDestinations: items.BackupDestinations,
                 };
             }
             case MessageType.SyncGetVersionVectors: {
@@ -2179,12 +2112,6 @@ async function ensureActiveKeyPair(): Promise<void> {
         throw error;
     }
 }
-
-// chrome.storage.session stores JSON, which can't hold the Uint8Array keys in
-// ConnectedAgents. They are kept as base64 protobuf and restored on read.
-type SessionVault = Omit<VaultUtilTypes.Vault, "ConnectedAgents"> & {
-    ConnectedAgents?: unknown;
-};
 
 // Reading the whole vault from chrome.storage.session takes tens of
 // milliseconds, and opening the popup alone sends several requests that each

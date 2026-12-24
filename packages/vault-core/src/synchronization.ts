@@ -1,5 +1,6 @@
 import Pusher, { type Channel } from "pusher-js";
 import { ulid } from "ulidx";
+import { shouldAcceptVersionedRecord } from "./vault-utils/vault";
 import {
     createIceCandidateDiscovery,
     type IceCandidateDiscovery,
@@ -10,6 +11,10 @@ import { constructSyncPresenceChannelName } from "./presence";
 import { authorizePresenceChannel } from "./pusher-auth";
 import { getVaultCoreRuntime } from "./runtime";
 import * as VaultUtilTypes from "./proto/vault";
+import {
+    VaultItemSynchronizationMessageCommand as Command,
+    SyncItemType,
+} from "./proto/vault";
 import {
     // ManualConflictResolutionDialogData,
     SignalingServerMessageType,
@@ -145,9 +150,24 @@ export type InitWebRTCOptions = {
 
 const constructSyncChannelName = constructSyncPresenceChannelName;
 
-const MAX_PENDING_SYNC_DATA_REQUESTS_PER_DEVICE = 32;
-const PENDING_SYNC_DATA_REQUEST_TTL_MS = 2 * 60 * 1000;
+const MAX_SYNC_ROUNDS_PER_DEVICE = 32;
+const SYNC_TIMEOUT_MS = 45_000;
 const SYNC_SESSION_ACCEPT_TIMEOUT_MS = 15_000;
+
+export type SyncQueueResult = "Queued" | "Syncing" | "Synced" | "Failed";
+type SyncOutcome = "synced" | "incomplete" | "failed";
+
+type SyncRound = {
+    stage: "echo" | "comparing" | "requested" | "receipt";
+    responder: boolean;
+    confirmedProtocol: boolean;
+    incomplete?: boolean;
+    syncAllID?: string;
+    requested?: Map<string, VaultUtilTypes.VersionVector>;
+    timeout: ReturnType<typeof setTimeout>;
+    forwardUntil: number;
+    finish?: (outcome: SyncOutcome) => void;
+};
 
 function createReadySignal(): {
     promise: Promise<void>;
@@ -372,6 +392,12 @@ export class SyncConnectionController {
     private _connectAttempts = new Map<string, Promise<boolean>>();
     private _missingSyncIdLogged = new Set<string>();
     private _syncOnOpen = new Set<string>();
+    private changeTimer?: ReturnType<typeof setTimeout>;
+    private readonly syncAllParents = new Map<string, string | null>();
+    private readonly automatic = new Map<string, Promise<SyncOutcome>>();
+    private readonly manual = new Map<string, number>();
+    private readonly deferredSync = new Set<string>();
+    public automaticSync = true;
     // Immutable signaling server event name, over which we transport the signaling data
     private readonly _signalingEventName = "client-private-connection-setup";
 
@@ -435,6 +461,11 @@ export class SyncConnectionController {
         this._lifecycleGeneration += 1;
         this._connectAttempts.clear();
         this._syncOnOpen.clear();
+        clearTimeout(this.changeTimer);
+        this.automatic.clear();
+        this.manual.clear();
+        this.deferredSync.clear();
+        this.syncAllParents.clear();
         syncLog.info("Pausing signaling and WebRTC connections");
 
         // Tear down the signaling servers
@@ -451,7 +482,6 @@ export class SyncConnectionController {
     }
 
     public teardown() {
-        this.pauseConnections();
         this._syncSignalingConnectionEventHandlers.forEach(
             (handlers, serverID) => {
                 handlers.forEach((_, uniqueID) => {
@@ -465,6 +495,7 @@ export class SyncConnectionController {
             this.removeSyncWebRTCHandler(id);
         });
         this._syncWebRTCEventHandlers.clear();
+        this.pauseConnections();
 
         syncLog.info("SyncConnectionController torn down");
     }
@@ -866,7 +897,11 @@ export class SyncConnectionController {
                 signalingChannel.unsubscribe();
                 signalingChannel.unbind();
 
-                newWebRTCStatus = WebRTCStatus.Connected;
+                newWebRTCStatus =
+                    this._webRTConnections.get(device.ID)?.dataChannel
+                        ?.readyState === "open"
+                        ? WebRTCStatus.Connected
+                        : WebRTCStatus.Connecting;
             } else if (webRTC.connectionState === "connecting") {
                 newWebRTCStatus = WebRTCStatus.Connecting;
             } else if (webRTC.connectionState === "disconnected") {
@@ -950,15 +985,21 @@ export class SyncConnectionController {
 
                 // Save the data channel in the WebRTC connections map
                 const currentConnection = this._webRTConnections.get(device.ID);
-                if (currentConnection) {
-                    currentConnection.dataChannel = dataChannel;
-                    this._webRTConnections.set(device.ID, currentConnection);
-                }
+                if (
+                    currentConnection?.connection !== webRTC ||
+                    currentConnection.dataChannel === dataChannel
+                )
+                    return;
+                currentConnection.dataChannel = dataChannel;
+                this._webRTCStatus.set(device.ID, WebRTCStatus.Connected);
+                this.broadcastWebRTCConnectionEvent(
+                    device.ID,
+                    WebRTCStatus.Connected,
+                );
 
                 const requested = this._syncOnOpen.delete(device.ID);
-                if (requested || device.AutoSync) {
-                    this.transmitSyncHello(device.ID);
-                }
+                if (requested) this.transmitSyncHello(device.ID);
+                else void this.startAutomaticSync(device.ID);
             };
 
         const dataChannelOnClose = () => (_event: Event) => {
@@ -1037,6 +1078,8 @@ export class SyncConnectionController {
             dataChannel.onclose = dataChannelOnClose();
             dataChannel.onerror = dataChannelOnError();
             dataChannel.onmessage = dataChannelOnMessage(dataChannel);
+            if (dataChannel.readyState === "open")
+                dataChannelOnOpen(dataChannel)(event);
         };
 
         // Create a data channel - will be used if we're the first to create it
@@ -1455,37 +1498,184 @@ export class SyncConnectionController {
     }
 
     public transmitSyncHello(deviceID: string) {
-        // Get the WebRTC connection for the device
-        const webRTC = this._webRTConnections.get(deviceID);
+        void this.exchange(deviceID);
+    }
 
-        // If there is no WebRTC connection, we can't do anything
-        if (!webRTC) {
-            webrtcLog.warn(`No WebRTC connection for sync hello`, {
-                deviceId: deviceID,
-            });
-
-            return;
-        }
-
-        // Get the WebRTC data channel
-        const dataChannel = webRTC.dataChannel;
-        if (!dataChannel) {
-            webrtcLog.warn(`No data channel available for sync hello`, {
-                deviceId: deviceID,
-            });
-
-            return;
-        }
-
-        void this._vaultItemSynchronization
-            .transmitSyncHello(deviceID, dataChannel)
-            .catch((error) => {
-                syncLog.warn("Could not start synchronization", {
-                    deviceId: deviceID,
-                    error,
+    private exchange(
+        deviceID: string,
+        automatic = false,
+        syncAllID?: string,
+    ): Promise<SyncOutcome> {
+        const channel = this._webRTConnections.get(deviceID)?.dataChannel;
+        if (channel?.readyState !== "open") return Promise.resolve("failed");
+        return new Promise<SyncOutcome>((resolve) => {
+            void this._vaultItemSynchronization
+                .transmitSyncHello(
+                    deviceID,
+                    channel,
+                    { automatic, syncAllID },
+                    resolve,
+                )
+                .catch((error) => {
+                    syncLog.warn("Could not start synchronization", {
+                        deviceId: deviceID,
+                        error,
+                    });
+                    this.broadcastWebRTCSyncErrorEvent(deviceID);
+                    resolve("failed");
                 });
-                this.broadcastWebRTCSyncErrorEvent(deviceID);
-            });
+        });
+    }
+
+    public async autoSyncEnabled(deviceID: string) {
+        const config = await this._vaultOperations.getSynchronizationConfig();
+        return (
+            this.automaticSync &&
+            config.Devices.some(
+                (device) => device.ID === deviceID && device.AutoSync,
+            )
+        );
+    }
+
+    public recordsChanged() {
+        clearTimeout(this.changeTimer);
+        if (!this._webRTConnections.size) return;
+        this.changeTimer = setTimeout(() => {
+            for (const id of this._webRTConnections.keys()) {
+                void this.startAutomaticSync(id);
+            }
+        }, 400);
+    }
+
+    private async startAutomaticSync(id: string) {
+        const generation = this._lifecycleGeneration;
+        try {
+            const previous = this.automatic.get(id);
+            if (previous) await previous;
+            if (generation !== this._lifecycleGeneration) return;
+            if (!(await this.autoSyncEnabled(id))) return;
+            if (
+                generation !== this._lifecycleGeneration ||
+                this.automatic.has(id)
+            )
+                return;
+            if (this.manual.has(id)) {
+                this.deferredSync.add(id);
+                return;
+            }
+            const pending = this.exchange(id, true);
+            this.automatic.set(id, pending);
+            await pending;
+            if (this.automatic.get(id) === pending) this.automatic.delete(id);
+        } catch (error) {
+            syncLog.warn("Automatic sync failed", { deviceId: id, error });
+        }
+    }
+
+    public async forwardSyncAll(syncAllID: string, source: string) {
+        if (syncAllID.length !== 26 || !this.automaticSync) return true;
+        // Only the first sender can revisit this branch without creating a cycle.
+        const parent = this.syncAllParents.get(syncAllID);
+        if (parent !== undefined && parent !== source) return true;
+        this.rememberSyncAll(syncAllID, source);
+        const generation = this._lifecycleGeneration;
+        const config = await this._vaultOperations.getSynchronizationConfig();
+        if (generation !== this._lifecycleGeneration) return false;
+        const ids = config.Devices.filter(
+            (device) =>
+                device.ID !== source &&
+                device.AutoSync &&
+                this._webRTConnections.get(device.ID)?.dataChannel
+                    ?.readyState === "open",
+        ).map((device) => device.ID);
+        const results = await this.syncConnected(ids, { forward: syncAllID });
+        return ids.every((id) => results.get(id));
+    }
+
+    private rememberSyncAll(id: string, parent: string | null) {
+        this.syncAllParents.set(id, parent);
+        if (this.syncAllParents.size > 128)
+            this.syncAllParents.delete(
+                this.syncAllParents.keys().next().value!,
+            );
+    }
+
+    public async syncConnected(
+        deviceIDs: string[],
+        options: {
+            all?: boolean;
+            forward?: string;
+            stopped?: () => boolean;
+            progress?: (id: string, status: SyncQueueResult) => void;
+        } = {},
+    ) {
+        const generation = this._lifecycleGeneration;
+        const ids = [...new Set(deviceIDs)];
+        let syncAllID = options.forward;
+        if (options.all) {
+            syncAllID = ulid();
+            this.rememberSyncAll(syncAllID, null);
+        }
+        const results = new Map<string, boolean>();
+        const completed = new Map<string, number>();
+        const stopped = () =>
+            generation !== this._lifecycleGeneration || options.stopped?.();
+        const visit = async (id: string) => {
+            if (
+                options.forward &&
+                (!(await this.autoSyncEnabled(id)) || stopped())
+            ) {
+                results.set(id, false);
+                return;
+            }
+            options.progress?.(id, "Syncing");
+            const advertised = this._vaultItemSynchronization.receivedBatches;
+            const outcome = await this.exchange(
+                id,
+                !!options.forward,
+                syncAllID,
+            );
+            const success = outcome === "synced";
+            results.set(id, success);
+            if (outcome !== "failed") completed.set(id, advertised);
+            options.progress?.(id, success ? "Synced" : "Failed");
+        };
+        for (const id of ids)
+            this.manual.set(id, (this.manual.get(id) ?? 0) + 1);
+        try {
+            for (const id of ids) {
+                if (stopped()) break;
+                await visit(id);
+            }
+            // A peer may miss records that arrive during or after its exchange.
+            if (ids.length > 1 && !stopped()) {
+                const latest = this._vaultItemSynchronization.receivedBatches;
+                const revisit = ids.filter(
+                    (id) => completed.has(id) && completed.get(id) !== latest,
+                );
+                for (const id of revisit) options.progress?.(id, "Queued");
+                for (const id of revisit) {
+                    if (stopped()) break;
+                    await visit(id);
+                }
+            }
+        } finally {
+            if (generation !== this._lifecycleGeneration) {
+                results.clear();
+            } else {
+                for (const id of ids) {
+                    const remaining = (this.manual.get(id) ?? 1) - 1;
+                    if (remaining > 0) {
+                        this.manual.set(id, remaining);
+                        continue;
+                    }
+                    this.manual.delete(id);
+                    if (this.deferredSync.delete(id))
+                        void this.startAutomaticSync(id);
+                }
+            }
+        }
+        return results;
     }
 }
 
@@ -1510,12 +1700,10 @@ type SyncSessionState = {
  * Handles vault item synchronization operations using callbacks instead of global state
  */
 class VaultItemSynchronization {
+    public receivedBatches = 0;
     private readonly vaultOps: VaultOperations;
     private readonly context: SyncConnectionController;
-    private readonly pendingSyncDataRequests = new Map<
-        string,
-        Map<string, number>
-    >();
+    private readonly rounds = new Map<string, Map<string, SyncRound>>();
     private readonly syncSessions = new Map<string, SyncSessionState>();
     private readonly outboundSessions = new Map<
         string,
@@ -1551,7 +1739,9 @@ class VaultItemSynchronization {
     }
 
     public resetPeer(linkedDeviceId: string): void {
-        this.pendingSyncDataRequests.delete(linkedDeviceId);
+        for (const id of this.rounds.get(linkedDeviceId)?.keys() ?? []) {
+            this.endRound(linkedDeviceId, id, "failed");
+        }
         this.peerGenerations.set(
             linkedDeviceId,
             (this.peerGenerations.get(linkedDeviceId) ?? 0) + 1,
@@ -1565,63 +1755,160 @@ class VaultItemSynchronization {
         this.outgoingMessages.delete(linkedDeviceId);
     }
 
-    private prunePendingSyncDataRequests(
-        linkedDeviceId: string,
-        now = Date.now(),
-    ): Map<string, number> | undefined {
-        const pending = this.pendingSyncDataRequests.get(linkedDeviceId);
-        if (!pending) {
-            return undefined;
+    private beginRound(
+        deviceID: string,
+        id: string,
+        stage: "echo" | "comparing",
+        confirmedProtocol: boolean,
+        finish?: (outcome: SyncOutcome) => void,
+        syncAllID?: string,
+    ) {
+        const rounds =
+            this.rounds.get(deviceID) ?? new Map<string, SyncRound>();
+        if (rounds.has(id) || rounds.size >= MAX_SYNC_ROUNDS_PER_DEVICE) {
+            finish?.("failed");
+            return;
         }
-
-        for (const [envelopeId, createdAt] of pending) {
-            if (now - createdAt > PENDING_SYNC_DATA_REQUEST_TTL_MS) {
-                pending.delete(envelopeId);
-            }
-        }
-
-        while (pending.size > MAX_PENDING_SYNC_DATA_REQUESTS_PER_DEVICE) {
-            const oldestEnvelopeId = pending.keys().next().value;
-            if (!oldestEnvelopeId) {
-                break;
-            }
-            pending.delete(oldestEnvelopeId);
-        }
-
-        if (pending.size === 0) {
-            this.pendingSyncDataRequests.delete(linkedDeviceId);
-            return undefined;
-        }
-
-        return pending;
+        this.rounds.set(deviceID, rounds);
+        const timeout = setTimeout(() => {
+            this.endRound(deviceID, id, "failed");
+            this.context.broadcastWebRTCSyncErrorEvent(deviceID);
+        }, SYNC_TIMEOUT_MS);
+        const round: SyncRound = {
+            stage,
+            responder: stage === "comparing",
+            confirmedProtocol,
+            finish,
+            timeout,
+            forwardUntil: Date.now() + SYNC_TIMEOUT_MS - 15_000,
+            syncAllID,
+        };
+        rounds.set(id, round);
+        return round;
     }
 
-    private trackPendingSyncDataRequest(
-        linkedDeviceId: string,
-        envelopeId: string,
-    ): void {
-        let pending = this.prunePendingSyncDataRequests(linkedDeviceId);
-        if (!pending) {
-            pending = new Map();
-            this.pendingSyncDataRequests.set(linkedDeviceId, pending);
-        }
-        pending.set(envelopeId, Date.now());
-        this.prunePendingSyncDataRequests(linkedDeviceId);
+    private endRound(deviceID: string, id: string, outcome: SyncOutcome) {
+        const rounds = this.rounds.get(deviceID);
+        const round = rounds?.get(id);
+        if (!rounds || !round) return;
+        clearTimeout(round.timeout);
+        rounds.delete(id);
+        if (!rounds.size) this.rounds.delete(deviceID);
+        round.finish?.(outcome);
     }
 
-    private consumePendingSyncDataRequest(
-        linkedDeviceId: string,
-        envelopeId: string,
-    ): boolean {
-        const pending = this.prunePendingSyncDataRequests(linkedDeviceId);
-        if (!pending?.has(envelopeId)) {
-            return false;
+    private async sendReceipt(
+        deviceID: string,
+        channel: RTCDataChannel,
+        id: string,
+        command: Command.SyncSaved | Command.SyncFailed,
+    ) {
+        const data = await SynchronizationEnvelope.encodeEnvelope(
+            id,
+            command,
+            new Uint8Array(),
+        );
+        return this.sendEncryptedPlaintextMessage(
+            deviceID,
+            channel,
+            id,
+            command,
+            data,
+        );
+    }
+
+    private async complete(deviceID: string, id: string) {
+        const round = this.rounds.get(deviceID)?.get(id);
+        if (!round) return;
+        if (round.incomplete) {
+            this.endRound(deviceID, id, "incomplete");
+            return;
         }
-        pending.delete(envelopeId);
-        if (pending.size === 0) {
-            this.pendingSyncDataRequests.delete(linkedDeviceId);
+        await this.vaultOps.recordSynchronization?.(deviceID);
+        if (this.rounds.get(deviceID)?.get(id) !== round) return;
+        this.endRound(deviceID, id, "synced");
+        this.context.broadcastWebRTCSynchronizedEvent(deviceID);
+    }
+
+    private async saved(deviceID: string, channel: RTCDataChannel, id: string) {
+        const round = this.rounds.get(deviceID)?.get(id);
+        if (!round) return;
+        if (round.responder) {
+            if (round.syncAllID) {
+                // Waiting here would block overlapping requests on this channel.
+                void this.replyToSyncAll(deviceID, channel, id, round);
+                return;
+            }
+            await this.sendEcho(deviceID, channel, id, round);
+        } else if (
+            round.confirmedProtocol &&
+            (await this.sendReceipt(deviceID, channel, id, Command.SyncSaved))
+        ) {
+            await this.complete(deviceID, id);
+        } else {
+            this.endRound(deviceID, id, "failed");
         }
-        return true;
+    }
+
+    private async replyToSyncAll(
+        deviceID: string,
+        channel: RTCDataChannel,
+        id: string,
+        round: SyncRound,
+    ) {
+        // Reserve time to return the records we have if another device goes silent.
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+            const forwarded = await Promise.race([
+                this.context.forwardSyncAll(round.syncAllID!, deviceID),
+                new Promise<false>((resolve) => {
+                    timer = setTimeout(
+                        () => resolve(false),
+                        Math.max(0, round.forwardUntil - Date.now()),
+                    );
+                }),
+            ]);
+            round.incomplete = !forwarded;
+            await this.sendEcho(deviceID, channel, id, round);
+            return;
+        } catch (error) {
+            syncLog.warn("Could not finish Sync all", { deviceID, error });
+        } finally {
+            clearTimeout(timer);
+        }
+        if (this.rounds.get(deviceID)?.get(id) !== round) return;
+        this.endRound(deviceID, id, "failed");
+        await this.sendReceipt(deviceID, channel, id, Command.SyncFailed).catch(
+            () => false,
+        );
+    }
+
+    private async sendEcho(
+        deviceID: string,
+        channel: RTCDataChannel,
+        id: string,
+        round: SyncRound,
+    ) {
+        const echo = await SynchronizationEnvelope.createSyncHelloEchoMessage(
+            await this.vaultOps.getCredentialVersionVectors(),
+            await this.vaultOps.getDirectoryVersionVectors(),
+            await this.vaultOps.getShareLinkVersionVectors(),
+            await this.vaultOps.getConnectedAgentVersionVectors(),
+            await this.vaultOps.getBackupDestinationVersionVectors(),
+            id,
+            round.incomplete,
+        );
+        if (this.rounds.get(deviceID)?.get(id) !== round) return;
+        round.stage = "receipt";
+        const sent = await this.sendEncryptedPlaintextMessage(
+            deviceID,
+            channel,
+            id,
+            Command.SyncHelloEcho,
+            echo.data,
+        );
+        if (!sent || !round.confirmedProtocol)
+            this.endRound(deviceID, id, "failed");
     }
 
     private async getLocalKeyMaterial(): Promise<{
@@ -2092,65 +2379,38 @@ class VaultItemSynchronization {
         ) as ArrayBuffer;
     }
 
-    private async updateLastSync(deviceID: string): Promise<void> {
-        await this.vaultOps.recordSynchronization?.(deviceID);
-        this.context.broadcastWebRTCSynchronizedEvent(deviceID);
-    }
-
-    private getCredentialVersionVectors() {
-        return this.vaultOps.getCredentialVersionVectors();
-    }
-
-    private getDirectoryVersionVectors() {
-        return this.vaultOps.getDirectoryVersionVectors();
-    }
-
-    private getShareLinkVersionVectors() {
-        return this.vaultOps.getShareLinkVersionVectors();
-    }
-
-    private getConnectedAgentVersionVectors() {
-        return this.vaultOps.getConnectedAgentVersionVectors();
-    }
-
-    private getBackupDestinationVersionVectors() {
-        return this.vaultOps.getBackupDestinationVersionVectors();
-    }
-
     public async transmitSyncHello(
         deviceID: string,
         dataChannel: RTCDataChannel,
+        options: { automatic?: boolean; syncAllID?: string } = {},
+        finish?: (outcome: SyncOutcome) => void,
     ): Promise<void> {
-        const { envelopeID, data } =
-            await SynchronizationEnvelope.createSyncHelloMessage(
-                await this.getCredentialVersionVectors(),
-                await this.getDirectoryVersionVectors(),
-                await this.getShareLinkVersionVectors(),
-                await this.getConnectedAgentVersionVectors(),
-                await this.getBackupDestinationVersionVectors(),
+        const id = "sync:" + ulid();
+        if (!this.beginRound(deviceID, id, "echo", true, finish)) return;
+        try {
+            const { data } =
+                await SynchronizationEnvelope.createSyncHelloMessage(
+                    await this.vaultOps.getCredentialVersionVectors(),
+                    await this.vaultOps.getDirectoryVersionVectors(),
+                    await this.vaultOps.getShareLinkVersionVectors(),
+                    await this.vaultOps.getConnectedAgentVersionVectors(),
+                    await this.vaultOps.getBackupDestinationVersionVectors(),
+                    options,
+                    id,
+                );
+            if (!this.rounds.get(deviceID)?.has(id)) return;
+            const sent = await this.sendEncryptedPlaintextMessage(
+                deviceID,
+                dataChannel,
+                id,
+                Command.SyncHello,
+                data,
             );
-
-        const sent = await this.sendEncryptedPlaintextMessage(
-            deviceID,
-            dataChannel,
-            envelopeID,
-            VaultUtilTypes.VaultItemSynchronizationMessageCommand.SyncHello,
-            data,
-        );
-        if (!sent) {
-            syncLog.warn(
-                "Failed to send sync hello - encrypted session unavailable",
-                {
-                    deviceId: deviceID,
-                },
-            );
-            return;
+            if (!sent) this.endRound(deviceID, id, "failed");
+        } catch (error) {
+            this.endRound(deviceID, id, "failed");
+            throw error;
         }
-
-        syncLog.debug("Sent a sync hello message to remote device", {
-            messageId: envelopeID,
-            deviceId: deviceID,
-        });
     }
 
     public async onDataChannelMessage(
@@ -2254,94 +2514,116 @@ class VaultItemSynchronization {
             return;
         }
 
-        const deserializedMessage = deserializedMessageResult.value;
-
-        const command = deserializedMessage.command;
-        const commandString =
-            VaultUtilTypes.VaultItemSynchronizationMessageCommand[command];
-
-        syncLog.debug(`Received a valid sync message: '${commandString}'`, {
-            messageId: deserializedMessage.id,
-            command: commandString,
-            deviceId: remoteDeviceID,
-        });
-
-        switch (command) {
-            case VaultUtilTypes.VaultItemSynchronizationMessageCommand
-                .SyncHello:
-                // Send the SyncHello back
-                const envelope =
-                    await SynchronizationEnvelope.createSyncHelloEchoMessage(
-                        await this.getCredentialVersionVectors(),
-                        await this.getDirectoryVersionVectors(),
-                        await this.getShareLinkVersionVectors(),
-                        await this.getConnectedAgentVersionVectors(),
-                        await this.getBackupDestinationVersionVectors(),
+        const { command, id, data } = deserializedMessageResult.value;
+        const generation = this.peerGenerations.get(remoteDeviceID);
+        const round = this.rounds.get(remoteDeviceID)?.get(id);
+        try {
+            switch (command) {
+                case Command.SyncHello: {
+                    if (round) return;
+                    if (
+                        data.Automatic &&
+                        !(await this.context.autoSyncEnabled(remoteDeviceID))
+                    ) {
+                        await this.sendReceipt(
+                            remoteDeviceID,
+                            dataChannel,
+                            id,
+                            Command.SyncFailed,
+                        );
+                        return;
+                    }
+                    if (generation !== this.peerGenerations.get(remoteDeviceID))
+                        return;
+                    if (
+                        !this.beginRound(
+                            remoteDeviceID,
+                            id,
+                            "comparing",
+                            data.RequestReceipt,
+                            undefined,
+                            data.SyncAllID,
+                        )
+                    )
+                        return;
+                    await this.handleSyncHelloMessage(
+                        remoteDeviceID,
+                        dataChannel,
+                        id,
+                        data,
                     );
-                await this.sendEncryptedPlaintextMessage(
+                    break;
+                }
+                case Command.SyncHelloEcho:
+                    if (round) {
+                        if (round.stage !== "echo") return;
+                        round.incomplete = data.Incomplete;
+                        round.stage = "comparing";
+                    } else {
+                        // Only older clients generate a fresh, unprefixed echo ID.
+                        if (id.startsWith("sync:")) return;
+                        const pending = this.rounds.get(remoteDeviceID);
+                        const unconfirmed =
+                            pending &&
+                            [...pending].find(
+                                ([, item]) => item.stage === "echo",
+                            );
+                        if (!unconfirmed) return;
+                        this.endRound(remoteDeviceID, unconfirmed[0], "failed");
+                        const legacy = this.beginRound(
+                            remoteDeviceID,
+                            id,
+                            "echo",
+                            false,
+                        );
+                        if (!legacy) return;
+                        legacy.stage = "comparing";
+                    }
+                    await this.handleSyncHelloMessage(
+                        remoteDeviceID,
+                        dataChannel,
+                        id,
+                        data,
+                    );
+                    break;
+                case Command.SyncDataRequest:
+                    await this.handleSyncDataRequestMessage(
+                        remoteDeviceID,
+                        dataChannel,
+                        id,
+                        data,
+                    );
+                    break;
+                case Command.SyncDataResponse:
+                    if (round?.stage !== "requested") return;
+                    await this.handleSyncDataResponseMessage(
+                        remoteDeviceID,
+                        dataChannel,
+                        id,
+                        data,
+                    );
+                    break;
+                case Command.SyncSaved:
+                    if (round?.stage === "receipt" && round.confirmedProtocol)
+                        await this.complete(remoteDeviceID, id);
+                    break;
+                case Command.SyncFailed:
+                    this.endRound(remoteDeviceID, id, "failed");
+                    break;
+            }
+        } catch (error) {
+            if (generation !== this.peerGenerations.get(remoteDeviceID)) return;
+            const failed = this.rounds.get(remoteDeviceID)?.get(id);
+            this.endRound(remoteDeviceID, id, "failed");
+            if (failed?.confirmedProtocol) {
+                await this.sendReceipt(
                     remoteDeviceID,
                     dataChannel,
-                    envelope.envelopeID,
-                    VaultUtilTypes.VaultItemSynchronizationMessageCommand
-                        .SyncHelloEcho,
-                    envelope.data,
+                    id,
+                    Command.SyncFailed,
                 );
-                syncLog.debug(
-                    `Sent a sync hello echo message to the remote device`,
-                    {
-                        messageId: envelope.envelopeID,
-                        deviceId: remoteDeviceID,
-                    },
-                );
-
-                await this.handleSyncHelloMessage(
-                    remoteDeviceID,
-                    dataChannel,
-                    deserializedMessage.id,
-                    deserializedMessage.data,
-                );
-                break;
-            case VaultUtilTypes.VaultItemSynchronizationMessageCommand
-                .SyncDataRequest:
-                await this.handleSyncDataRequestMessage(
-                    remoteDeviceID,
-                    dataChannel,
-                    deserializedMessage.id,
-                    deserializedMessage.data,
-                );
-                break;
-            case VaultUtilTypes.VaultItemSynchronizationMessageCommand
-                .SyncDataResponse:
-                await this.handleSyncDataResponseMessage(
-                    remoteDeviceID,
-                    dataChannel,
-                    deserializedMessage.id,
-                    deserializedMessage.data,
-                );
-                break;
-
-            case VaultUtilTypes.VaultItemSynchronizationMessageCommand
-                .SyncHelloEcho:
-                // NOTE: This is a response to our SyncHello message, treat it as a regular SyncHello message, but without sending a response back
-                await this.handleSyncHelloMessage(
-                    remoteDeviceID,
-                    dataChannel,
-                    deserializedMessage.id,
-                    deserializedMessage.data,
-                );
-                break;
-
-            // NOTE: Envelope deserialization will handle the invalid command case, but have this here for completeness
-            default:
-                syncLog.error(
-                    "Received an invalid sync message command after envelope deserialization. A sync message handler is not implemented for this command.",
-                    {
-                        command: commandString,
-                        deviceId: remoteDeviceID,
-                        message: deserializedMessage,
-                    },
-                );
-                return;
+            }
+            throw error;
         }
     }
 
@@ -2349,270 +2631,73 @@ class VaultItemSynchronization {
         remoteDeviceID: string,
         dataChannel: RTCDataChannel,
         envelopeID: string,
-        message: VaultUtilTypes.SyncHelloMessage,
+        message:
+            | VaultUtilTypes.SyncHelloMessage
+            | VaultUtilTypes.SyncHelloEchoMessage,
     ) {
-        const versionVectors = [
-            ...message.CredentialVersionVectors.map((vector) => ({
-                ...vector,
-                ID: `credential:${vector.ID}`,
-            })),
-            ...message.DirectoryVersionVectors.map((vector) => ({
-                ...vector,
-                ID: `directory:${vector.ID}`,
-            })),
-            ...message.ShareLinkVersionVectors.map((vector) => ({
-                ...vector,
-                ID: `share:${vector.ID}`,
-            })),
-            ...message.ConnectedAgentVersionVectors.map((vector) => ({
-                ...vector,
-                ID: `agent:${vector.ID}`,
-            })),
-            ...message.BackupDestinationVersionVectors.map((vector) => ({
-                ...vector,
-                ID: `backup:${vector.ID}`,
-            })),
-        ];
-
-        syncLog.info(`Received a sync hello message from the remote device`, {
-            envelopeId: envelopeID,
-            versionVectors: versionVectors,
-            deviceId: remoteDeviceID,
-        });
-
-        // Compare the version vectors with the local version vectors so that we can determine if we need to send a sync data request message
-        const localVersionVectors = [
-            ...(await this.getCredentialVersionVectors()).map((vector) => ({
-                ...vector,
-                ID: `credential:${vector.ID}`,
-            })),
-            ...(await this.getDirectoryVersionVectors()).map((vector) => ({
-                ...vector,
-                ID: `directory:${vector.ID}`,
-            })),
-            ...(await this.getShareLinkVersionVectors()).map((vector) => ({
-                ...vector,
-                ID: `share:${vector.ID}`,
-            })),
-            ...(await this.getConnectedAgentVersionVectors()).map((vector) => ({
-                ...vector,
-                ID: `agent:${vector.ID}`,
-            })),
-            ...(await this.getBackupDestinationVersionVectors()).map(
-                (vector) => ({
-                    ...vector,
-                    ID: `backup:${vector.ID}`,
-                }),
-            ),
-        ];
-
-        const versionVectorsMatchingIDs = versionVectors.filter((vector) =>
-            localVersionVectors.some(
-                (localVector) => localVector.ID === vector.ID,
-            ),
-        );
-        const versionVectorsNotMatchingLocalVersionVectors =
-            versionVectors.filter(
-                (vector) =>
-                    !localVersionVectors.some(
-                        (localVector) => localVector.ID === vector.ID,
-                    ),
-            );
-        // const ourVersionVectorsNotMatchingRemoteVersionVectors = localVersionVectors.filter(vector => !versionVectors.some(remoteVector => remoteVector.ID === vector.ID));
-
-        syncLog.debug("Version vectors matching IDs", {
-            envelopeId: envelopeID,
-            versionVectorsMatchingIDsCount: versionVectorsMatchingIDs.length,
-            versionVectorsMatchingIDs,
-            deviceId: remoteDeviceID,
-        });
-        syncLog.debug("Version vectors not matching local version vectors", {
-            envelopeId: envelopeID,
-            versionVectorsNotMatchingLocalVersionVectorsCount:
-                versionVectorsNotMatchingLocalVersionVectors.length,
-            versionVectorsNotMatchingLocalVersionVectors,
-            deviceId: remoteDeviceID,
-        });
-        // syncLog.debug(
-        //     `Version vectors not matching remote version vectors: ${ourVersionVectorsNotMatchingRemoteVersionVectors.length}`,
-        //     { envelopeId: envelopeID, ourVersionVectorsNotMatchingRemoteVersionVectorsCount: ourVersionVectorsNotMatchingRemoteVersionVectors.length, deviceId: deviceID }
-        // );
-
-        const idsToRequest: string[] = [];
-
-        // Add the version vectors that are not matching IDs to the IDs to request
-        // NOTE: This is a list of IDs that we don't have locally, but the remote device does
-        if (versionVectorsNotMatchingLocalVersionVectors.length > 0) {
-            idsToRequest.push(
-                ...versionVectorsNotMatchingLocalVersionVectors.map(
-                    (vector) => vector.ID,
-                ),
-            );
-            syncLog.debug("IDs to request", {
-                envelopeId: envelopeID,
-                idsToRequestCount: idsToRequest.length,
-                idsToRequest,
-                deviceId: remoteDeviceID,
-            });
-        }
-
-        // NOTE: We're not sending any credentials to the remote device in this message.
-
-        // Compare the versions of the version vectors that are matching IDs
-        const versionsLargerThanLocal = versionVectorsMatchingIDs.filter(
-            (vector) => {
-                const localVector = localVersionVectors.find(
-                    (localVector) => localVector.ID === vector.ID,
-                );
-                return (
-                    localVector !== undefined &&
-                    localVector.Version < vector.Version
-                );
-            },
-        );
-        if (versionsLargerThanLocal.length > 0) {
-            idsToRequest.push(
-                ...versionsLargerThanLocal.map((vector) => vector.ID),
-            );
-            syncLog.debug(
-                "Version vectors matching IDs but with local version lower than remote version",
-                {
-                    envelopeId: envelopeID,
-                    versionsLargerThanLocalCount:
-                        versionsLargerThanLocal.length,
-                    versionsLargerThanLocal,
-                    deviceId: remoteDeviceID,
-                },
-            );
-        }
-
-        // Compare the hashes of the version vectors that are matching IDs and have the same version
-        const hashesNotMatching = versionVectorsMatchingIDs.filter(
-            (vector) =>
-                localVersionVectors.find(
-                    (localVector) => localVector.ID === vector.ID,
-                )?.Version === vector.Version &&
-                localVersionVectors.find(
-                    (localVector) => localVector.ID === vector.ID,
-                )?.Hash !== vector.Hash,
-        );
-        if (hashesNotMatching.length > 0) {
-            // Pseudo code:
-            // if remote.datemodifiedtimestamp > local.datemodifiedtimestamp, then we need to request the item
-            // else if remote.datemodifiedtimestamp < local.datemodifiedtimestamp, then we need to ignore it and the remote will request it from us
-            // else, sort the hashes lexicographically and request the item from the lowest hash
-
-            const tiebreakItems: string[] = [];
-
-            const itemsToRequest = hashesNotMatching.filter((vector) => {
-                const remoteVector = versionVectors.find(
-                    (v) => v.ID === vector.ID,
-                );
-                const localVector = localVersionVectors.find(
-                    (v) => v.ID === vector.ID,
-                );
+        const round = this.rounds.get(remoteDeviceID)?.get(envelopeID);
+        if (!round) return;
+        const items: VaultUtilTypes.SyncItemReference[] = [];
+        const requested = new Map<string, VaultUtilTypes.VersionVector>();
+        for (const [type, remote, local] of [
+            [
+                SyncItemType.CredentialItem,
+                message.CredentialVersionVectors,
+                await this.vaultOps.getCredentialVersionVectors(),
+            ],
+            [
+                SyncItemType.DirectoryItem,
+                message.DirectoryVersionVectors,
+                await this.vaultOps.getDirectoryVersionVectors(),
+            ],
+            [
+                SyncItemType.ShareLinkItem,
+                message.ShareLinkVersionVectors,
+                await this.vaultOps.getShareLinkVersionVectors(),
+            ],
+            [
+                SyncItemType.ConnectedAgentItem,
+                message.ConnectedAgentVersionVectors,
+                await this.vaultOps.getConnectedAgentVersionVectors(),
+            ],
+            [
+                SyncItemType.BackupDestinationItem,
+                message.BackupDestinationVersionVectors,
+                await this.vaultOps.getBackupDestinationVersionVectors(),
+            ],
+        ] as const) {
+            const byID = new Map(local.map((record) => [record.ID, record]));
+            for (const vector of remote) {
+                const current = byID.get(vector.ID);
                 if (
-                    remoteVector?.DateModifiedTimestamp == null ||
-                    localVector?.DateModifiedTimestamp == null
-                ) {
-                    return false;
-                }
-
-                if (
-                    remoteVector.DateModifiedTimestamp >
-                    localVector.DateModifiedTimestamp
+                    current?.Version === vector.Version &&
+                    current.Hash === vector.Hash
                 )
-                    return true;
-                else if (
-                    remoteVector.DateModifiedTimestamp <
-                    localVector.DateModifiedTimestamp
-                )
-                    return false;
-                else {
-                    if (remoteVector.Hash < localVector.Hash)
-                        tiebreakItems.push(vector.ID);
-                    return remoteVector.Hash < localVector.Hash;
-                }
-            });
-
-            syncLog.debug(
-                "Version vectors matching IDs, have the same version, but with different hashes. Items to request",
-                {
-                    envelopeId: envelopeID,
-                    itemsToRequestCount: itemsToRequest.length,
-                    itemsToRequest,
-                    deviceId: remoteDeviceID,
-                    tiebreakItemsCount: tiebreakItems.length,
-                    tiebreakItems,
-                },
-            );
-
-            idsToRequest.push(...itemsToRequest.map((vector) => vector.ID));
+                    continue;
+                if (!shouldAcceptVersionedRecord(current, vector)) continue;
+                items.push({ Type: type, ID: vector.ID });
+                requested.set(type + ":" + vector.ID, vector);
+            }
         }
-
-        if (idsToRequest.length > 0) {
-            const { envelopeID: syncDataRequestEnvelopeID, data } =
-                await SynchronizationEnvelope.createSyncDataRequestMessage(
-                    idsToRequest.map((compositeID) => {
-                        const [kind, ...idParts] = compositeID.split(":");
-                        return {
-                            Type:
-                                kind === "directory"
-                                    ? VaultUtilTypes.SyncItemType.DirectoryItem
-                                    : kind === "share"
-                                      ? VaultUtilTypes.SyncItemType
-                                            .ShareLinkItem
-                                      : kind === "agent"
-                                        ? VaultUtilTypes.SyncItemType
-                                              .ConnectedAgentItem
-                                        : kind === "backup"
-                                          ? VaultUtilTypes.SyncItemType
-                                                .BackupDestinationItem
-                                          : VaultUtilTypes.SyncItemType
-                                                .CredentialItem,
-                            ID: idParts.join(":"),
-                        };
-                    }),
-                );
-
-            await this.sendEncryptedPlaintextMessage(
-                remoteDeviceID,
-                dataChannel,
-                syncDataRequestEnvelopeID,
-                VaultUtilTypes.VaultItemSynchronizationMessageCommand
-                    .SyncDataRequest,
-                data,
-            );
-
-            this.trackPendingSyncDataRequest(
-                remoteDeviceID,
-                syncDataRequestEnvelopeID,
-            );
-
-            syncLog.info(
-                "Sent a sync data request message to the remote device",
-                {
-                    envelopeId: envelopeID,
-                    syncDataRequestEnvelopeID,
-                    idsToRequest: idsToRequest,
-                    deviceId: remoteDeviceID,
-                },
-            );
-        } else {
-            syncLog.info(
-                "No IDs to request, skipping sync data request message",
-                { envelopeId: envelopeID, deviceId: remoteDeviceID },
-            );
-            await this.updateLastSync(remoteDeviceID);
+        if (this.rounds.get(remoteDeviceID)?.get(envelopeID) !== round) return;
+        if (!items.length) {
+            await this.saved(remoteDeviceID, dataChannel, envelopeID);
+            return;
         }
-
-        return {
-            versionVectorsMatchingIDs,
-            versionVectorsNotMatchingLocalVersionVectors,
-            versionsLargerThanLocal,
-            hashesNotMatching,
-            idsToRequest,
-        };
+        round.stage = "requested";
+        round.requested = requested;
+        const { data } =
+            await SynchronizationEnvelope.createSyncDataRequestMessage(
+                items,
+                envelopeID,
+            );
+        await this.sendEncryptedPlaintextMessage(
+            remoteDeviceID,
+            dataChannel,
+            envelopeID,
+            Command.SyncDataRequest,
+            data,
+        );
     }
 
     private async handleSyncDataRequestMessage(
@@ -2634,6 +2719,7 @@ class VaultItemSynchronization {
             },
         );
 
+        const generation = this.peerGenerations.get(remoteDeviceID);
         const response = await this.vaultOps.getItems(items);
 
         const envelope =
@@ -2646,12 +2732,12 @@ class VaultItemSynchronization {
                 response.BackupDestinations,
             );
 
+        if (generation !== this.peerGenerations.get(remoteDeviceID)) return;
         await this.sendEncryptedPlaintextMessage(
             remoteDeviceID,
             dataChannel,
             envelopeID,
-            VaultUtilTypes.VaultItemSynchronizationMessageCommand
-                .SyncDataResponse,
+            Command.SyncDataResponse,
             envelope,
         );
 
@@ -2669,14 +2755,31 @@ class VaultItemSynchronization {
         envelopeID: string,
         message: VaultUtilTypes.SyncDataResponseMessage,
     ) {
-        if (!this.consumePendingSyncDataRequest(remoteDeviceID, envelopeID)) {
-            syncLog.info("Dropped unsolicited sync data response", {
-                envelopeId: envelopeID,
-                deviceId: remoteDeviceID,
-            });
-            return;
+        const requested = this.rounds
+            .get(remoteDeviceID)
+            ?.get(envelopeID)?.requested;
+        if (!requested) return;
+        // The sender may have edited a record after advertising its version.
+        for (const [kind, records] of [
+            [SyncItemType.CredentialItem, message.Credentials],
+            [SyncItemType.DirectoryItem, message.Directories],
+            [SyncItemType.ShareLinkItem, message.ShareLinks],
+            [SyncItemType.ConnectedAgentItem, message.ConnectedAgents],
+            [SyncItemType.BackupDestinationItem, message.BackupDestinations],
+        ] as const) {
+            for (const record of records) {
+                const key = kind + ":" + record.ID;
+                const expected = requested.get(key);
+                if (
+                    !expected ||
+                    expected.Version !== record.Version ||
+                    expected.Hash !== record.Hash
+                )
+                    throw new Error("Sync record changed during transfer");
+                requested.delete(key);
+            }
         }
-
+        if (requested.size) throw new Error("Missing requested sync records");
         const credentials = message.Credentials;
         const directories = message.Directories;
 
@@ -2700,12 +2803,13 @@ class VaultItemSynchronization {
             message.BackupDestinations,
         );
 
+        this.receivedBatches++;
         syncLog.info("Updated credentials in the vault", {
             envelopeId: envelopeID,
             credentialsCount: credentials.length,
             credentialIds: credentials.map((c) => c.ID),
             deviceId: remoteDeviceID,
         });
-        await this.updateLastSync(remoteDeviceID);
+        await this.saved(remoteDeviceID, dataChannel, envelopeID);
     }
 }

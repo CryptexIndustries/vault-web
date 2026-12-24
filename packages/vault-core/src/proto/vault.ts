@@ -87,6 +87,8 @@ export enum VaultItemSynchronizationMessageCommand {
     SyncHelloEcho = 1,
     SyncDataRequest = 2,
     SyncDataResponse = 3,
+    SyncSaved = 4,
+    SyncFailed = 5,
 }
 
 export enum SyncWireMessageCommand {
@@ -616,6 +618,10 @@ export interface SyncHelloMessage {
     ShareLinkVersionVectors: VersionVector[];
     ConnectedAgentVersionVectors: VersionVector[];
     BackupDestinationVersionVectors: VersionVector[];
+    /** Confirmed exchanges reuse the hello ID in both directions until both saves finish. */
+    RequestReceipt: boolean;
+    Automatic: boolean;
+    SyncAllID: string;
 }
 
 export interface SyncHelloEchoMessage {
@@ -624,6 +630,7 @@ export interface SyncHelloEchoMessage {
     ShareLinkVersionVectors: VersionVector[];
     ConnectedAgentVersionVectors: VersionVector[];
     BackupDestinationVersionVectors: VersionVector[];
+    Incomplete: boolean;
 }
 
 export interface SyncItemReference {
@@ -5487,6 +5494,9 @@ function createBaseSyncHelloMessage(): SyncHelloMessage {
         ShareLinkVersionVectors: [],
         ConnectedAgentVersionVectors: [],
         BackupDestinationVersionVectors: [],
+        RequestReceipt: false,
+        Automatic: false,
+        SyncAllID: "",
     };
 }
 
@@ -5509,6 +5519,15 @@ export const SyncHelloMessage: MessageFns<SyncHelloMessage> = {
         }
         for (const v of message.BackupDestinationVersionVectors) {
             VersionVector.encode(v!, writer.uint32(42).fork()).join();
+        }
+        if (message.RequestReceipt !== false) {
+            writer.uint32(48).bool(message.RequestReceipt);
+        }
+        if (message.Automatic !== false) {
+            writer.uint32(56).bool(message.Automatic);
+        }
+        if (message.SyncAllID !== "") {
+            writer.uint32(66).string(message.SyncAllID);
         }
         return writer;
     },
@@ -5572,6 +5591,30 @@ export const SyncHelloMessage: MessageFns<SyncHelloMessage> = {
                     message.BackupDestinationVersionVectors.push(
                         VersionVector.decode(reader, reader.uint32()),
                     );
+                    continue;
+                }
+                case 6: {
+                    if (tag !== 48) {
+                        break;
+                    }
+
+                    message.RequestReceipt = reader.bool();
+                    continue;
+                }
+                case 7: {
+                    if (tag !== 56) {
+                        break;
+                    }
+
+                    message.Automatic = reader.bool();
+                    continue;
+                }
+                case 8: {
+                    if (tag !== 66) {
+                        break;
+                    }
+
+                    message.SyncAllID = reader.string();
                     continue;
                 }
             }
@@ -5612,6 +5655,9 @@ export const SyncHelloMessage: MessageFns<SyncHelloMessage> = {
             object.BackupDestinationVersionVectors?.map((e) =>
                 VersionVector.fromPartial(e),
             ) || [];
+        message.RequestReceipt = object.RequestReceipt ?? false;
+        message.Automatic = object.Automatic ?? false;
+        message.SyncAllID = object.SyncAllID ?? "";
         return message;
     },
 };
@@ -5623,6 +5669,7 @@ function createBaseSyncHelloEchoMessage(): SyncHelloEchoMessage {
         ShareLinkVersionVectors: [],
         ConnectedAgentVersionVectors: [],
         BackupDestinationVersionVectors: [],
+        Incomplete: false,
     };
 }
 
@@ -5645,6 +5692,9 @@ export const SyncHelloEchoMessage: MessageFns<SyncHelloEchoMessage> = {
         }
         for (const v of message.BackupDestinationVersionVectors) {
             VersionVector.encode(v!, writer.uint32(42).fork()).join();
+        }
+        if (message.Incomplete !== false) {
+            writer.uint32(48).bool(message.Incomplete);
         }
         return writer;
     },
@@ -5710,6 +5760,14 @@ export const SyncHelloEchoMessage: MessageFns<SyncHelloEchoMessage> = {
                     );
                     continue;
                 }
+                case 6: {
+                    if (tag !== 48) {
+                        break;
+                    }
+
+                    message.Incomplete = reader.bool();
+                    continue;
+                }
             }
             if ((tag & 7) === 4 || tag === 0) {
                 break;
@@ -5748,6 +5806,7 @@ export const SyncHelloEchoMessage: MessageFns<SyncHelloEchoMessage> = {
             object.BackupDestinationVersionVectors?.map((e) =>
                 VersionVector.fromPartial(e),
             ) || [];
+        message.Incomplete = object.Incomplete ?? false;
         return message;
     },
 };

@@ -24,6 +24,40 @@ export function getSyncVersionVectors(
     }));
 }
 
+// Recording a successful sync must not trigger another one.
+export function syncRecordRevision(vault: SyncDataResponseMessage) {
+    return JSON.stringify(
+        [
+            vault.Credentials,
+            vault.Directories,
+            vault.ShareLinks,
+            vault.ConnectedAgents,
+            vault.BackupDestinations,
+        ].map((records) => getSyncVersionVectors(records ?? [])),
+    );
+}
+
+export function watchSyncRecords(read: () => Vault, changed: () => void) {
+    const enabledLinks = (vault: Vault) =>
+        new Set(
+            vault.LinkedDevices?.Devices.filter(
+                (device) => device.AutoSync,
+            ).map((device) => device.ID),
+        );
+    const initial = read();
+    let current = syncRecordRevision(initial);
+    let enabled = enabledLinks(initial);
+    return () => {
+        const vault = read();
+        const next = syncRecordRevision(vault);
+        const links = enabledLinks(vault);
+        if (next !== current || [...links].some((id) => !enabled.has(id)))
+            changed();
+        enabled = links;
+        current = next;
+    };
+}
+
 export function selectSyncItems(
     vault: Pick<Vault, "Credentials" | "Directories" | "ShareLinks"> &
         Partial<Pick<Vault, "ConnectedAgents" | "BackupDestinations">>,

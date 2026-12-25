@@ -100,9 +100,8 @@ import { registerContextMenu } from "./background/context-menu";
 import {
     clearCredentialDraft,
     getCredentialDraft,
-    normalizeDraftForm,
     setCredentialDraft,
-    validateCredentialDraftAgainstVault,
+    credentialDraftStatus,
     validateSaveCredentialDraftRequest,
 } from "./background/credential-draft-store";
 import {
@@ -585,6 +584,16 @@ async function processMessage(
         );
     }
 
+    if (
+        type === MessageType.GetCredentialDraft ||
+        type === MessageType.SaveCredentialDraft ||
+        type === MessageType.ClearCredentialDraft
+    ) {
+        return vaultWriteCoordinator.runSnapshot(() =>
+            processMessageUncoordinated(type, payload, sender),
+        );
+    }
+
     return processMessageUncoordinated(type, payload, sender);
 }
 
@@ -846,15 +855,19 @@ async function processMessageUncoordinated(
                     };
                 }
 
-                const existingIndex = vault.Credentials.findIndex(
-                    (c) => c.ID === payload.id,
-                );
-
-                if (existingIndex === -1) {
-                    return { ok: false, credential: null, error: "NOT_FOUND" };
+                if (metadata.DBIndex !== payload.vaultDbIndex) {
+                    return { ok: false, error: "VAULT_CHANGED" };
                 }
-
+                const existingIndex = vault.Credentials.findIndex(
+                    (item) => item.ID === payload.form.ID,
+                );
                 const existing = vault.Credentials[existingIndex];
+                const conflict = Vault.credentialEditConflict(
+                    existing,
+                    payload.openedRevision,
+                );
+                if (conflict) return { ok: false, error: conflict };
+
                 const data = await Vault.updateCredentialFromForm(
                     existing,
                     payload.form,
@@ -874,6 +887,9 @@ async function processMessageUncoordinated(
                     metadata.DBIndex!,
                 );
 
+                await clearCredentialDraft(payload.draftId).catch(() => {
+                    generalLog.warn("Could not clear the draft after saving");
+                });
                 return { ok: true };
             }
 
@@ -1585,18 +1601,10 @@ async function processMessageUncoordinated(
                 if (!vault || dbIndex == null) {
                     return { ok: true, draft: null };
                 }
-                const draft = await getCredentialDraft();
-                if (!draft) return { ok: true, draft: null };
-                if (
-                    !validateCredentialDraftAgainstVault(draft, vault, dbIndex)
-                ) {
-                    // Stale (edited credential deleted/version-changed, or the
-                    // draft belongs to a different vault): drop it so the popup
-                    // is not re-presented with data it cannot apply.
-                    await clearCredentialDraft();
-                    return { ok: true, draft: null };
-                }
-                return { ok: true, draft };
+                return {
+                    ok: true,
+                    draft: await getCredentialDraft(vault, dbIndex),
+                };
             }
 
             case MessageType.SaveCredentialDraft: {
@@ -1604,55 +1612,31 @@ async function processMessageUncoordinated(
                 if (!validation.ok) {
                     return { ok: false, error: validation.error };
                 }
-                const vault = await getVaultFromSessionStorage();
+                const vault = await getVaultForReading();
                 const dbIndex = vault ? await getActiveVaultDbIndex() : null;
                 if (!vault || dbIndex == null) {
                     return { ok: false, error: "VAULT_LOCKED" };
                 }
-                let credentialVersion: number | null = null;
-                if (validation.request.mode === "edit") {
-                    const id = validation.request.credentialId;
-                    if (!id)
-                        return {
-                            ok: false,
-                            error: "DRAFT_CREDENTIAL_ID_REQUIRED",
-                        };
-                    const credential = vault.Credentials.find(
-                        (c) => c.ID === id,
-                    );
-                    if (!credential || credential.Deleted) {
-                        return {
-                            ok: false,
-                            error: "DRAFT_CREDENTIAL_NOT_FOUND",
-                        };
-                    }
-                    credentialVersion = credential.Version;
+                if (dbIndex !== payload.vaultDbIndex) {
+                    return { ok: false, error: "VAULT_CHANGED" };
                 }
-                await setCredentialDraft({
+                const draftId = crypto.randomUUID();
+                const draft = {
+                    ...validation.request,
                     vaultDbIndex: dbIndex,
-                    mode: validation.request.mode,
-                    credentialId:
-                        validation.request.mode === "edit"
-                            ? validation.request.credentialId!
-                            : null,
-                    credentialVersion,
-                    form: normalizeDraftForm(
-                        validation.request.form,
-                        validation.request.mode,
-                        validation.request.mode === "edit"
-                            ? validation.request.credentialId!
-                            : null,
-                    ),
-                    stashedAt: Date.now(),
-                    ...(validation.request.sshKeySource
-                        ? { sshKeySource: validation.request.sshKeySource }
-                        : {}),
-                });
-                return { ok: true };
+                    draftId,
+                };
+                if (
+                    credentialDraftStatus(draft, vault, dbIndex) === "discard"
+                ) {
+                    return { ok: false, error: "DRAFT_CREDENTIAL_NOT_FOUND" };
+                }
+                await setCredentialDraft(draft, payload.previousId);
+                return { ok: true, draftId };
             }
 
             case MessageType.ClearCredentialDraft: {
-                await clearCredentialDraft();
+                await clearCredentialDraft(payload.draftId);
                 return { ok: true };
             }
 

@@ -1,28 +1,15 @@
-/**
- * SW-owned session storage for the single active credential form draft.
- *
- * Modeled on the autofill router's PENDING_SAVE stash: while the popup's
- * credential form is open and dirty, the popup debounces a stash of the
- * current form values here so the work survives a popup close. The next
- * popup open reads the draft back (validated against the live unlocked
- * vault) and re-presents the form pre-filled.
- *
- * Ownership and lifetime: only the SW touches `DRAFT_STORAGE_KEY`. The
- * value lives in `chrome.storage.session`, so it is wiped on vault lock,
- * idle auto-lock, and browser shutdown; the SW additionally clears it on
- * a successful save, on explicit discard, and when a stale draft is
- * detected on read.
- */
-
+// Drafts survive closing the popup. Saving or discarding removes one draft.
+// Locking the vault or closing the browser clears them all.
 import {
+    credentialEditConflict,
     CredentialDraftFormSchema,
-    type CredentialDraftFormSchemaType,
+    type CredentialRevision,
 } from "@cryptex-industries/vault-core/vault-utils/vault";
-import * as VaultUtilTypes from "@cryptex-industries/vault-core/proto";
+import type * as VaultUtilTypes from "@cryptex-industries/vault-core/proto";
 import type {
     CredentialDraft,
-    CredentialDraftMode,
     CredentialDraftSSHKeySource,
+    GetCredentialDraftResponse,
     SaveCredentialDraftRequest,
 } from "../types/sw-messaging";
 
@@ -33,7 +20,17 @@ const isSSHKeySource = (
 ): value is CredentialDraftSSHKeySource | undefined =>
     value === undefined || value === "import";
 
-/** Structural guard for the raw session-storage read. */
+function isCredentialRevision(value: unknown): value is CredentialRevision {
+    if (!value || typeof value !== "object") return false;
+    const revision = value as Partial<CredentialRevision>;
+    return (
+        typeof revision.ID === "string" &&
+        revision.ID.length > 0 &&
+        typeof revision.Version === "number" &&
+        typeof revision.Hash === "string"
+    );
+}
+
 export function isCredentialDraft(value: unknown): value is CredentialDraft {
     if (typeof value !== "object" || value === null) return false;
 
@@ -41,11 +38,11 @@ export function isCredentialDraft(value: unknown): value is CredentialDraft {
     if (
         typeof candidate.vaultDbIndex !== "number" ||
         (candidate.mode !== "create" && candidate.mode !== "edit") ||
-        (typeof candidate.credentialId !== "string" &&
-            candidate.credentialId !== null) ||
-        (typeof candidate.credentialVersion !== "number" &&
-            candidate.credentialVersion !== null) ||
-        typeof candidate.stashedAt !== "number" ||
+        (candidate.mode === "edit"
+            ? !isCredentialRevision(candidate.openedRevision)
+            : candidate.openedRevision !== null) ||
+        typeof candidate.draftId !== "string" ||
+        !candidate.draftId ||
         !isSSHKeySource(candidate.sshKeySource)
     ) {
         return false;
@@ -62,66 +59,78 @@ export function isCredentialDraft(value: unknown): value is CredentialDraft {
     );
 }
 
-/**
- * Reads the stashed draft. Missing values pass through; corrupt or
- * foreign values under the key are wiped so a later re-present cannot
- * surface stale bytes.
- */
-export async function getCredentialDraft(): Promise<CredentialDraft | null> {
-    const data = await chrome.storage.session.get([DRAFT_STORAGE_KEY]);
-    const raw = data[DRAFT_STORAGE_KEY] as unknown;
-    if (!isCredentialDraft(raw)) {
-        console.debug("[SW] Dropping missing or malformed credential draft");
-        await chrome.storage.session.remove(DRAFT_STORAGE_KEY);
-        return null;
-    }
-    return raw;
+async function readDrafts(): Promise<CredentialDraft[]> {
+    const data = await chrome.storage.session.get(DRAFT_STORAGE_KEY);
+    const raw: unknown = data[DRAFT_STORAGE_KEY];
+    if (raw === undefined) return [];
+    if (Array.isArray(raw) && raw.every(isCredentialDraft)) return raw;
+    await chrome.storage.session.remove(DRAFT_STORAGE_KEY);
+    return [];
 }
 
-/** Stashes (or replaces) the active draft. */
+async function writeDrafts(drafts: CredentialDraft[]) {
+    if (drafts.length === 0) {
+        await chrome.storage.session.remove(DRAFT_STORAGE_KEY);
+    } else {
+        await chrome.storage.session.set({ [DRAFT_STORAGE_KEY]: drafts });
+    }
+}
+
+export async function getCredentialDraft(
+    vault: VaultUtilTypes.Vault,
+    vaultDbIndex: number,
+) {
+    const drafts = await readDrafts();
+    const available: CredentialDraft[] = [];
+    let latest: GetCredentialDraftResponse["draft"] = null;
+    for (const draft of drafts) {
+        const status = credentialDraftStatus(draft, vault, vaultDbIndex);
+        if (status === "discard") continue;
+        available.push(draft);
+        latest ??= { ...draft, conflict: status === "conflict" };
+    }
+    if (available.length !== drafts.length) await writeDrafts(available);
+    return latest;
+}
+
+// Two editors can start from the same draft. Replace only the copy each one read.
 export async function setCredentialDraft(
     draft: CredentialDraft,
-): Promise<void> {
-    await chrome.storage.session.set({ [DRAFT_STORAGE_KEY]: draft });
+    previousId: string | null,
+) {
+    const drafts = await readDrafts();
+    await writeDrafts([
+        draft,
+        ...drafts.filter(
+            (item) =>
+                item.draftId !== previousId &&
+                item.vaultDbIndex === draft.vaultDbIndex,
+        ),
+    ]);
 }
 
-/** Clears the stashed draft. */
-export async function clearCredentialDraft(): Promise<void> {
-    await chrome.storage.session.remove(DRAFT_STORAGE_KEY);
+export async function clearCredentialDraft(draftId: string | null) {
+    if (!draftId) return;
+    const drafts = await readDrafts();
+    const remaining = drafts.filter((item) => item.draftId !== draftId);
+    if (remaining.length !== drafts.length) await writeDrafts(remaining);
 }
 
-/**
- * Pure staleness check: a draft is restorable iff it belongs to the given
- * vault index AND (for edit drafts) the credential still exists, is not
- * deleted, and its `Version` matches the stashed version. Create drafts
- * are restorable for the whole session (nothing to race against).
- */
-export function validateCredentialDraftAgainstVault(
+export function credentialDraftStatus(
     draft: CredentialDraft,
     vault: VaultUtilTypes.Vault,
     vaultDbIndex: number,
-): boolean {
-    if (draft.vaultDbIndex !== vaultDbIndex) return false;
+): "current" | "conflict" | "discard" {
+    if (draft.vaultDbIndex !== vaultDbIndex) return "discard";
+    if (draft.mode === "create") return "current";
 
-    if (draft.mode === "create") return true;
-
-    const credential = vault.Credentials.find(
-        (c) => c.ID === draft.credentialId,
-    );
-    return (
-        credential != null &&
-        !credential.Deleted &&
-        credential.Version === draft.credentialVersion
-    );
+    const opened = draft.openedRevision;
+    const current = vault.Credentials.find((item) => item.ID === opened?.ID);
+    const conflict = credentialEditConflict(current, opened);
+    if (conflict === "CREDENTIAL_DELETED") return "discard";
+    return conflict ? "conflict" : "current";
 }
 
-/**
- * Validates an untrusted `SaveCredentialDraft` payload from the popup.
- * Validates the form's shape against `CredentialDraftFormSchema` (an
- * in-flight draft may be incomplete; completeness is enforced at submit
- * time) and enforces the mode/credentialId invariants. Returns a normalized
- * request on success.
- */
 export function validateSaveCredentialDraftRequest(
     payload: unknown,
 ):
@@ -131,64 +140,44 @@ export function validateSaveCredentialDraftRequest(
         return { ok: false, error: "INVALID_DRAFT_PAYLOAD" };
     }
 
-    const candidate = payload as {
-        mode?: unknown;
-        credentialId?: unknown;
-        form?: unknown;
-        sshKeySource?: unknown;
-    };
+    const candidate = payload as Record<string, unknown>;
     if (candidate.mode !== "create" && candidate.mode !== "edit") {
         return { ok: false, error: "INVALID_DRAFT_MODE" };
     }
     if (!isSSHKeySource(candidate.sshKeySource)) {
         return { ok: false, error: "INVALID_DRAFT_SSH_KEY_SOURCE" };
     }
-    let credentialId: string | undefined;
+    let openedRevision = null;
     if (candidate.mode === "edit") {
-        if (
-            typeof candidate.credentialId !== "string" ||
-            candidate.credentialId.length === 0
-        ) {
-            return { ok: false, error: "DRAFT_CREDENTIAL_ID_REQUIRED" };
+        if (!isCredentialRevision(candidate.openedRevision)) {
+            return { ok: false, error: "DRAFT_REVISION_REQUIRED" };
         }
-        credentialId = candidate.credentialId;
+        const { ID, Version, Hash } = candidate.openedRevision;
+        openedRevision = { ID, Version, Hash };
     }
     const parsed = CredentialDraftFormSchema.safeParse(candidate.form);
     if (!parsed.success) {
         return { ok: false, error: "INVALID_DRAFT_FORM" };
     }
 
+    const form = parsed.data;
     return {
         ok: true,
         request: {
             mode: candidate.mode,
-            credentialId,
-            form: parsed.data,
+            openedRevision,
+            form: {
+                ...form,
+                ID: openedRevision?.ID ?? null,
+                Tags: form.Tags ?? "",
+                // Keep unfinished fields so the user can complete them later.
+                CustomFields: form.CustomFields.filter(
+                    (field) => field.Name.trim() || field.Value.trim(),
+                ),
+            },
             ...(candidate.sshKeySource
                 ? { sshKeySource: candidate.sshKeySource }
                 : {}),
         },
-    };
-}
-
-/**
- * Normalizes form values into the stashed draft shape: `ID` is forced to
- * the draft's identity (credentialId for edit, null for create), `Tags`
- * defaults to "". Partially-filled custom fields are kept; rows that are
- * entirely blank are dropped. Mirrors the popup's `handleFormSubmit`
- * normalization.
- */
-export function normalizeDraftForm(
-    form: CredentialDraftFormSchemaType,
-    mode: CredentialDraftMode,
-    credentialId: string | null,
-): CredentialDraftFormSchemaType {
-    return {
-        ...form,
-        ID: mode === "edit" ? credentialId : null,
-        Tags: form.Tags ?? "",
-        CustomFields: (form.CustomFields ?? []).filter(
-            (f) => f.Name.trim() !== "" || f.Value.trim() !== "",
-        ),
     };
 }

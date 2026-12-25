@@ -14,13 +14,12 @@ import {
     Vault,
     VaultCredential,
     calculateTOTP,
-    createCredential,
+    type CredentialEditConflict,
     createDirectory,
     Directory,
     deleteDirectory,
     deleteCredential,
     moveCredentialsToDirectory,
-    updateCredentialFromForm,
     updateDirectory,
 } from "@cryptex-industries/vault-core/vault-utils/vault";
 import type { CredentialFormSchemaType } from "@cryptex-industries/vault-core/vault-utils/vault";
@@ -56,7 +55,10 @@ import {
     webrtcLog,
 } from "@/utils/logging";
 import { MISSING_VAULT_SECRET_ERROR } from "@/utils/vault-session";
-import { persistVaultMutation } from "@/utils/vault-mutations";
+import {
+    persistCredential,
+    persistVaultMutation,
+} from "@/utils/vault-mutations";
 import {
     useVaultAutoLock,
     type VaultAutoLockReason,
@@ -477,6 +479,8 @@ export function VaultDashboard({
     );
     const [editingCredential, setEditingCredential] =
         useState<VaultCredential | null>(null);
+    const [editConflict, setEditConflict] =
+        useState<CredentialEditConflict | null>(null);
     const [newItemType, setNewItemType] = useState<ItemType>(
         ItemType.Credentials,
     );
@@ -604,7 +608,7 @@ export function VaultDashboard({
     );
 
     const handleEditCredential = useCallback((credential: VaultCredential) => {
-        setEditingCredential(credential);
+        setEditingCredential(Object.assign(new VaultCredential(), credential));
         setIsEditDrawerOpen(true);
     }, []);
 
@@ -644,48 +648,19 @@ export function VaultDashboard({
         async (form: CredentialFormSchemaType) => {
             const toastId = toast.loading("Saving vault...");
 
-            const mutationResult = await persistVaultMutation(
-                "credential.upsert",
-                async (currentVault) => {
-                    const updatedVault = Object.assign(
-                        new Vault(),
-                        currentVault,
-                    );
-                    updatedVault.Credentials = [...currentVault.Credentials];
-
-                    const existingIndex = form.ID
-                        ? updatedVault.Credentials.findIndex(
-                              (credential) =>
-                                  credential.ID === form.ID &&
-                                  !credential.Deleted,
-                          )
-                        : -1;
-                    if (form.ID && existingIndex < 0) {
-                        throw new Error("Credential is no longer available");
-                    }
-                    const existingCredential =
-                        existingIndex >= 0
-                            ? updatedVault.Credentials[existingIndex]
-                            : undefined;
-                    const savedCredential = existingCredential
-                        ? await updateCredentialFromForm(
-                              existingCredential,
-                              form,
-                          )
-                        : await createCredential(form);
-
-                    if (existingIndex >= 0) {
-                        updatedVault.Credentials[existingIndex] =
-                            savedCredential;
-                    } else {
-                        updatedVault.Credentials.push(savedCredential);
-                    }
-
-                    return { vault: updatedVault, result: savedCredential };
-                },
+            const mutationResult = await persistCredential(
+                form,
+                editingCredential,
             );
-
             if (mutationResult.isErr()) {
+                if (
+                    mutationResult.error === "CREDENTIAL_CHANGED" ||
+                    mutationResult.error === "CREDENTIAL_DELETED"
+                ) {
+                    toast.dismiss(toastId);
+                    setEditConflict(mutationResult.error);
+                    return false;
+                }
                 if (mutationResult.error === "VAULT_DEK_NOT_FOUND") {
                     toast.error(
                         "Failed to save vault. Vault encryption secret is missing.",
@@ -719,7 +694,7 @@ export function VaultDashboard({
             });
             return true;
         },
-        [selectedCredential],
+        [editingCredential, selectedCredential],
     );
 
     const saveDirectoryChange = useCallback(
@@ -1922,7 +1897,11 @@ export function VaultDashboard({
             <EditDrawer
                 credential={editingCredential}
                 isOpen={isEditDrawerOpen}
-                onClose={() => setIsEditDrawerOpen(false)}
+                conflict={editConflict}
+                onClose={() => {
+                    setIsEditDrawerOpen(false);
+                    setEditConflict(null);
+                }}
                 onSave={handleSaveCredential}
                 newItemType={newItemType}
                 directories={unlockedVault.Directories}

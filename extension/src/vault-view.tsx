@@ -11,6 +11,7 @@ import {
     normalizeCredentialUrl,
 } from "@cryptex-industries/vault-core/credential-url";
 import { sshPublicKeyLine } from "@cryptex-industries/vault-core/vault-utils/ssh-key-info";
+import { CredentialEditWarning } from "@/components/vault-dashboard/credential-edit-warning";
 import { CredentialDetail } from "@/components/vault-dashboard/credential-detail";
 import {
     CredentialSearch,
@@ -61,6 +62,8 @@ import {
     ActivePageOrigin,
     CreateDirectoryRequest,
     CredentialDraft,
+    CredentialDraftMode,
+    CredentialDraftSSHKeySource,
     DeleteDirectoryRequest,
     GetActivePageOriginResponse,
     GetCredentialDraftResponse,
@@ -185,8 +188,6 @@ type VaultViewProps = {
     onStaleKeyError: () => Promise<Result<void, string>>;
 };
 
-type CredentialFormMode = "create" | "edit" | null;
-
 const AUTO_SYNC_KEY = "syncAutomatically";
 
 function sessionRevision(vault: SessionVault) {
@@ -196,7 +197,6 @@ function sessionRevision(vault: SessionVault) {
     });
 }
 
-/** Delay after the last dirty form change before the draft is stashed. */
 const DRAFT_DEBOUNCE_MS = 500;
 
 const TagBox: React.FC<{
@@ -531,26 +531,27 @@ const VaultView: React.FC<VaultViewProps> = ({
     const [descending, setDescending] = useState(false);
     const SortIcon = descending ? ArrowDownZA : ArrowDownAZ;
     const [credentialFormMode, setCredentialFormMode] =
-        useState<CredentialFormMode>(null);
-    const [editingCredential, setEditingCredential] =
-        useState<VaultCredential | null>(null);
+        useState<CredentialDraftMode | null>(null);
+    const [openedRevision, setOpenedRevision] =
+        useState<Vault.CredentialRevision | null>(null);
+    const [editConflict, setEditConflict] =
+        useState<Vault.CredentialEditConflict | null>(null);
     const [restoredDraft, setRestoredDraft] = useState<CredentialDraft | null>(
         null,
     );
-    const draftSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
-        null,
+    const lastDraftId = useRef<Promise<string | null>>(Promise.resolve(null));
+    const draftSaveTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
+        undefined,
     );
     const [selectedCredential, setSelectedCredential] =
         useState<VaultCredential | null>(null);
 
     // Modal states
-    const [credentialModalOpen, setCredentialModalOpen] = useState(false);
-    // Live mirror of the form modal's open state so async draft work can
-    // check it without capturing a stale render-time value.
+    const credentialModalOpen = credentialFormMode !== null;
     const formModalOpenRef = useRef(credentialModalOpen);
     useEffect(() => {
         formModalOpenRef.current = credentialModalOpen;
-    });
+    }, [credentialModalOpen]);
     const [showPasswordGenerator, setShowPasswordGenerator] = useState(false);
     const [showBackupCenter, setShowBackupCenter] = useState(false);
     const [showVaultSecurity, setShowVaultSecurity] = useState(false);
@@ -683,23 +684,55 @@ const VaultView: React.FC<VaultViewProps> = ({
     const isPasskeyOnly = watchedType === VaultUtilTypes.ItemType.Passkey;
     const isSSHKey = watchedType === VaultUtilTypes.ItemType.SSHKey;
 
-    // Debounced capture of the in-flight form into the SW draft stash:
-    // every form change restarts the timer, so the value lands in session
-    // storage 500 ms after the last change while the form is open/dirty.
-    // The watch callback subscribes without re-rendering this component.
-    useEffect(() => {
-        const clearDraftSaveTimer = () => {
-            if (draftSaveTimerRef.current) {
-                clearTimeout(draftSaveTimerRef.current);
-                draftSaveTimerRef.current = null;
-            }
-        };
-        clearDraftSaveTimer();
+    const saveCredentialDraft = useCallback(
+        (sshKeySource?: CredentialDraftSSHKeySource) => {
+            if (!credentialFormMode) return lastDraftId.current;
+            const payload: SaveCredentialDraftRequest = {
+                mode: credentialFormMode,
+                openedRevision,
+                form: sshKeySource
+                    ? { ...getValues(), SSHKey: null }
+                    : getValues(),
+                sshKeySource,
+            };
+            // Finish a pending autosave before replacing or clearing its draft.
+            lastDraftId.current = lastDraftId.current.then(
+                async (previousId) => {
+                    const res = await sendEncryptedEnvelopeToSW<
+                        | { ok: true; draftId: string }
+                        | { ok: false; error: string }
+                    >(MessageType.SaveCredentialDraft, {
+                        ...payload,
+                        previousId,
+                        vaultDbIndex: vaultIndex,
+                    }).catch((error: unknown) => ({
+                        ok: false as const,
+                        error,
+                    }));
+                    const result = res.ok ? res.payload : res;
+                    if (result.ok) return result.draftId;
+                    if (result.error === "DRAFT_CREDENTIAL_NOT_FOUND")
+                        return previousId;
+                    uiLog.debug("Failed to save credential draft", {
+                        error: result.error,
+                    });
+                    toast.error(
+                        "Could not save your draft. Copy your edits before closing.",
+                    );
+                    return previousId;
+                },
+            );
+            return lastDraftId.current;
+        },
+        [credentialFormMode, openedRevision, getValues, vaultIndex],
+    );
 
+    // Undoing a change to the restored value still needs to update the draft.
+    const hasUnsavedChanges = isDirty || restoredDraft !== null;
+    useEffect(() => {
         if (
             !credentialModalOpen ||
-            credentialFormMode === null ||
-            !isDirty ||
+            !hasUnsavedChanges ||
             isSubmitting ||
             isCreating ||
             isUpdating
@@ -708,50 +741,27 @@ const VaultView: React.FC<VaultViewProps> = ({
         }
 
         const scheduleDraftSave = () => {
-            clearDraftSaveTimer();
+            clearTimeout(draftSaveTimerRef.current);
             draftSaveTimerRef.current = setTimeout(() => {
-                void (async () => {
-                    const payload: SaveCredentialDraftRequest = {
-                        mode: credentialFormMode,
-                        form: getValues(),
-                    };
-                    if (credentialFormMode === "edit" && editingCredential) {
-                        payload.credentialId = editingCredential.ID;
-                    }
-                    const res = await sendEncryptedEnvelopeToSW<
-                        { ok: true } | { ok: false; error: string }
-                    >(MessageType.SaveCredentialDraft, payload);
-                    if (!res.ok) {
-                        uiLog.debug("Failed to stash credential draft", {
-                            error: res.error,
-                        });
-                        return;
-                    }
-                    if (!res.payload.ok) {
-                        uiLog.debug("Failed to stash credential draft", {
-                            error: res.payload.error,
-                        });
-                    }
-                })();
+                void saveCredentialDraft();
             }, DRAFT_DEBOUNCE_MS);
         };
-        scheduleDraftSave();
+        if (!restoredDraft) scheduleDraftSave();
         const subscription = watch(scheduleDraftSave);
 
         return () => {
             subscription.unsubscribe();
-            clearDraftSaveTimer();
+            clearTimeout(draftSaveTimerRef.current);
         };
     }, [
         watch,
-        isDirty,
+        hasUnsavedChanges,
+        restoredDraft,
         isSubmitting,
         isCreating,
         isUpdating,
-        credentialFormMode,
         credentialModalOpen,
-        editingCredential,
-        getValues,
+        saveCredentialDraft,
     ]);
     const currentSiteUrl = currentSiteContext?.url ?? null;
     const currentSiteHost = currentSiteContext?.host ?? null;
@@ -955,70 +965,39 @@ const VaultView: React.FC<VaultViewProps> = ({
         return `${Math.floor(diffInMinutes / 1440)}d ago`;
     };
 
-    // SW-stashed credential form draft: the SW owns the stash in session
-    // storage; these helpers only talk to it.
-    const clearCredentialDraftRemote = useCallback(async (): Promise<void> => {
+    const clearDraftAndClose = async () => {
+        const pending = lastDraftId.current;
+        closeCredentialForm();
+        const draftId = await pending;
+        if (!draftId) return;
         const res = await sendEncryptedEnvelopeToSW<
             { ok: true } | { ok: false; error: string }
-        >(MessageType.ClearCredentialDraft, null);
-        if (!res.ok) {
-            uiLog.debug("Failed to clear stashed credential draft", {
-                error: res.error,
-            });
-            return;
-        }
-        if (!res.payload.ok) {
-            uiLog.debug("Failed to clear stashed credential draft", {
-                error: res.payload.error,
+        >(MessageType.ClearCredentialDraft, { draftId });
+        const result = res.ok ? res.payload : res;
+        if (!result.ok) {
+            uiLog.debug("Failed to clear credential draft", {
+                error: result.error,
             });
         }
-    }, []);
+    };
 
-    /**
-     * Chrome can close the popup when a file picker opens, so the popup's file
-     * buttons stash the form and continue in a full-page tab, which reopens it
-     * on "Use an existing key". The draft never holds the pasted key or the
-     * passphrase, so the files are chosen again in the tab.
-     */
+    // Chrome can close the popup when a file picker opens. Continue in a tab.
     const handOffSSHKeyImport = async (openFullPage: () => void) => {
-        if (draftSaveTimerRef.current) {
-            clearTimeout(draftSaveTimerRef.current);
-            draftSaveTimerRef.current = null;
-        }
-        const payload: SaveCredentialDraftRequest = {
-            mode: "create",
-            form: { ...getValues(), SSHKey: null },
-            sshKeySource: "import",
-        };
-        const res = await sendEncryptedEnvelopeToSW<
-            { ok: true } | { ok: false; error: string }
-        >(MessageType.SaveCredentialDraft, payload);
-        const error = !res.ok
-            ? res.error
-            : !res.payload.ok && res.payload.error;
-        if (error) {
-            uiLog.warn(
-                "Failed to stash the SSH key form before opening a tab",
-                {
-                    error,
-                },
-            );
-        }
+        clearTimeout(draftSaveTimerRef.current);
+        const previousId = await lastDraftId.current;
+        const draftId = await saveCredentialDraft("import");
+        if (!draftId || draftId === previousId) return;
         openFullPage();
     };
 
-    /** Opens the form pre-filled from a stashed draft (popup re-presentation). */
     const applyDraft = useCallback(
-        (draft: CredentialDraft) => {
+        (draft: NonNullable<GetCredentialDraftResponse["draft"]>) => {
+            lastDraftId.current = Promise.resolve(draft.draftId);
             setCredentialFormMode(draft.mode);
-            setEditingCredential(
-                draft.mode === "edit" && draft.credentialId
-                    ? ({ ID: draft.credentialId } as VaultCredential)
-                    : null,
-            );
+            setOpenedRevision(draft.openedRevision);
+            setEditConflict(draft.conflict ? "CREDENTIAL_CHANGED" : null);
             setShowFormPassword(false);
             setRevealedCustomFieldIds({});
-            setCredentialModalOpen(true);
             const { TOTP } = draft.form;
             reset({
                 ...draft.form,
@@ -1046,15 +1025,8 @@ const VaultView: React.FC<VaultViewProps> = ({
 
         const successFn = () => {
             setIsCreating(false);
-
-            // Refresh credentials list
-            refreshCredentials();
-            setCredentialModalOpen(false);
-            setCredentialFormMode(null);
-            reset();
-            // The stash was consumed by the save (also covers the STALE_KEY
-            // retry path, which re-runs successFn).
-            void clearCredentialDraftRemote();
+            void refreshCredentials();
+            void clearDraftAndClose();
         };
 
         setIsCreating(true);
@@ -1138,120 +1110,45 @@ const VaultView: React.FC<VaultViewProps> = ({
     };
 
     const updateCredential = async (
-        id: string,
-        formData: CredentialFormSchemaType,
+        revision: Vault.CredentialRevision,
+        form: CredentialFormSchemaType,
     ) => {
-        if (!serverPublicKey) {
-            vaultLog.error(
-                "CREDENTIAL_UPDATE_FAILED: No server public key available for encrypted messaging",
-            );
-            return err("NO_PUBLIC_KEY_AVAILABLE");
-        }
-
-        const successFn = async () => {
-            setIsUpdating(false);
-
-            // Refresh credentials list
-            await refreshCredentials();
-
-            // Reload selected credential to reflect new data in detail pane
-            if (selectedCredential?.ID === id) {
-                const reloaded = await loadFullCredential(id);
-                if (reloaded.isOk()) {
-                    setSelectedCredential(reloaded.value);
-                }
-            }
-
-            setCredentialModalOpen(false);
-            setCredentialFormMode(null);
-            setEditingCredential(null);
-            reset();
-            // The stash was consumed by the save (also covers the STALE_KEY
-            // retry path, which re-runs successFn).
-            void clearCredentialDraftRemote();
-        };
-
         setIsUpdating(true);
-
-        const res = await _updateCredential(id, formData);
-
-        if (res.isOk()) {
-            await successFn();
-            return ok();
-        }
-
-        if (res.error === "STALE_KEY") {
-            const refreshKeyResult = await onStaleKeyError();
-            if (refreshKeyResult.isErr()) {
-                vaultLog.error(
-                    "Failed to update credential, tried to refresh public key but failed: " +
-                        refreshKeyResult.error,
-                );
-                return err("FAILED_TO_UPDATE_CREDENTIAL_STALE_KEY");
-            }
-
-            const resRetry = await _updateCredential(id, formData);
-            if (resRetry.isErr()) {
-                vaultLog.error(
-                    "Failed to update credential after retrying: " +
-                        resRetry.error,
-                );
-            } else {
-                await successFn();
-                return ok();
-            }
-        } else {
-            vaultLog.error("Failed to update credential: " + res.error);
-        }
-
-        setIsUpdating(false);
-
-        return err("FAILED_TO_UPDATE_CREDENTIAL");
-    };
-
-    const _updateCredential = async (
-        id: string,
-        formData: CredentialFormSchemaType,
-    ) => {
-        if (!serverPublicKey) return err("NO_PUBLIC_KEY_AVAILABLE");
-
-        const envelope = await createPopupEnvelope(
-            MessageType.UpdateCredential,
-            { id, form: formData },
-            serverPublicKey,
-        );
-
-        const res = await sendEnvelope(envelope);
-
-        if (isEncryptedEnvelope(res)) {
-            const decryptedPayload = await decryptResponseEnvelope<
+        try {
+            // The popup may close while the worker waits to save the edit.
+            const draftId = hasUnsavedChanges
+                ? await saveCredentialDraft()
+                : await lastDraftId.current;
+            const response = await sendEncryptedEnvelopeToSW<
                 { ok: true } | { ok: false; error: string }
-            >(res, envelope.requestId);
-            if (!decryptedPayload?.ok || !decryptedPayload?.payload) {
-                if (!decryptedPayload?.ok) {
-                    return err(
-                        "ENVELOPE_FAILED_DECRYPTION: " +
-                            decryptedPayload?.error,
-                    );
-                }
-                return err("ENVELOPE_PAYLOAD_NULL");
+            >(MessageType.UpdateCredential, {
+                vaultDbIndex: vaultIndex,
+                draftId,
+                openedRevision: revision,
+                form,
+            });
+            const result = response.ok ? response.payload : response;
+            if (result.ok) {
+                closeCredentialForm();
+            } else if (
+                result.error === "CREDENTIAL_CHANGED" ||
+                result.error === "CREDENTIAL_DELETED"
+            ) {
+                setEditConflict(result.error);
+            } else {
+                toast.error("Could not save your changes.");
+                return;
             }
 
-            if (!decryptedPayload.payload.ok) {
-                return err(
-                    "CREDENTIAL_UPDATE_FAILED: " +
-                        decryptedPayload.payload.error,
-                );
+            await refreshCredentials();
+            if (selectedCredential?.ID === revision.ID) {
+                setOpeningID(revision.ID);
             }
-
-            return ok();
+        } catch {
+            toast.error("Could not save your changes.");
+        } finally {
+            setIsUpdating(false);
         }
-
-        if (!res.payload?.ok && res.payload?.code === "STALE_KEY") {
-            return err("STALE_KEY");
-        }
-
-        return err("UNKNOWN_NON_ENCRYPTED_ENVELOPE");
     };
 
     const deleteCredential = async (id: string) => {
@@ -1648,26 +1545,15 @@ const VaultView: React.FC<VaultViewProps> = ({
         [serverPublicKey, onStaleKeyError],
     );
 
-    const requestEditCredential = async (id: string) => {
-        setLoadingEdit(true);
-        const res = await loadFullCredential(id);
-        setLoadingEdit(false);
-        if (res.isOk()) {
-            openEditForm(res.value);
-            return ok();
-        }
-        return err(res.error);
-    };
-
     const openCreateForm = (
         itemType: VaultUtilTypes.ItemType = VaultUtilTypes.ItemType.Credentials,
     ) => {
         setRestoredDraft(null);
+        lastDraftId.current = Promise.resolve(null);
         setCredentialFormMode("create");
-        setEditingCredential(null);
+        setOpenedRevision(null);
         setShowFormPassword(false);
         setRevealedCustomFieldIds({});
-        setCredentialModalOpen(true);
         reset({
             ID: null,
             Type: itemType,
@@ -1690,17 +1576,22 @@ const VaultView: React.FC<VaultViewProps> = ({
         });
     };
 
-    const openEditForm = (credential: VaultCredential) => {
+    const requestEditCredential = async (id: string) => {
+        setLoadingEdit(true);
+        const result = await loadFullCredential(id);
+        setLoadingEdit(false);
+        if (result.isErr()) return;
+
+        const credential = result.value;
+        const { ID, Version, Hash } = credential;
         setRestoredDraft(null);
+        lastDraftId.current = Promise.resolve(null);
         setCredentialFormMode("edit");
-        setEditingCredential(credential);
+        setOpenedRevision({ ID, Version, Hash });
         setShowFormPassword(false);
         setRevealedCustomFieldIds({});
-        setCredentialModalOpen(true);
-
-        // Populate form with existing data
         reset({
-            ID: credential.ID,
+            ID,
             Type: credential.Type,
             DirectoryID: credential.DirectoryID,
             Name: credential.Name,
@@ -1727,39 +1618,28 @@ const VaultView: React.FC<VaultViewProps> = ({
     };
 
     const closeCredentialForm = () => {
+        setEditConflict(null);
         setCredentialFormMode(null);
-        setEditingCredential(null);
+        setOpenedRevision(null);
         setShowFormPassword(false);
-        setCredentialModalOpen(false);
         reset();
-        const hadRestoredDraft = restoredDraft !== null;
         setRestoredDraft(null);
-        // A draft that was re-presented on popup open and closed without
-        // saving is declined: discard the SW stash so it is not re-presented
-        // on the next popup open. Fresh (non-restored) forms are unaffected:
-        // their explicit discard/save clears handle their own stash entries.
-        if (hadRestoredDraft) {
-            void clearCredentialDraftRemote();
-        }
     };
 
     const requestCloseCredentialForm = () => {
         if (isSubmitting || isCreating || isUpdating) return;
 
-        if (isDirty || restoredDraft != null) {
+        if (hasUnsavedChanges) {
             showWarningDialogFnRef.current?.(
                 "You have unsaved changes.",
-                () => {
-                    void clearCredentialDraftRemote();
-                    closeCredentialForm();
-                },
+                () => void clearDraftAndClose(),
                 null,
                 "Discard changes",
             );
             return;
         }
 
-        closeCredentialForm();
+        void clearDraftAndClose();
     };
 
     const handleFormSubmit = async (formData: CredentialFormSchemaType) => {
@@ -1773,8 +1653,8 @@ const VaultView: React.FC<VaultViewProps> = ({
 
         if (credentialFormMode === "create") {
             await createCredential(normalized);
-        } else if (credentialFormMode === "edit" && editingCredential) {
-            await updateCredential(editingCredential.ID, normalized);
+        } else if (openedRevision && !editConflict) {
+            await updateCredential(openedRevision, normalized);
         }
     };
 
@@ -1863,10 +1743,7 @@ const VaultView: React.FC<VaultViewProps> = ({
         void refreshCredentials();
     }, [refreshCredentials]);
 
-    // Re-present an in-flight credential form draft left behind when the
-    // popup was closed mid-edit (SW-stashed; validated against the live
-    // vault before it reaches us). Skipped if the user already opened a
-    // form while the fetch was in flight.
+    // The user may open another form while the worker looks up the draft.
     useEffect(() => {
         let cancelled = false;
         void (async () => {
@@ -2849,7 +2726,7 @@ const VaultView: React.FC<VaultViewProps> = ({
                         <CredentialDetail
                             credential={selectedCredential}
                             isMobile
-                            onEdit={(c) => openEditForm(c)}
+                            onEdit={(c) => void requestEditCredential(c.ID)}
                             onOpenUrl={handleOpenUrl}
                             onDeleteCredential={handleDeleteSelected}
                             onShare={(credential) =>
@@ -2935,7 +2812,7 @@ const VaultView: React.FC<VaultViewProps> = ({
                         className="flex min-h-0 flex-1 flex-col"
                     >
                         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-                            {restoredDraft && (
+                            {restoredDraft && !editConflict && (
                                 <div className="mb-4 flex items-center justify-between gap-2 rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-xs text-primary">
                                     <span>Restored your unsaved draft</span>
                                     <Button
@@ -2943,9 +2820,7 @@ const VaultView: React.FC<VaultViewProps> = ({
                                         variant="ghost"
                                         size="sm"
                                         className="h-6 gap-1 px-2 text-[10px] text-primary hover:bg-primary/10 hover:text-primary"
-                                        onClick={() => {
-                                            closeCredentialForm();
-                                        }}
+                                        onClick={clearDraftAndClose}
                                     >
                                         <X className="h-3 w-3" />
                                         Discard
@@ -3742,6 +3617,9 @@ const VaultView: React.FC<VaultViewProps> = ({
                             </div>
                         </div>
 
+                        {editConflict && (
+                            <CredentialEditWarning conflict={editConflict} />
+                        )}
                         <DialogFooter className="border-t border-border bg-background/50 px-5 py-3">
                             <div className="flex w-full items-center gap-2">
                                 <Button
@@ -3762,6 +3640,7 @@ const VaultView: React.FC<VaultViewProps> = ({
                                         isSubmitting ||
                                         isCreating ||
                                         isUpdating ||
+                                        !!editConflict ||
                                         sshKeyEditorBusy
                                     }
                                 >

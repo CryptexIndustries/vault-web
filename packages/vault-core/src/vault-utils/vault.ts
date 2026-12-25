@@ -908,6 +908,30 @@ export const createCredential = async (data: CredentialFormSchemaType) => {
     return newCreds;
 };
 
+export type CredentialRevision = Pick<
+    VaultCredential,
+    "ID" | "Version" | "Hash"
+>;
+export type CredentialEditConflict =
+    | "CREDENTIAL_CHANGED"
+    | "CREDENTIAL_DELETED";
+
+export function credentialEditConflict(
+    current: VaultUtilTypes.Credential | undefined,
+    opened: CredentialRevision | null,
+): CredentialEditConflict | null {
+    if (!current || current.Deleted) return "CREDENTIAL_DELETED";
+    if (
+        !opened ||
+        current.ID !== opened.ID ||
+        current.Version !== opened.Version ||
+        current.Hash !== opened.Hash
+    ) {
+        return "CREDENTIAL_CHANGED";
+    }
+    return null;
+}
+
 export const updateCredentialFromForm = async (
     existingCredential: VaultCredential,
     form: CredentialFormSchemaType,

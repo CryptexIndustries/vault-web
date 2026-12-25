@@ -131,7 +131,10 @@ toolbar click.
 - Replay protection (ULID `requestId`, ±2 min timestamp)
 - Link origin restricted to proxy + OS only ([ui/README.md](ui/README.md))
 - ProxyFetch strips caller `Authorization`
-- Draft messages (`Get/Save/ClearCredentialDraft`) popup-allowlisted; SW shape-validates the untrusted form payload and staleness-checks edit drafts against the live vault (credential exists, not deleted, `Version` unchanged) before re-presentation
+- The worker accepts draft messages only from the popup, validates the fields
+  and discards drafts for other vaults or deleted items. Each editor replaces
+  only its own draft. The popup restores the latest draft and blocks saving if
+  the item's version or hash changed. The worker rechecks both before saving.
 - Passkey assertion messages are content-script-only; request sizes and active
   ceremonies are bounded, exact sender/origin bindings are rechecked on completion,
   and private key material never leaves the SW

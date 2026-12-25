@@ -51,6 +51,7 @@ import {
     TooltipTrigger,
 } from "@/components/ui/tooltip";
 import {
+    type CredentialEditConflict,
     CredentialFormSchema,
     CredentialFormSchemaType,
     Directory,
@@ -65,6 +66,7 @@ import {
 } from "@cryptex-industries/vault-core/proto";
 import { cn } from "@/lib/utils";
 import { CredentialConstants, TOTPConstants } from "@/utils/consts";
+import { CredentialEditWarning } from "./credential-edit-warning";
 import { PasswordGeneratorDialog } from "@/components/ui/password-generator";
 import { PasswordStrengthMeter } from "@/components/vault-security/password-strength-meter";
 import {
@@ -85,6 +87,7 @@ import {
 
 interface EditDrawerProps {
     credential: VaultCredential | null;
+    conflict?: CredentialEditConflict | null;
     isOpen: boolean;
     onClose: () => void;
     onSave: (form: CredentialFormSchemaType) => Promise<boolean>;
@@ -184,6 +187,7 @@ function TagControl({
 
 export function EditDrawer({
     credential,
+    conflict,
     isOpen,
     onClose,
     onSave,
@@ -1286,6 +1290,7 @@ export function EditDrawer({
                         </div>
                     </ScrollArea>
 
+                    {conflict && <CredentialEditWarning conflict={conflict} />}
                     <SheetFooter className="border-t border-border p-6 pt-4">
                         <div className="flex w-full items-center gap-3">
                             <Button
@@ -1298,7 +1303,9 @@ export function EditDrawer({
                             </Button>
                             <Button
                                 onClick={handleSubmit(onSubmit)}
-                                disabled={isSubmitting || sshKeyBusy}
+                                disabled={
+                                    !!conflict || isSubmitting || sshKeyBusy
+                                }
                                 className="flex-1"
                             >
                                 {isSubmitting ? (

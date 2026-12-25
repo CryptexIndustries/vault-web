@@ -19,6 +19,7 @@ Each `extension-vX.Y.Z` release and the Extension tab of the changelog page show
 
 ### Fixed
 
+- The extension blocks saves that would overwrite newer changes to a credential. When you reopen the popup, you can still see the warning and copy your edits.
 - The extension no longer reports a successful sync if the other device fails to save your changes.
 - Linking and syncing work with your own signaling and STUN servers when you have no TURN server.
 - A new passkey sign-in no longer disappears from the popup when an earlier one finishes at the same moment. This was rare.

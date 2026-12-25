@@ -6,7 +6,10 @@ import type {
     AdditionalKeyProtectionKind,
     Vault,
 } from "@cryptex-industries/vault-core/proto";
-import { type CredentialDraftFormSchemaType } from "@cryptex-industries/vault-core/vault-utils/vault";
+import type {
+    CredentialDraftFormSchemaType,
+    CredentialRevision,
+} from "@cryptex-industries/vault-core/vault-utils/vault";
 import type { LogEntry } from "@/utils/logging";
 
 export const UNLOCKED_VAULT_KEY = "UV";
@@ -125,12 +128,7 @@ export enum MessageType {
      */
     SyncSetLastSync = 32,
 
-    /**
-     * Popup: read the stashed in-flight credential form draft (if any).
-     * The SW validates the draft against the live unlocked vault before
-     * returning it and drops stale drafts (e.g. the edited credential was
-     * deleted or its version changed via sync).
-     */
+    /** Restore the current vault's draft unless the item was deleted. */
     GetCredentialDraft = 33,
 
     /** Popup: stash/replace the in-flight credential form draft. */
@@ -508,43 +506,22 @@ export type CredentialDraftMode = "create" | "edit";
  */
 export type CredentialDraftSSHKeySource = "import";
 
-/**
- * In-flight credential form draft owned by the SW in session storage.
- * Modeled on the Proton Pass extension's item drafts: a single active
- * draft whose form data is captured while the user types. Session-scoped:
- * cleared on vault lock, idle lock, and browser shutdown (session
- * storage semantics), plus explicit save/discard.
- */
-export interface CredentialDraft {
-    /** `VaultMetadata.DBIndex` of the vault the draft belongs to. */
-    vaultDbIndex: number;
-    mode: CredentialDraftMode;
-    /** Edit mode only: ID of the credential being edited. */
-    credentialId: string | null;
-    /**
-     * Edit mode only: `Credential.Version` at stash time. Used to detect
-     * stale drafts when the credential changed (sync) while the popup was closed.
-     */
-    credentialVersion: number | null;
-    form: CredentialDraftFormSchemaType;
-    /** Epoch millis when the draft was stashed. */
-    stashedAt: number;
-    sshKeySource?: CredentialDraftSSHKeySource;
-}
-
-/** Payload for `MessageType.SaveCredentialDraft`. */
 export interface SaveCredentialDraftRequest {
     mode: CredentialDraftMode;
-    /** Required in edit mode. */
-    credentialId?: string;
+    /** Sync can change the item before the first autosave. */
+    openedRevision: CredentialRevision | null;
     form: CredentialDraftFormSchemaType;
     sshKeySource?: CredentialDraftSSHKeySource;
 }
 
-/** Response for `MessageType.GetCredentialDraft`. */
+export interface CredentialDraft extends SaveCredentialDraftRequest {
+    vaultDbIndex: number;
+    draftId: string;
+}
+
 export interface GetCredentialDraftResponse {
     ok: true;
-    draft: CredentialDraft | null;
+    draft: (CredentialDraft & { conflict: boolean }) | null;
 }
 
 /** A worker log entry as it crosses the JSON envelope. */

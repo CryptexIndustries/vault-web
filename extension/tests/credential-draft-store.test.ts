@@ -1,7 +1,7 @@
 /**
  * @jest-environment node
  */
-import { beforeEach, describe, expect, it, jest } from "@jest/globals";
+import { beforeEach, describe, expect, it } from "@jest/globals";
 import {
     CredentialURLMatchMode,
     CustomFieldType,
@@ -14,53 +14,24 @@ import {
     clearCredentialDraft,
     getCredentialDraft,
     isCredentialDraft,
-    normalizeDraftForm,
     setCredentialDraft,
-    validateCredentialDraftAgainstVault,
     validateSaveCredentialDraftRequest,
 } from "../src/background/credential-draft-store";
 
-const DRAFT_STORAGE_KEY = "DRAFT_SAVE";
-
-const sessionStore = new Map<string, unknown>();
-const sessionGet = jest.fn(
-    async (keys?: string | string[]): Promise<Record<string, unknown>> => {
-        const out: Record<string, unknown> = {};
-        if (keys == null) {
-            for (const [key, value] of sessionStore) out[key] = value;
-            return out;
-        }
-        for (const key of Array.isArray(keys) ? keys : [keys]) {
-            if (sessionStore.has(key)) out[key] = sessionStore.get(key);
-        }
-        return out;
-    },
-);
-const sessionSet = jest.fn(
-    async (items: Record<string, unknown>): Promise<void> => {
-        for (const [key, value] of Object.entries(items)) {
-            sessionStore.set(key, value);
-        }
-    },
-);
-const sessionRemove = jest.fn(
-    async (keys: string | string[]): Promise<void> => {
-        for (const key of Array.isArray(keys) ? keys : [keys]) {
-            sessionStore.delete(key);
-        }
-    },
-);
+let sessionStore: Record<string, unknown>;
 
 beforeEach(() => {
-    sessionStore.clear();
-    jest.clearAllMocks();
-
+    sessionStore = {};
     globalThis.chrome = {
         storage: {
             session: {
-                get: sessionGet,
-                set: sessionSet,
-                remove: sessionRemove,
+                get: async (key: string) => ({ [key]: sessionStore[key] }),
+                set: async (items: Record<string, unknown>) => {
+                    Object.assign(sessionStore, items);
+                },
+                remove: async (key: string) => {
+                    delete sessionStore[key];
+                },
             },
         },
     } as unknown as typeof chrome;
@@ -82,46 +53,27 @@ const validForm = (): CredentialFormSchemaType => ({
     CustomFields: [],
 });
 
+const openedRevision = { ID: "cred_1", Version: 1, Hash: "original" };
+const vault = VaultUtilTypes.Vault.create({ Credentials: [openedRevision] });
+
 const validDraft = (
     overrides: Partial<CredentialDraft> = {},
-): CredentialDraft =>
-    ({
-        vaultDbIndex: 1,
-        mode: "create",
-        credentialId: null,
-        credentialVersion: null,
-        form: validForm(),
-        stashedAt: 1700000000000,
-        ...overrides,
-    }) as CredentialDraft;
+): CredentialDraft => ({
+    vaultDbIndex: 1,
+    mode: "create",
+    openedRevision: null,
+    form: validForm(),
+    draftId: "draft-1",
+    ...overrides,
+});
 
-const makeVault = (
-    credentials: Array<{
-        ID: string;
-        Deleted?: boolean;
-        Version?: number;
-    }>,
-): VaultUtilTypes.Vault =>
-    ({
-        Credentials: credentials.map((c) => ({
-            ID: c.ID,
-            Deleted: c.Deleted ?? false,
-            Version: c.Version ?? 1,
-        })),
-    }) as unknown as VaultUtilTypes.Vault;
+const editDraft = validDraft({
+    mode: "edit",
+    openedRevision,
+    form: { ...validForm(), ID: openedRevision.ID },
+});
 
 describe("isCredentialDraft", () => {
-    it("accepts a well-formed draft record", () => {
-        expect(isCredentialDraft(validDraft())).toBe(true);
-
-        const editDraft = validDraft({
-            mode: "edit",
-            credentialId: "cred_1",
-            credentialVersion: 3,
-        });
-        expect(isCredentialDraft(editDraft)).toBe(true);
-    });
-
     it("rejects null and undefined", () => {
         expect(isCredentialDraft(null)).toBe(false);
         expect(isCredentialDraft(undefined)).toBe(false);
@@ -133,17 +85,17 @@ describe("isCredentialDraft", () => {
         );
     });
 
-    it("rejects non-number vaultDbIndex and stashedAt", () => {
+    it("rejects a malformed vault index or draft ID", () => {
         expect(isCredentialDraft({ ...validDraft(), vaultDbIndex: "1" })).toBe(
             false,
         );
-        expect(isCredentialDraft({ ...validDraft(), stashedAt: "now" })).toBe(
+        expect(isCredentialDraft({ ...validDraft(), draftId: null })).toBe(
             false,
         );
     });
 
-    it("rejects a credentialId that is neither a string nor null", () => {
-        expect(isCredentialDraft({ ...validDraft(), credentialId: 42 })).toBe(
+    it("rejects an edit draft without an opening revision", () => {
+        expect(isCredentialDraft({ ...editDraft, openedRevision: null })).toBe(
             false,
         );
     });
@@ -174,143 +126,106 @@ describe("isCredentialDraft sshKeySource", () => {
     });
 });
 
-describe("getCredentialDraft / setCredentialDraft / clearCredentialDraft", () => {
-    it("returns null when nothing is stored", async () => {
-        await expect(getCredentialDraft()).resolves.toBeNull();
+describe("credential drafts in session storage", () => {
+    it("removes corrupt records", async () => {
+        sessionStore.DRAFT_SAVE = [{ ...editDraft, mode: "hacked" }];
+        await expect(getCredentialDraft(vault, 1)).resolves.toBeNull();
+        expect(sessionStore.DRAFT_SAVE).toBeUndefined();
     });
 
-    it("round-trips a stored record", async () => {
-        const draft = validDraft({
-            mode: "edit",
-            credentialId: "cred_1",
-            credentialVersion: 7,
+    it("keeps the popup edits when a tab saves from the same draft", async () => {
+        const popup = {
+            ...editDraft,
+            draftId: "popup",
+            form: { ...editDraft.form, Notes: "keep me" },
+        };
+        const tab = { ...editDraft, draftId: "tab" };
+        await setCredentialDraft(editDraft, null);
+        await setCredentialDraft(popup, editDraft.draftId);
+        await setCredentialDraft(tab, editDraft.draftId);
+        await clearCredentialDraft(tab.draftId);
+        const synced = VaultUtilTypes.Vault.create({
+            Credentials: [{ ...openedRevision, Version: 2 }],
         });
-        await setCredentialDraft(draft);
-        await expect(getCredentialDraft()).resolves.toEqual(draft);
-    });
-
-    it("removes the key when the stored value is corrupt", async () => {
-        sessionStore.set(DRAFT_STORAGE_KEY, { mode: "hacked" });
-
-        await expect(getCredentialDraft()).resolves.toBeNull();
-        expect(sessionRemove).toHaveBeenCalledWith(DRAFT_STORAGE_KEY);
-        expect(sessionStore.has(DRAFT_STORAGE_KEY)).toBe(false);
-    });
-
-    it("set writes the exact record and clear removes it", async () => {
-        const draft = validDraft();
-        await setCredentialDraft(draft);
-        expect(sessionStore.get(DRAFT_STORAGE_KEY)).toEqual(draft);
-
-        await clearCredentialDraft();
-        expect(sessionStore.has(DRAFT_STORAGE_KEY)).toBe(false);
-        await expect(getCredentialDraft()).resolves.toBeNull();
-    });
-});
-
-describe("validateCredentialDraftAgainstVault", () => {
-    it("restores a create draft for the matching vault", () => {
-        expect(
-            validateCredentialDraftAgainstVault(validDraft(), makeVault([]), 1),
-        ).toBe(true);
-    });
-
-    it("restores an edit draft whose credential version matches", () => {
-        const draft = validDraft({
-            mode: "edit",
-            credentialId: "cred_1",
-            credentialVersion: 1,
+        expect(await getCredentialDraft(synced, 1)).toEqual({
+            ...popup,
+            conflict: true,
         });
-        const vault = makeVault([{ ID: "cred_1", Version: 1 }]);
-        expect(validateCredentialDraftAgainstVault(draft, vault, 1)).toBe(true);
+        await clearCredentialDraft(popup.draftId);
+        await expect(getCredentialDraft(synced, 1)).resolves.toBeNull();
     });
 
-    it("drops an edit draft whose credential version changed", () => {
-        const draft = validDraft({
-            mode: "edit",
-            credentialId: "cred_1",
-            credentialVersion: 1,
+    it("restores drafts in their original vault and drops them on a vault switch", async () => {
+        for (const draft of [validDraft(), editDraft]) {
+            await setCredentialDraft(draft, null);
+            expect(await getCredentialDraft(vault, 1)).toEqual({
+                ...draft,
+                conflict: false,
+            });
+            await expect(getCredentialDraft(vault, 2)).resolves.toBeNull();
+            await expect(getCredentialDraft(vault, 1)).resolves.toBeNull();
+        }
+    });
+
+    it("restores a draft with a warning when only the hash changed", async () => {
+        await setCredentialDraft(editDraft, null);
+        const synced = VaultUtilTypes.Vault.create({
+            Credentials: [{ ...openedRevision, Hash: "other" }],
         });
-        const vault = makeVault([{ ID: "cred_1", Version: 2 }]);
-        expect(validateCredentialDraftAgainstVault(draft, vault, 1)).toBe(
-            false,
-        );
-    });
-
-    it("drops an edit draft whose credential was deleted", () => {
-        const draft = validDraft({
-            mode: "edit",
-            credentialId: "cred_1",
-            credentialVersion: 1,
+        expect(await getCredentialDraft(synced, 1)).toEqual({
+            ...editDraft,
+            conflict: true,
         });
-        const vault = makeVault([{ ID: "cred_1", Deleted: true }]);
-        expect(validateCredentialDraftAgainstVault(draft, vault, 1)).toBe(
-            false,
-        );
     });
 
-    it("drops an edit draft whose credential no longer exists", () => {
-        const draft = validDraft({
-            mode: "edit",
-            credentialId: "missing",
-            credentialVersion: 1,
+    it("discards drafts for deleted and missing items", async () => {
+        const deleted = VaultUtilTypes.Vault.create({
+            Credentials: [{ ...openedRevision, Deleted: true }],
         });
-        const vault = makeVault([{ ID: "cred_1" }]);
-        expect(validateCredentialDraftAgainstVault(draft, vault, 1)).toBe(
-            false,
-        );
-    });
-
-    it("drops a draft that belongs to a different vault", () => {
-        const draft = validDraft();
-        expect(
-            validateCredentialDraftAgainstVault(draft, makeVault([]), 2),
-        ).toBe(false);
+        for (const current of [deleted, VaultUtilTypes.Vault.create()]) {
+            await setCredentialDraft(editDraft, null);
+            await expect(getCredentialDraft(current, 1)).resolves.toBeNull();
+            await expect(getCredentialDraft(vault, 1)).resolves.toBeNull();
+        }
     });
 });
 
 describe("validateSaveCredentialDraftRequest", () => {
-    it("accepts a valid create payload and normalizes the form", () => {
+    it("clears the item ID and defaults missing tags for a new draft", () => {
         const res = validateSaveCredentialDraftRequest({
             mode: "create",
-            form: validForm(),
+            form: { ...validForm(), ID: "stale", Tags: undefined },
         });
-        expect(res.ok).toBe(true);
-        if (res.ok) {
-            expect(res.request.mode).toBe("create");
-            expect(res.request.credentialId).toBeUndefined();
-            expect(res.request.form).toEqual(validForm());
-        }
+        expect(res).toMatchObject({
+            ok: true,
+            request: { openedRevision: null, form: { ID: null, Tags: "" } },
+        });
     });
 
-    it("accepts a valid edit payload", () => {
+    it("keeps the original revision even if the form names a different item", () => {
         const res = validateSaveCredentialDraftRequest({
             mode: "edit",
-            credentialId: "cred_1",
-            form: { ...validForm(), ID: "cred_1" },
+            openedRevision,
+            form: { ...validForm(), ID: "different" },
         });
-        expect(res.ok).toBe(true);
-        if (res.ok) {
-            expect(res.request.mode).toBe("edit");
-            expect(res.request.credentialId).toBe("cred_1");
-        }
+        expect(res).toMatchObject({
+            ok: true,
+            request: { openedRevision, form: { ID: openedRevision.ID } },
+        });
     });
 
-    it("rejects an edit payload missing its credentialId", () => {
+    it.each([
+        undefined,
+        { ID: "cred_1", Version: 1 },
+        { ...openedRevision, ID: "" },
+    ])("rejects an incomplete edit revision %o", (revision) => {
         expect(
             validateSaveCredentialDraftRequest({
                 mode: "edit",
+                openedRevision: revision,
                 form: validForm(),
             }),
-        ).toEqual({ ok: false, error: "DRAFT_CREDENTIAL_ID_REQUIRED" });
-
-        expect(
-            validateSaveCredentialDraftRequest({
-                mode: "edit",
-                credentialId: "",
-                form: validForm(),
-            }),
-        ).toEqual({ ok: false, error: "DRAFT_CREDENTIAL_ID_REQUIRED" });
+        ).toEqual({ ok: false, error: "DRAFT_REVISION_REQUIRED" });
     });
 
     it("accepts a password-only form with an empty Name", () => {
@@ -470,30 +385,8 @@ describe("validateSaveCredentialDraftRequest", () => {
             error: "INVALID_DRAFT_PAYLOAD",
         });
     });
-});
 
-describe("normalizeDraftForm", () => {
-    it("forces ID to null in create mode and to the credentialId in edit mode", () => {
-        expect(
-            normalizeDraftForm({ ...validForm(), ID: "stale" }, "create", null)
-                .ID,
-        ).toBeNull();
-        expect(
-            normalizeDraftForm({ ...validForm(), ID: null }, "edit", "cred_9")
-                .ID,
-        ).toBe("cred_9");
-    });
-
-    it("defaults missing Tags to an empty string", () => {
-        const form: CredentialFormSchemaType = {
-            ...validForm(),
-            Tags: undefined,
-        };
-        expect(normalizeDraftForm(form, "create", null).Tags).toBe("");
-        expect(normalizeDraftForm(validForm(), "create", null).Tags).toBe("");
-    });
-
-    it("keeps partially-filled custom fields and drops entirely blank rows", () => {
+    it("keeps partially filled custom fields and drops blank rows", () => {
         const form: CredentialFormSchemaType = {
             ...validForm(),
             CustomFields: [
@@ -523,26 +416,14 @@ describe("normalizeDraftForm", () => {
                 },
             ],
         };
-        const normalized = normalizeDraftForm(form, "edit", "cred_9");
-        expect(normalized.CustomFields).toEqual([
-            {
-                ID: "cf-1",
-                Name: "SS",
-                Type: CustomFieldType.Text,
-                Value: "",
-            },
-            {
-                ID: "cf-2",
-                Name: "",
-                Type: CustomFieldType.Text,
-                Value: "v",
-            },
-            {
-                ID: "cf-4",
-                Name: "kept",
-                Type: CustomFieldType.Text,
-                Value: "value",
-            },
+        const res = validateSaveCredentialDraftRequest({
+            mode: "create",
+            form,
+        });
+        expect(res.ok && res.request.form.CustomFields).toEqual([
+            form.CustomFields[0],
+            form.CustomFields[1],
+            form.CustomFields[3],
         ]);
     });
 });

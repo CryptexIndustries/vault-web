@@ -199,6 +199,30 @@ function sessionRevision(vault: SessionVault) {
 
 const DRAFT_DEBOUNCE_MS = 500;
 
+async function writeDraft(
+    type: MessageType.SaveCredentialDraft | MessageType.ClearCredentialDraft,
+    payload: object,
+) {
+    const res = await sendEncryptedEnvelopeToSW<
+        { ok: true } | { ok: false; error: string }
+    >(type, payload).catch((error: unknown) => ({ ok: false as const, error }));
+    const result = res.ok ? res.payload : res;
+    if (result.ok) return true;
+    if (type === MessageType.ClearCredentialDraft) {
+        uiLog.debug("Failed to clear credential draft", {
+            error: result.error,
+        });
+    } else if (result.error !== "DRAFT_CREDENTIAL_NOT_FOUND") {
+        uiLog.debug("Failed to save credential draft", {
+            error: result.error,
+        });
+        toast.error(
+            "Could not save your draft. Copy your edits before closing.",
+        );
+    }
+    return false;
+}
+
 const TagBox: React.FC<{
     value: string | undefined;
     onChange: (tags: string) => void;
@@ -540,6 +564,7 @@ const VaultView: React.FC<VaultViewProps> = ({
         null,
     );
     const lastDraftId = useRef<Promise<string | null>>(Promise.resolve(null));
+    const pendingDraftId = useRef<string | null>(null);
     const draftSaveTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
         undefined,
     );
@@ -695,48 +720,55 @@ const VaultView: React.FC<VaultViewProps> = ({
                     : getValues(),
                 sshKeySource,
             };
-            // Finish a pending autosave before replacing or clearing its draft.
-            lastDraftId.current = lastDraftId.current.then(
+            const queuedDraftId = lastDraftId.current.then(
                 async (previousId) => {
-                    const res = await sendEncryptedEnvelopeToSW<
-                        | { ok: true; draftId: string }
-                        | { ok: false; error: string }
-                    >(MessageType.SaveCredentialDraft, {
-                        ...payload,
-                        previousId,
-                        vaultDbIndex: vaultIndex,
-                    }).catch((error: unknown) => ({
-                        ok: false as const,
-                        error,
-                    }));
-                    const result = res.ok ? res.payload : res;
-                    if (result.ok) return result.draftId;
-                    if (result.error === "DRAFT_CREDENTIAL_NOT_FOUND")
+                    // Skip edits superseded or undone while a save was pending.
+                    if (lastDraftId.current !== queuedDraftId)
                         return previousId;
-                    uiLog.debug("Failed to save credential draft", {
-                        error: result.error,
-                    });
-                    toast.error(
-                        "Could not save your draft. Copy your edits before closing.",
+                    const draftId = crypto.randomUUID();
+                    pendingDraftId.current = draftId;
+                    const saved = await writeDraft(
+                        MessageType.SaveCredentialDraft,
+                        {
+                            ...payload,
+                            draftId,
+                            previousId,
+                            vaultDbIndex: vaultIndex,
+                        },
                     );
-                    return previousId;
+                    if (pendingDraftId.current === draftId)
+                        pendingDraftId.current = null;
+                    return saved ? draftId : previousId;
                 },
             );
-            return lastDraftId.current;
+            lastDraftId.current = queuedDraftId;
+            return queuedDraftId;
         },
         [credentialFormMode, openedRevision, getValues, vaultIndex],
     );
 
+    const clearDraft = useCallback(() => {
+        // A failed save can leave the previous draft in storage.
+        void lastDraftId.current.then((draftId) => {
+            if (draftId)
+                void writeDraft(MessageType.ClearCredentialDraft, { draftId });
+        });
+        // The popup can close before the worker replies to an autosave.
+        const draftId = pendingDraftId.current;
+        if (!draftId) return;
+        void writeDraft(MessageType.ClearCredentialDraft, { draftId });
+        // Keep the ID so the next save replaces the draft if clearing failed.
+        lastDraftId.current = Promise.resolve(draftId);
+        pendingDraftId.current = null;
+    }, []);
+
     // Undoing a change to the restored value still needs to update the draft.
     const hasUnsavedChanges = isDirty || restoredDraft !== null;
     useEffect(() => {
-        if (
-            !credentialModalOpen ||
-            !hasUnsavedChanges ||
-            isSubmitting ||
-            isCreating ||
-            isUpdating
-        ) {
+        if (!credentialModalOpen || isSubmitting || isCreating || isUpdating)
+            return;
+        if (!hasUnsavedChanges) {
+            clearDraft();
             return;
         }
 
@@ -762,6 +794,7 @@ const VaultView: React.FC<VaultViewProps> = ({
         isUpdating,
         credentialModalOpen,
         saveCredentialDraft,
+        clearDraft,
     ]);
     const currentSiteUrl = currentSiteContext?.url ?? null;
     const currentSiteHost = currentSiteContext?.host ?? null;
@@ -965,20 +998,9 @@ const VaultView: React.FC<VaultViewProps> = ({
         return `${Math.floor(diffInMinutes / 1440)}d ago`;
     };
 
-    const clearDraftAndClose = async () => {
-        const pending = lastDraftId.current;
+    const clearDraftAndClose = () => {
+        clearDraft();
         closeCredentialForm();
-        const draftId = await pending;
-        if (!draftId) return;
-        const res = await sendEncryptedEnvelopeToSW<
-            { ok: true } | { ok: false; error: string }
-        >(MessageType.ClearCredentialDraft, { draftId });
-        const result = res.ok ? res.payload : res;
-        if (!result.ok) {
-            uiLog.debug("Failed to clear credential draft", {
-                error: result.error,
-            });
-        }
     };
 
     // Chrome can close the popup when a file picker opens. Continue in a tab.
@@ -1026,7 +1048,7 @@ const VaultView: React.FC<VaultViewProps> = ({
         const successFn = () => {
             setIsCreating(false);
             void refreshCredentials();
-            void clearDraftAndClose();
+            clearDraftAndClose();
         };
 
         setIsCreating(true);
@@ -1632,14 +1654,14 @@ const VaultView: React.FC<VaultViewProps> = ({
         if (hasUnsavedChanges) {
             showWarningDialogFnRef.current?.(
                 "You have unsaved changes.",
-                () => void clearDraftAndClose(),
+                clearDraftAndClose,
                 null,
                 "Discard changes",
             );
             return;
         }
 
-        void clearDraftAndClose();
+        clearDraftAndClose();
     };
 
     const handleFormSubmit = async (formData: CredentialFormSchemaType) => {

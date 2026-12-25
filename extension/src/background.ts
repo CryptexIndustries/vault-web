@@ -584,16 +584,6 @@ async function processMessage(
         );
     }
 
-    if (
-        type === MessageType.GetCredentialDraft ||
-        type === MessageType.SaveCredentialDraft ||
-        type === MessageType.ClearCredentialDraft
-    ) {
-        return vaultWriteCoordinator.runSnapshot(() =>
-            processMessageUncoordinated(type, payload, sender),
-        );
-    }
-
     return processMessageUncoordinated(type, payload, sender);
 }
 
@@ -1620,7 +1610,10 @@ async function processMessageUncoordinated(
                 if (dbIndex !== payload.vaultDbIndex) {
                     return { ok: false, error: "VAULT_CHANGED" };
                 }
-                const draftId = crypto.randomUUID();
+                const { draftId } = payload;
+                if (typeof draftId !== "string" || !draftId) {
+                    return { ok: false, error: "INVALID_DRAFT_PAYLOAD" };
+                }
                 const draft = {
                     ...validation.request,
                     vaultDbIndex: dbIndex,
@@ -1632,7 +1625,7 @@ async function processMessageUncoordinated(
                     return { ok: false, error: "DRAFT_CREDENTIAL_NOT_FOUND" };
                 }
                 await setCredentialDraft(draft, payload.previousId);
-                return { ok: true, draftId };
+                return { ok: true };
             }
 
             case MessageType.ClearCredentialDraft: {
@@ -2261,11 +2254,17 @@ chrome.runtime.onMessage.addListener(
                     isEncryptedEnvelope(message) ||
                     isPlaintextEnvelope(message)
                 ) {
-                    const responseEnvelope = await processEnvelope(
-                        message,
-                        sender,
+                    // Queue drafts before decryption so a clear cannot overtake its save.
+                    const handle = () => processEnvelope(message, sender);
+                    const isDraft =
+                        message.type === MessageType.GetCredentialDraft ||
+                        message.type === MessageType.SaveCredentialDraft ||
+                        message.type === MessageType.ClearCredentialDraft;
+                    sendResponse(
+                        isDraft
+                            ? await vaultWriteCoordinator.runSnapshot(handle)
+                            : await handle(),
                     );
-                    sendResponse(responseEnvelope);
                     return;
                 }
 

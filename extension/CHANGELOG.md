@@ -19,6 +19,7 @@ Each `extension-vX.Y.Z` release and the Extension tab of the changelog page show
 
 ### Fixed
 
+- If you undo all your edits, reopening the popup no longer brings them back.
 - The extension blocks saves that would overwrite newer changes to a credential. When you reopen the popup, you can still see the warning and copy your edits.
 - The extension no longer reports a successful sync if the other device fails to save your changes.
 - Linking and syncing work with your own signaling and STUN servers when you have no TURN server.

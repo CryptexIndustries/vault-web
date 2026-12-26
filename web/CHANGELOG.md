@@ -23,6 +23,7 @@ Each `web-vX.Y.Z` release and the Web app tab of the changelog page show that ve
 - The login form now highlights each invalid website address with a red border.
 - The editor blocks saves that would overwrite newer changes to a credential. Copy your edits and reopen the item to apply them.
 - Linking a new device no longer disconnects the others.
+- A newly linked browser no longer gets stuck on "Connecting" when automatic backups are enabled.
 - Linking and syncing work with your own signaling and STUN servers when you have no TURN server.
 
 ## 1.15.0 - 2026-12-10

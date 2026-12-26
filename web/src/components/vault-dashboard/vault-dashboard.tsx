@@ -197,6 +197,7 @@ function useDeviceConnectionLifecycle(
     syncConnectionController: SyncConnectionController,
 ) {
     const devices = links.Devices;
+    const { SignalingServers, STUNServers, TURNServers } = links;
     const [deviceConnectionStatuses, setDeviceConnectionStatuses] = useState<
         Record<string, DeviceConnectionStatus>
     >(() => buildDeviceConnectionStatuses(devices, syncConnectionController));
@@ -392,10 +393,11 @@ function useDeviceConnectionLifecycle(
             });
 
             // Adding a device replaces the list without closing the other connections.
+            const servers = { SignalingServers, STUNServers, TURNServers };
             const nextLinks = vaultGet().LinkedDevices;
             devices.forEach((device) => {
                 syncConnectionController.removeSyncWebRTCHandler(device.ID);
-                if (!canKeepDeviceConnection(device, links, nextLinks)) {
+                if (!canKeepDeviceConnection(device, servers, nextLinks)) {
                     void syncConnectionController.disconnectDevice(device);
                 }
             });
@@ -403,7 +405,13 @@ function useDeviceConnectionLifecycle(
             timeoutIDs.forEach((timer) => clearTimeout(timer));
             clearInterval(lastSyncRefreshIntervalID);
         };
-    }, [devices, links, syncConnectionController]);
+    }, [
+        devices,
+        SignalingServers,
+        STUNServers,
+        TURNServers,
+        syncConnectionController,
+    ]);
 
     return deviceConnectionStatuses;
 }

@@ -59,16 +59,21 @@ export function getVaultMetadataLifecycleKey(
     return fallbackKey;
 }
 
+type ConnectionServers = Pick<
+    VaultUtilTypes.LinkedDevices,
+    "SignalingServers" | "STUNServers" | "TURNServers"
+>;
+
 export function canKeepDeviceConnection(
     device: VaultUtilTypes.LinkedDevice,
-    previous: VaultUtilTypes.LinkedDevices,
+    previous: ConnectionServers,
     current: VaultUtilTypes.LinkedDevices,
 ) {
     const next = current.Devices.find((link) => link.ID === device.ID);
     if (!next) return false;
     const connection = (
         link: VaultUtilTypes.LinkedDevice,
-        config: VaultUtilTypes.LinkedDevices,
+        config: ConnectionServers,
     ) =>
         JSON.stringify([
             link.SyncID,

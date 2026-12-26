@@ -19,6 +19,7 @@ Each `web-vX.Y.Z` release and the Web app tab of the changelog page show that ve
 
 ### Fixed
 
+- You can type your vault password as soon as the Unlock tab opens.
 - The login form now highlights each invalid website address with a red border.
 - The editor blocks saves that would overwrite newer changes to a credential. Copy your edits and reopen the item to apply them.
 - Linking a new device no longer disconnects the others.

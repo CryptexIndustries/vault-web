@@ -305,7 +305,8 @@ test("keeps pins after unlock and the directory actions in place during search",
     await page.keyboard.press("Escape");
 
     await page.reload();
-    await page.getByPlaceholder("Enter your secret key").fill(vaultSecret);
+    await expect(page.getByPlaceholder("Enter your secret key")).toBeFocused();
+    await page.keyboard.type(vaultSecret);
     await page.getByRole("button", { name: "Unlock Vault" }).click();
     const tabs = page.getByRole("group", { name: "Credential directories" });
     await expect(tabs.locator("button[aria-pressed]")).toHaveText([

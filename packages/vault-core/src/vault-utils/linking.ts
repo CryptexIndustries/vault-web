@@ -318,7 +318,7 @@ export class LinkingProcessController {
                 const webRTCConnection = await initWebRTC(
                     linkingBlob.STUNServers,
                     linkingBlob.TURNServers,
-                    linkingBlob.TURNServers.length === 0
+                    usesOnlineServices
                         ? { syncId: linkingBlob.SyncID }
                         : undefined,
                 );

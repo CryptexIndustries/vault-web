@@ -1,6 +1,7 @@
 import { ulid } from "ulidx";
 import * as VaultUtilTypes from "./proto/vault";
 import { err, ok } from "neverthrow";
+import { ONLINE_SERVICES_SELECTION_ID } from "./consts";
 
 /**
  * WebSocket signaling server connection status.
@@ -22,6 +23,27 @@ export enum WebRTCStatus {
     Connected,
     Failed,
 }
+
+export const hasValidServerSelections = (
+    cloudEnabled: boolean,
+    signalingServerID: string,
+    stunServerIDs: string[],
+    turnServerIDs: string[],
+    signalingServers: { ID: string }[],
+    stunServers: { ID: string }[],
+    turnServers: { ID: string }[],
+): boolean => {
+    const selected = (ids: string[], servers: { ID: string }[]) =>
+        (cloudEnabled && ids.includes(ONLINE_SERVICES_SELECTION_ID)) ||
+        servers.some((server) => ids.includes(server.ID));
+
+    return (
+        !!signalingServerID &&
+        selected([signalingServerID], signalingServers) &&
+        (selected(stunServerIDs, stunServers) ||
+            selected(turnServerIDs, turnServers))
+    );
+};
 
 /**
  * The ICE server URL for a saved STUN or TURN host, which is host[:port] or a

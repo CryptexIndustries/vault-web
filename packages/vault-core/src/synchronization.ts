@@ -1,6 +1,9 @@
 import Pusher, { type Channel } from "pusher-js";
 import { ulid } from "ulidx";
-import { shouldAcceptVersionedRecord } from "./vault-utils/vault";
+import {
+    LinkedDevices,
+    shouldAcceptVersionedRecord,
+} from "./vault-utils/vault";
 import {
     createIceCandidateDiscovery,
     type IceCandidateDiscovery,
@@ -144,7 +147,7 @@ export interface VaultOperations {
 }
 
 export type InitWebRTCOptions = {
-    /** Required when using Cryptex Online Services TURN (no custom TURN servers). */
+    /** Supply the relationship ID to request TURN credentials from Online Services. */
     syncId?: string;
 };
 
@@ -211,31 +214,23 @@ export const initWebRTC = async (
     turnServers: VaultUtilTypes.TURNServerConfiguration[],
     options?: InitWebRTCOptions,
 ): Promise<RTCPeerConnection> => {
-    const _stunServers =
-        stunServers.length === 0
-            ? []
-            : stunServers.map((stunServer) => ({
-                  urls: iceServerURL("stun", stunServer.Host),
-              }));
+    const _stunServers = stunServers.map((stunServer) => ({
+        urls: iceServerURL("stun", stunServer.Host),
+    }));
 
+    const syncId = options?.syncId;
     let _turnServers: RTCIceServer[];
-    if (turnServers.length === 0) {
-        if (!options?.syncId) {
-            throw new Error(
-                "syncId is required to fetch Online Services TURN credentials",
-            );
-        }
-
+    if (turnServers.length === 0 && syncId) {
         try {
-            _turnServers = await fetchOnlineServicesTurnServers(options.syncId);
+            _turnServers = await fetchOnlineServicesTurnServers(syncId);
         } catch (error) {
-            // The list is also empty when someone uses only their own STUN
-            // server. That works without TURN credentials.
             if (_stunServers.length === 0) throw error;
             webrtcLog.warn("Continuing with STUN only", { error });
             _turnServers = [];
         }
     } else {
+        if (!turnServers.length && !stunServers.length)
+            throw new Error("Select at least one STUN or TURN server.");
         _turnServers = turnServers.map((turnServer) => ({
             urls: iceServerURL("turn", turnServer.Host),
             username: turnServer.Username,
@@ -854,9 +849,13 @@ export class SyncConnectionController {
             device.TURNServerIDs.includes(server.ID),
         );
 
-        const webRTC = await initWebRTC(stun, turn, {
-            syncId: device.SyncID,
-        });
+        const webRTC = await initWebRTC(
+            stun,
+            turn,
+            LinkedDevices.isUsingOnlineServices(device)
+                ? { syncId: device.SyncID }
+                : undefined,
+        );
         if (generation !== this._lifecycleGeneration) {
             this._iceCandidateDiscoveries.get(webRTC)?.cancel();
             webRTC.close();

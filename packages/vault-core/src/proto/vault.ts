@@ -467,18 +467,12 @@ export interface LinkedDevice {
     /**
      * Both devices use this ID when exchanging messages during the sync process.
      * It is server-minted when the devices use Online Services.
-     * It is client-minted when the devices use third-party signaling servers.
+     * The client creates it for self-hosted links.
      */
     SyncID: string;
-    /**
-     * The ID of the STUN server to use for this device.
-     * @default Empty list - The Cryptex Vault Online Service STUN server will be used.
-     */
+    /** Selected custom STUN servers, if any. */
     STUNServerIDs: string[];
-    /**
-     * The ID of the TURN server to use for this device.
-     * @default Empty list - The Cryptex Vault Online Service TURN server will be used.
-     */
+    /** Selected custom TURN servers, if any. */
     TURNServerIDs: string[];
     /**
      * The ID of the Signaling server to use for this device.
@@ -491,6 +485,8 @@ export interface LinkedDevice {
     RemoteSyncKemPublicKey: string;
     /** Automatically synchronize when the WebRTC data channel opens. */
     AutoSync: boolean;
+    /** Whether Online Services registered this link. Older links omit this field. */
+    RegisteredWithOnlineServices?: boolean | undefined;
 }
 
 /** #region Credentials */
@@ -3986,6 +3982,9 @@ export const LinkedDevice: MessageFns<LinkedDevice> = {
         if (message.AutoSync !== false) {
             writer.uint32(120).bool(message.AutoSync);
         }
+        if (message.RegisteredWithOnlineServices !== undefined) {
+            writer.uint32(128).bool(message.RegisteredWithOnlineServices);
+        }
         return writer;
     },
 
@@ -4109,6 +4108,14 @@ export const LinkedDevice: MessageFns<LinkedDevice> = {
                     message.AutoSync = reader.bool();
                     continue;
                 }
+                case 16: {
+                    if (tag !== 128) {
+                        break;
+                    }
+
+                    message.RegisteredWithOnlineServices = reader.bool();
+                    continue;
+                }
             }
             if ((tag & 7) === 4 || tag === 0) {
                 break;
@@ -4141,6 +4148,8 @@ export const LinkedDevice: MessageFns<LinkedDevice> = {
         message.RemoteSyncPublicKey = object.RemoteSyncPublicKey ?? "";
         message.RemoteSyncKemPublicKey = object.RemoteSyncKemPublicKey ?? "";
         message.AutoSync = object.AutoSync ?? false;
+        message.RegisteredWithOnlineServices =
+            object.RegisteredWithOnlineServices ?? undefined;
         return message;
     },
 };

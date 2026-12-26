@@ -6118,6 +6118,7 @@ msgid "none"
 msgstr "nema"
 
 #. Word separator: no separator
+#: src/components/devices/device-connection-settings.tsx
 #: src/components/vault/password-generator.tsx
 msgid "None"
 msgstr "Nijedan"

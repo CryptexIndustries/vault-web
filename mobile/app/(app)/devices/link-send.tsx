@@ -107,7 +107,7 @@ import { holdAutoLock } from "@/utils/session-timeout";
 import { onlineServicesLog, signalingLog } from "@/utils/logging";
 import { trpcReact } from "@/utils/trpc";
 import { uint8ToBase64 } from "@cryptex-industries/vault-core/encoding";
-import { hasValidServerSelections } from "@/utils/send-link-server-validation";
+import { hasValidServerSelections } from "@cryptex-industries/vault-core/synchronization-utils";
 import { copyTextToClipboard } from "@/utils/clipboard";
 import { normalizeEcJwk } from "@/utils/device-jwk";
 import {
@@ -849,10 +849,11 @@ export default function LinkSendScreen() {
             }
 
             setProgress(t`Opening private connection…`);
+            const registered = peerOnlineServicesDeviceId !== null;
             const webRTConnection = await Synchronization.initWebRTC(
                 stunServers,
                 turnServers,
-                turnServers.length === 0 ? { syncId } : undefined,
+                registered ? { syncId } : undefined,
             );
             if (
                 !isRunning() ||
@@ -1170,6 +1171,7 @@ export default function LinkSendScreen() {
                                 turnServers.map((server) => server.ID),
                                 signalingServer?.ID,
                             );
+                            device.RegisteredWithOnlineServices = registered;
                             return { vault: updatedVault, result: device.ID };
                         },
                     );

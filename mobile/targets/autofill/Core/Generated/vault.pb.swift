@@ -1446,17 +1446,13 @@ nonisolated struct VaultUtilTypes_LinkedDevice: Sendable {
   ///*
   /// Both devices use this ID when exchanging messages during the sync process.
   /// It is server-minted when the devices use Online Services.
-  /// It is client-minted when the devices use third-party signaling servers.
+  /// The client creates it for self-hosted links.
   var syncID: String = String()
 
-  ///*
-  /// The ID of the STUN server to use for this device.
-  /// @default Empty list - The Cryptex Vault Online Service STUN server will be used.
+  /// Selected custom STUN servers, if any.
   var stunserverIds: [String] = []
 
-  ///*
-  /// The ID of the TURN server to use for this device.
-  /// @default Empty list - The Cryptex Vault Online Service TURN server will be used.
+  /// Selected custom TURN servers, if any.
   var turnserverIds: [String] = []
 
   ///*
@@ -1473,11 +1469,22 @@ nonisolated struct VaultUtilTypes_LinkedDevice: Sendable {
   ///* Automatically synchronize when the WebRTC data channel opens. 
   var autoSync: Bool = false
 
+  /// Whether Online Services registered this link. Older links omit this field.
+  var registeredWithOnlineServices: Bool {
+    get {_registeredWithOnlineServices ?? false}
+    set {_registeredWithOnlineServices = newValue}
+  }
+  /// Returns true if `registeredWithOnlineServices` has been explicitly set.
+  var hasRegisteredWithOnlineServices: Bool {self._registeredWithOnlineServices != nil}
+  /// Clears the value of `registeredWithOnlineServices`. Subsequent reads from it will return its default value.
+  mutating func clearRegisteredWithOnlineServices() {self._registeredWithOnlineServices = nil}
+
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
 
   fileprivate var _lastSync: String? = nil
+  fileprivate var _registeredWithOnlineServices: Bool? = nil
 }
 
 ///#region Credentials
@@ -3698,7 +3705,7 @@ nonisolated extension VaultUtilTypes_LinkedDevices: SwiftProtobuf.Message, Swift
 
 nonisolated extension VaultUtilTypes_LinkedDevice: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".LinkedDevice"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}ID\0\u{1}Name\0\u{1}LastSync\0\u{2}\u{2}LinkedAtTimestamp\0\u{1}AutoConnect\0\u{1}SyncTimeout\0\u{1}SyncTimeoutPeriod\0\u{1}STUNServerIDs\0\u{1}TURNServerIDs\0\u{1}SignalingServerID\0\u{1}SyncID\0\u{1}RemoteSyncPublicKey\0\u{1}RemoteSyncKemPublicKey\0\u{1}AutoSync\0\u{b}IsRoot\0\u{c}\u{4}\u{1}")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}ID\0\u{1}Name\0\u{1}LastSync\0\u{2}\u{2}LinkedAtTimestamp\0\u{1}AutoConnect\0\u{1}SyncTimeout\0\u{1}SyncTimeoutPeriod\0\u{1}STUNServerIDs\0\u{1}TURNServerIDs\0\u{1}SignalingServerID\0\u{1}SyncID\0\u{1}RemoteSyncPublicKey\0\u{1}RemoteSyncKemPublicKey\0\u{1}AutoSync\0\u{1}RegisteredWithOnlineServices\0\u{b}IsRoot\0\u{c}\u{4}\u{1}")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -3720,6 +3727,7 @@ nonisolated extension VaultUtilTypes_LinkedDevice: SwiftProtobuf.Message, SwiftP
       case 13: try { try decoder.decodeSingularStringField(value: &self.remoteSyncPublicKey) }()
       case 14: try { try decoder.decodeSingularStringField(value: &self.remoteSyncKemPublicKey) }()
       case 15: try { try decoder.decodeSingularBoolField(value: &self.autoSync) }()
+      case 16: try { try decoder.decodeSingularBoolField(value: &self._registeredWithOnlineServices) }()
       default: break
       }
     }
@@ -3772,6 +3780,9 @@ nonisolated extension VaultUtilTypes_LinkedDevice: SwiftProtobuf.Message, SwiftP
     if self.autoSync != false {
       try visitor.visitSingularBoolField(value: self.autoSync, fieldNumber: 15)
     }
+    try { if let v = self._registeredWithOnlineServices {
+      try visitor.visitSingularBoolField(value: v, fieldNumber: 16)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -3790,6 +3801,7 @@ nonisolated extension VaultUtilTypes_LinkedDevice: SwiftProtobuf.Message, SwiftP
     if lhs.remoteSyncPublicKey != rhs.remoteSyncPublicKey {return false}
     if lhs.remoteSyncKemPublicKey != rhs.remoteSyncKemPublicKey {return false}
     if lhs.autoSync != rhs.autoSync {return false}
+    if lhs._registeredWithOnlineServices != rhs._registeredWithOnlineServices {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

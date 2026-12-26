@@ -25,6 +25,7 @@ Each `web-vX.Y.Z` release and the Web app tab of the changelog page show that ve
 - Linking a new device no longer disconnects the others.
 - A newly linked browser no longer gets stuck on "Connecting" when automatic backups are enabled.
 - Linking and syncing work with your own signaling and STUN servers when you have no TURN server.
+- Unlinking devices no longer requires Online Services when you use your own signaling and TURN servers and leave STUN empty.
 
 ## 1.15.0 - 2026-12-10
 

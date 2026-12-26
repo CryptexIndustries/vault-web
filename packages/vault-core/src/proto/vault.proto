@@ -424,19 +424,13 @@ message LinkedDevice {
     /**
      * Both devices use this ID when exchanging messages during the sync process.
      * It is server-minted when the devices use Online Services.
-     * It is client-minted when the devices use third-party signaling servers.
+     * The client creates it for self-hosted links.
      */
     string SyncID = 12;
 
-    /**
-      * The ID of the STUN server to use for this device.
-      * @default Empty list - The Cryptex Vault Online Service STUN server will be used.
-      */
+    // Selected custom STUN servers, if any.
     repeated string STUNServerIDs = 9;
-    /**
-      * The ID of the TURN server to use for this device.
-      * @default Empty list - The Cryptex Vault Online Service TURN server will be used.
-      */
+    // Selected custom TURN servers, if any.
     repeated string TURNServerIDs = 10;
     /**
       * The ID of the Signaling server to use for this device.
@@ -452,6 +446,9 @@ message LinkedDevice {
 
     /** Automatically synchronize when the WebRTC data channel opens. */
     bool AutoSync = 15;
+
+    // Whether Online Services registered this link. Older links omit this field.
+    optional bool RegisteredWithOnlineServices = 16;
 }
 //#endregion LinkedDevices
 

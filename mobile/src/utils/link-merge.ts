@@ -5,17 +5,14 @@
 import { t } from "@lingui/core/macro";
 import * as VaultUtilTypes from "@cryptex-industries/vault-core/proto";
 import {
-    Directory,
     LinkedDevices,
     OnlineServices,
-    TOTP,
+    parseReceivedVault,
     Vault,
-    VaultCredential,
 } from "@cryptex-industries/vault-core/vault-utils/vault";
 import { ensureSyncKemKeypair } from "@cryptex-industries/vault-core/vault-utils/post-quantum-kem";
 import { ensureSyncSigningKeypair } from "@cryptex-industries/vault-core/vault-utils/sync-signing";
 import { persistVaultMutation } from "@/utils/vault-mutations";
-import { decodeReceivedVault } from "@/utils/received-vault";
 import { missingVaultSecretError } from "@/utils/vault-session";
 import {
     mergeReceivedVaultContents,
@@ -62,24 +59,6 @@ export async function ensureActiveVaultSyncKeyMaterial(): Promise<ReceiverSyncKe
     return mutationResult.value;
 }
 
-const cloneCredential = (credential: VaultUtilTypes.Credential) => {
-    const cloned = Object.assign(new VaultCredential(), credential);
-    if (credential.TOTP) {
-        cloned.TOTP = Object.assign(new TOTP(), credential.TOTP);
-    }
-    return cloned;
-};
-
-async function parseReceivedVault(data: Uint8Array): Promise<Vault> {
-    const receivedVault = decodeReceivedVault(data);
-    receivedVault.Credentials = receivedVault.Credentials.map(cloneCredential);
-    receivedVault.Directories = receivedVault.Directories.map((directory) =>
-        Object.assign(new Directory(), directory),
-    );
-    await receivedVault.upgrade();
-    return receivedVault;
-}
-
 export async function mergeReceivedVaultIntoActive(params: {
     receivedVaultData: Uint8Array;
     onlineServicesOverwrite: OnlineServices | null;
@@ -91,7 +70,10 @@ export async function mergeReceivedVaultIntoActive(params: {
     const mutationResult = await persistVaultMutation(
         "link.merge",
         async (currentVault) => {
-            const receivedVault = await parseReceivedVault(receivedVaultData);
+            const receivedVault = await parseReceivedVault(
+                receivedVaultData,
+                onlineServicesOverwrite,
+            );
             const { vault: mergedVault, summary } = mergeReceivedVaultContents({
                 currentVault,
                 receivedVault,

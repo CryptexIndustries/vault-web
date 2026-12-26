@@ -51,17 +51,16 @@ import {
     TooltipTrigger,
 } from "@/components/ui/tooltip";
 import {
-    clearDeviceLocalFields,
+    cloneCredential,
     Directory,
     type LinkedDevice,
     LinkedDevices,
     OnlineServices,
+    parseReceivedVault,
     SignalingServerConfiguration,
     STUNServerConfiguration,
-    TOTP,
     TURNServerConfiguration,
     Vault,
-    VaultCredential,
     packageForLinking,
 } from "@cryptex-industries/vault-core/vault-utils/vault";
 import * as VaultUtilTypes from "@cryptex-industries/vault-core/proto";
@@ -129,7 +128,7 @@ import {
     LINK_FILE_EXTENSION,
     ONLINE_SERVICES_SELECTION_ID,
 } from "@/utils/consts";
-import { hasValidServerSelections } from "./send-link-server-validation";
+import { hasValidServerSelections } from "@cryptex-industries/vault-core/synchronization-utils";
 import {
     LinkAccountConflictDialog,
     type AccountConflictChoice,
@@ -338,9 +337,6 @@ const hasCustomConnectionSettings = (
         signalingCustom || stunCustom || turnCustom || preferences.rootDevice
     );
 };
-
-// hasValidServerSelections is imported from ./send-link-server-validation so it
-// can be unit-tested in isolation from the React component.
 
 const sendLinkMethodCopy: Record<
     SendLinkMethod,
@@ -1387,10 +1383,11 @@ export function SendLinkRequestDialog({
         onlineServicesDeviceID: string | null,
         linkSecret: string,
     ) => {
+        const registered = onlineServicesDeviceID !== null;
         const webRTConnection = await Synchronization.initWebRTC(
             stunServers,
             turnServers,
-            turnServers.length === 0 ? { syncId: syncID } : undefined,
+            registered ? { syncId: syncID } : undefined,
         );
         const webRTCDataChannel = webRTConnection.createDataChannel("linking");
         let iceCandidatesGenerated = 0;
@@ -1670,7 +1667,7 @@ export function SendLinkRequestDialog({
                     updatedVault.LinkedDevices = LinkedDevices.fromGeneric(
                         currentVault.LinkedDevices,
                     );
-                    LinkedDevices.addLinkedDevice(
+                    const device = LinkedDevices.addLinkedDevice(
                         updatedVault.LinkedDevices,
                         cleanDeviceName,
                         syncID,
@@ -1680,6 +1677,7 @@ export function SendLinkRequestDialog({
                         turnServers.map((server) => server.ID),
                         signalingServer?.ID,
                     );
+                    device.RegisteredWithOnlineServices = registered;
                     return { vault: updatedVault, result: undefined };
                 },
             );
@@ -2441,14 +2439,6 @@ const createReceiveLinkSteps = (): ReceiveLinkStep[] =>
         status: LinkingProcessState.Pending,
     }));
 
-const cloneCredential = (credential: VaultUtilTypes.Credential) => {
-    const cloned = Object.assign(new VaultCredential(), credential);
-    if (credential.TOTP) {
-        cloned.TOTP = Object.assign(new TOTP(), credential.TOTP);
-    }
-    return cloned;
-};
-
 const cloneLinkedDevice = (device: VaultUtilTypes.LinkedDevice) =>
     LinkedDevices.fromGenericDevice(device);
 
@@ -2495,7 +2485,7 @@ async function buildLinkedVault(
     senderKeyBundle: VaultUtilTypes.SyncKeyBundle,
     syncKeys: SyncKeyPair,
 ) {
-    const vault = await parseReceivedVault(data);
+    const vault = await parseReceivedVault(data, onlineServices);
     vault.LinkedDevices.SyncSigningPublicKey = syncKeys.signingPublicKey;
     vault.LinkedDevices.SyncSigningPrivateKey = syncKeys.signingPrivateKey;
     vault.LinkedDevices.SyncKemPublicKey = syncKeys.kemPublicKey;
@@ -2504,26 +2494,7 @@ async function buildLinkedVault(
         device.RemoteSyncPublicKey = senderKeyBundle.SyncSigningPublicKey;
         device.RemoteSyncKemPublicKey = senderKeyBundle.SyncKemPublicKey;
     }
-    if (onlineServices) vault.OnlineServices = onlineServices;
     return vault;
-}
-
-async function parseReceivedVault(data: Uint8Array) {
-    const rawVault = VaultUtilTypes.Vault.decode(data);
-    // Device-local fields never come from the sender, even a crafted one.
-    const receivedVault = clearDeviceLocalFields(
-        Object.assign(new Vault(), rawVault),
-    );
-    receivedVault.LinkedDevices = LinkedDevices.fromGeneric(
-        receivedVault.LinkedDevices,
-    );
-    receivedVault.Credentials = receivedVault.Credentials.map(cloneCredential);
-    receivedVault.Directories = receivedVault.Directories.map((directory) =>
-        Object.assign(new Directory(), directory),
-    );
-    await receivedVault.upgrade();
-
-    return receivedVault;
 }
 
 type ReceiveInputStep = "package" | "mnemonic";
@@ -3014,8 +2985,10 @@ export function ReceiveLinkRequestDialog({
         const mutationResult = await persistVaultMutation(
             "link.merge",
             async (currentVault) => {
-                const receivedVault =
-                    await parseReceivedVault(receivedVaultData);
+                const receivedVault = await parseReceivedVault(
+                    receivedVaultData,
+                    onlineServicesOverwrite,
+                );
                 const mergedVault = Object.assign(new Vault(), currentVault);
                 mergedVault.Credentials =
                     currentVault.Credentials.map(cloneCredential);

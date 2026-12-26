@@ -129,6 +129,19 @@ export class Vault implements VaultUtilTypes.Vault {
 
             console.warn("Upgraded Vault object to version 4.");
         }
+
+        // Older links required TURN. With custom TURN, an empty STUN list
+        // could mean either no STUN or Online Services STUN.
+        for (const device of this.LinkedDevices.Devices) {
+            if (
+                device.SignalingServerID !== ONLINE_SERVICES_SELECTION_ID &&
+                device.TURNServerIDs.length > 0 &&
+                device.STUNServerIDs.length === 0
+            ) {
+                device.RegisteredWithOnlineServices ??=
+                    Vault.isOnlineServicesBound(this);
+            }
+        }
     }
 
     /**
@@ -183,6 +196,7 @@ export class LinkedDevice implements VaultUtilTypes.LinkedDevice {
     public STUNServerIDs: string[] = [];
     public TURNServerIDs: string[] = [];
     public SignalingServerID = ONLINE_SERVICES_SELECTION_ID;
+    public RegisteredWithOnlineServices?: boolean;
     public RemoteSyncPublicKey = "";
     public RemoteSyncKemPublicKey = "";
 
@@ -366,11 +380,14 @@ export class LinkedDevices implements VaultUtilTypes.LinkedDevices {
         return list.filter((device) => device.ID !== deviceID);
     }
 
-    public static isUsingOnlineServices(device: LinkedDevice): boolean {
+    public static isUsingOnlineServices(
+        device: VaultUtilTypes.LinkedDevice,
+    ): boolean {
         return (
-            device.STUNServerIDs.length === 0 ||
-            device.TURNServerIDs.length === 0 ||
-            device.SignalingServerID === ONLINE_SERVICES_SELECTION_ID
+            device.SignalingServerID === ONLINE_SERVICES_SELECTION_ID ||
+            (device.RegisteredWithOnlineServices ??
+                (device.STUNServerIDs.length === 0 ||
+                    device.TURNServerIDs.length === 0))
         );
     }
 }
@@ -1260,6 +1277,43 @@ export function clearDeviceLocalFields<
 >(vault: V): V {
     vault.ShareSettings = undefined;
     vault.AgentApprover = undefined;
+    return vault;
+}
+
+export const cloneCredential = (credential: VaultUtilTypes.Credential) => {
+    const cloned = Object.assign(new VaultCredential(), credential);
+    if (credential.TOTP) {
+        cloned.TOTP = Object.assign(new TOTP(), credential.TOTP);
+    }
+    return cloned;
+};
+
+/** Use the invitation's registration even when merging into a signed-in vault. */
+export function decodeReceivedVault(
+    data: Uint8Array,
+    onlineServices: OnlineServices | null,
+): Vault {
+    const vault = clearDeviceLocalFields(
+        Object.assign(new Vault(), VaultUtilTypes.Vault.decode(data)),
+    );
+    vault.OnlineServices = onlineServices ?? undefined;
+    vault.LinkedDevices = LinkedDevices.fromGeneric(vault.LinkedDevices);
+    for (const device of vault.LinkedDevices.Devices) {
+        device.RegisteredWithOnlineServices = onlineServices !== null;
+    }
+    return vault;
+}
+
+export async function parseReceivedVault(
+    data: Uint8Array,
+    onlineServices: OnlineServices | null,
+): Promise<Vault> {
+    const vault = decodeReceivedVault(data, onlineServices);
+    vault.Credentials = vault.Credentials.map(cloneCredential);
+    vault.Directories = vault.Directories.map((directory) =>
+        Object.assign(new Directory(), directory),
+    );
+    await vault.upgrade();
     return vault;
 }
 

@@ -43,6 +43,7 @@ import { KeyDerivationConfig_Argon2ID } from "@cryptex-industries/vault-core/vau
 import { openEnvelopeBlob } from "@cryptex-industries/vault-core/vault-utils/vault-envelope-ops";
 import { saveVault, VaultMetadata } from "@/app_lib/vault-utils/storage";
 import {
+    decodeReceivedVault,
     LinkedDevices,
     OnlineServices,
     Vault,
@@ -87,7 +88,6 @@ import {
     type ReceiveMergeSummary,
     type ReceiverSyncKeyMaterial,
 } from "@/utils/link-merge";
-import { decodeReceivedVault } from "@/utils/received-vault";
 import { linkingLogText } from "@/utils/linking-messages";
 import { onlineServicesLog } from "@/utils/logging";
 import { Screen } from "@/components/screen";
@@ -681,7 +681,10 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
         sealInFlightRef.current = true;
         setSaving(true);
         try {
-            const vault = decodeReceivedVault(rawVaultBinary);
+            const vault = decodeReceivedVault(
+                rawVaultBinary,
+                onlineServicesRef.current,
+            );
 
             if (pendingSyncKeysRef.current) {
                 vault.LinkedDevices.SyncSigningPublicKey =
@@ -704,9 +707,6 @@ function LinkReceiveContent({ embedded = false }: { embedded?: boolean }) {
                     device.RemoteSyncKemPublicKey =
                         senderKeyBundleRef.current.SyncKemPublicKey;
                 }
-            }
-            if (onlineServicesRef.current) {
-                vault.OnlineServices = onlineServicesRef.current;
             }
             await vault.upgrade();
 

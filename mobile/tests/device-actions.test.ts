@@ -228,15 +228,17 @@ it("preserves a completed server unlink without removing saved links from anothe
     expect(nextVault.LinkedDevices.Devices).toEqual([device]);
     expect(actions.pendingId).toBeNull();
 });
-it("unlinks fully custom connections without Online Services", async () => {
+it("unlinks a self-hosted STUN-only connection even in a signed-in vault", async () => {
     const device = mockVault.LinkedDevices.Devices[0]!;
     device.SignalingServerID = "custom";
     device.STUNServerIDs = ["stun"];
-    device.TURNServerIDs = ["turn"];
+    device.RegisteredWithOnlineServices = false;
     await act(async () => {
         await actions.unlinkDevice(device);
     });
     expect(mockBreakLink).not.toHaveBeenCalled();
+    expect(mockDisconnect).toHaveBeenCalledWith(device);
+    expect(mockVault.LinkedDevices.Devices).toHaveLength(0);
 });
 it("unlinks custom signaling with Online Services ICE through the server", async () => {
     const device = mockVault.LinkedDevices.Devices[0]!;

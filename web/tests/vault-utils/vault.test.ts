@@ -47,6 +47,7 @@ import {
     deleteCredential,
     hashCredential,
     hashCredentials,
+    decodeReceivedVault,
     packageForLinking,
     updateCredentialFromForm,
     updateDirectory,
@@ -58,6 +59,7 @@ import {
     CustomFieldType,
     ItemType,
     TOTPAlgorithm,
+    Vault as VaultMessage,
     type Credential as VaultUtilCredential,
 } from "@cryptex-industries/vault-core/proto";
 
@@ -777,73 +779,63 @@ describe("Vault online services binding", () => {
 });
 
 describe("LinkedDevices.isUsingOnlineServices", () => {
-    it("returns true when STUN list is empty", () => {
-        const device = new LinkedDevice(
-            "n",
-            "s",
-            "remote-key",
-            "remote-kem",
-            Date.now(),
-            true,
-            false,
-            30,
-            [],
-            ["turn-1"],
-            "sig-1",
-        );
-        expect(LinkedDevices.isUsingOnlineServices(device)).toBe(true);
-    });
+    it.each([true, false])(
+        "preserves the invitation's registration (%s) across account changes",
+        async (registered) => {
+            const packaged = packageForLinking(
+                new Vault(),
+                "sync",
+                [],
+                ["turn"],
+                "signaling",
+                "key",
+                "kem",
+            );
+            const account = new OnlineServices(
+                "id",
+                "user",
+                "public",
+                "private",
+            );
+            const received = decodeReceivedVault(
+                VaultMessage.encode(packaged).finish(),
+                registered ? account : null,
+            );
+            received.OnlineServices = registered ? undefined : account;
+            const reopened = Object.assign(
+                new Vault(),
+                VaultMessage.decode(VaultMessage.encode(received).finish()),
+            );
+            await reopened.upgrade();
+            expect(
+                LinkedDevices.isUsingOnlineServices(
+                    reopened.LinkedDevices.Devices[0]!,
+                ),
+            ).toBe(registered);
+        },
+    );
 
-    it("returns true when TURN list is empty", () => {
-        const device = new LinkedDevice(
-            "n",
-            "s",
-            "remote-key",
-            "remote-kem",
-            Date.now(),
-            true,
-            false,
-            30,
-            ["stun-1"],
-            [],
-            "sig-1",
-        );
-        expect(LinkedDevices.isUsingOnlineServices(device)).toBe(true);
-    });
-
-    it("returns true when the signaling server is the online-services sentinel", () => {
-        const device = new LinkedDevice(
-            "n",
-            "s",
-            "remote-key",
-            "remote-kem",
-            Date.now(),
-            true,
-            false,
-            30,
-            ["stun-1"],
-            ["turn-1"],
-            ONLINE_SERVICES_SELECTION_ID,
-        );
-        expect(LinkedDevices.isUsingOnlineServices(device)).toBe(true);
-    });
-
-    it("returns false when STUN/TURN/Signaling are all custom", () => {
-        const device = new LinkedDevice(
-            "n",
-            "s",
-            "remote-key",
-            "remote-kem",
-            Date.now(),
-            true,
-            false,
-            30,
-            ["stun-1"],
-            ["turn-1"],
-            "custom-sig",
-        );
-        expect(LinkedDevices.isUsingOnlineServices(device)).toBe(false);
-    });
+    it.each<[string, string[], string[], boolean]>([
+        ["custom", [], ["turn"], true],
+        ["custom", ["stun"], [], true],
+        [ONLINE_SERVICES_SELECTION_ID, ["stun"], ["turn"], true],
+        ["custom", ["stun"], ["turn"], false],
+    ])(
+        "classifies an unmarked link with signaling %s, STUN %j and TURN %j",
+        (signaling, stun, turn, online) => {
+            const device = LinkedDevices.addLinkedDevice(
+                new LinkedDevices(),
+                "Peer",
+                "sync",
+                "key",
+                "kem",
+                stun,
+                turn,
+                signaling,
+            );
+            expect(LinkedDevices.isUsingOnlineServices(device)).toBe(online);
+        },
+    );
 });
 
 describe("OnlineServices class", () => {

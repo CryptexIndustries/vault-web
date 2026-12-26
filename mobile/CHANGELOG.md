@@ -24,6 +24,7 @@ Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the
 - You can retry a managed backup restore or switch backup sources without starting recovery over.
 - Leaving the unlock screen cancels a pending unlock. If the app can't save a vault upgrade, it reloads the last saved copy so you can try again.
 - Linking and syncing work with your own signaling and STUN servers when you have no TURN server.
+- Unlinking devices no longer requires Online Services when you use your own signaling and TURN servers and leave STUN empty.
 - After a link through Online Services fails, the receiving phone asks for a new invitation instead of retrying the cancelled one.
 - If you refuse camera access and later allow it in Android settings, you can scan invitations and agent pairing codes without reopening the screen.
 - Auto-lock pauses while an invitation waits for another device, up to 15 minutes. It used to interrupt linking and leave an unused device on your account.

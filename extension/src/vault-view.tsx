@@ -666,8 +666,9 @@ const VaultView: React.FC<VaultViewProps> = ({
         handleSubmit,
         register,
         control,
-        formState: { errors, isSubmitting, isDirty },
+        formState: { errors, isSubmitting, isSubmitted, isDirty },
         reset,
+        setError,
         setValue,
         getValues,
         watch,
@@ -764,9 +765,9 @@ const VaultView: React.FC<VaultViewProps> = ({
 
     // Undoing a change to the restored value still needs to update the draft.
     const hasUnsavedChanges = isDirty || restoredDraft !== null;
+    const savingCredential = isSubmitting || isCreating || isUpdating;
     useEffect(() => {
-        if (!credentialModalOpen || isSubmitting || isCreating || isUpdating)
-            return;
+        if (!credentialModalOpen || savingCredential) return;
         if (!hasUnsavedChanges) {
             clearDraft();
             return;
@@ -778,7 +779,8 @@ const VaultView: React.FC<VaultViewProps> = ({
                 void saveCredentialDraft();
             }, DRAFT_DEBOUNCE_MS);
         };
-        if (!restoredDraft) scheduleDraftSave();
+        // A restored draft can change while a save is pending.
+        if (!restoredDraft || isSubmitted) scheduleDraftSave();
         const subscription = watch(scheduleDraftSave);
 
         return () => {
@@ -789,9 +791,8 @@ const VaultView: React.FC<VaultViewProps> = ({
         watch,
         hasUnsavedChanges,
         restoredDraft,
-        isSubmitting,
-        isCreating,
-        isUpdating,
+        isSubmitted,
+        savingCredential,
         credentialModalOpen,
         saveCredentialDraft,
         clearDraft,
@@ -1035,143 +1036,6 @@ const VaultView: React.FC<VaultViewProps> = ({
         },
         [reset],
     );
-
-    // Credential CRUD operations
-    const createCredential = async (formData: CredentialFormSchemaType) => {
-        if (!serverPublicKey) {
-            vaultLog.error(
-                "CREDENTIAL_CREATE_FAILED: No server public key available for encrypted messaging",
-            );
-            return err("NO_PUBLIC_KEY_AVAILABLE");
-        }
-
-        const successFn = () => {
-            setIsCreating(false);
-            void refreshCredentials();
-            clearDraftAndClose();
-        };
-
-        setIsCreating(true);
-
-        const res = await _createCredential(formData);
-
-        if (res.isOk()) {
-            successFn();
-            return ok();
-        }
-
-        if (res.error === "STALE_KEY") {
-            const refreshKeyResult = await onStaleKeyError();
-            if (refreshKeyResult.isErr()) {
-                vaultLog.error(
-                    "Failed to create credential, tried to refresh public key but failed: " +
-                        refreshKeyResult.error,
-                );
-                return err("FAILED_TO_CREATE_CREDENTIAL_STALE_KEY");
-            }
-
-            const resRetry = await _createCredential(formData);
-            if (resRetry.isErr()) {
-                vaultLog.error(
-                    "Failed to create credential after retrying: " +
-                        resRetry.error,
-                );
-            } else {
-                successFn();
-                return ok();
-            }
-        } else {
-            vaultLog.error("Failed to create credential", res.error);
-        }
-
-        setIsCreating(false);
-
-        return err("FAILED_TO_CREATE_CREDENTIAL");
-    };
-
-    const _createCredential = async (formData: CredentialFormSchemaType) => {
-        if (!serverPublicKey) return err("NO_PUBLIC_KEY_AVAILABLE");
-
-        const envelope = await createPopupEnvelope(
-            MessageType.CreateCredential,
-            { form: formData },
-            serverPublicKey,
-        );
-
-        const res = await sendEnvelope(envelope);
-        if (isEncryptedEnvelope(res)) {
-            const decryptedPayload = await decryptResponseEnvelope<
-                | { ok: true; credential: LiteCredential }
-                | { ok: false; error: string }
-            >(res, envelope.requestId);
-            if (!decryptedPayload?.ok || !decryptedPayload?.payload) {
-                if (!decryptedPayload?.ok) {
-                    return err(
-                        "ENVELOPE_FAILED_DECRYPTION: " +
-                            decryptedPayload?.error,
-                    );
-                }
-                return err("ENVELOPE_PAYLOAD_NULL");
-            }
-
-            if (!decryptedPayload.payload.ok) {
-                return err(
-                    "CREDENTIAL_CREATE_FAILED: " +
-                        decryptedPayload.payload.error,
-                );
-            }
-
-            return ok();
-        }
-
-        if (!res.payload?.ok && res.payload?.code === "STALE_KEY") {
-            return err("STALE_KEY");
-        }
-
-        return err("UNKNOWN_NON_ENCRYPTED_ENVELOPE");
-    };
-
-    const updateCredential = async (
-        revision: Vault.CredentialRevision,
-        form: CredentialFormSchemaType,
-    ) => {
-        setIsUpdating(true);
-        try {
-            // The popup may close while the worker waits to save the edit.
-            const draftId = hasUnsavedChanges
-                ? await saveCredentialDraft()
-                : await lastDraftId.current;
-            const response = await sendEncryptedEnvelopeToSW<
-                { ok: true } | { ok: false; error: string }
-            >(MessageType.UpdateCredential, {
-                vaultDbIndex: vaultIndex,
-                draftId,
-                openedRevision: revision,
-                form,
-            });
-            const result = response.ok ? response.payload : response;
-            if (result.ok) {
-                closeCredentialForm();
-            } else if (
-                result.error === "CREDENTIAL_CHANGED" ||
-                result.error === "CREDENTIAL_DELETED"
-            ) {
-                setEditConflict(result.error);
-            } else {
-                toast.error("Could not save your changes.");
-                return;
-            }
-
-            await refreshCredentials();
-            if (selectedCredential?.ID === revision.ID) {
-                setOpeningID(revision.ID);
-            }
-        } catch {
-            toast.error("Could not save your changes.");
-        } finally {
-            setIsUpdating(false);
-        }
-    };
 
     const deleteCredential = async (id: string) => {
         if (!serverPublicKey) {
@@ -1649,7 +1513,7 @@ const VaultView: React.FC<VaultViewProps> = ({
     };
 
     const requestCloseCredentialForm = () => {
-        if (isSubmitting || isCreating || isUpdating) return;
+        if (savingCredential) return;
 
         if (hasUnsavedChanges) {
             showWarningDialogFnRef.current?.(
@@ -1665,18 +1529,78 @@ const VaultView: React.FC<VaultViewProps> = ({
     };
 
     const handleFormSubmit = async (formData: CredentialFormSchemaType) => {
-        const normalized: CredentialFormSchemaType = {
+        const updating = credentialFormMode === "edit";
+        if (
+            !credentialFormMode ||
+            editConflict ||
+            (updating && !openedRevision)
+        ) {
+            return;
+        }
+
+        const form: CredentialFormSchemaType = {
             ...formData,
             Tags: formData.Tags ?? "",
-            CustomFields: (formData.CustomFields ?? []).filter(
+            CustomFields: formData.CustomFields.filter(
                 (field) => field.Name.trim() && field.Value.trim(),
             ),
         };
 
-        if (credentialFormMode === "create") {
-            await createCredential(normalized);
-        } else if (openedRevision && !editConflict) {
-            await updateCredential(openedRevision, normalized);
+        const setSaving = updating ? setIsUpdating : setIsCreating;
+        setSaving(true);
+        try {
+            // The popup may close before the worker finishes saving.
+            const draftId = hasUnsavedChanges
+                ? await saveCredentialDraft()
+                : await lastDraftId.current;
+            const response = await sendEncryptedEnvelopeToSW<
+                { ok: true } | { ok: false; error: string }
+            >(
+                updating
+                    ? MessageType.UpdateCredential
+                    : MessageType.CreateCredential,
+                {
+                    vaultDbIndex: vaultIndex ?? null,
+                    draftId,
+                    openedRevision,
+                    form,
+                },
+            );
+            const result = response.ok ? response.payload : response;
+            if (result.ok) {
+                closeCredentialForm();
+            } else if (result.error === "DIRECTORY_NOT_FOUND") {
+                setError(
+                    "DirectoryID",
+                    {
+                        message:
+                            "This directory no longer exists. Choose another directory or Root.",
+                    },
+                    { shouldFocus: true },
+                );
+                void refreshCredentials();
+                return;
+            } else if (
+                result.error === "CREDENTIAL_CHANGED" ||
+                result.error === "CREDENTIAL_DELETED"
+            ) {
+                setEditConflict(result.error);
+            } else {
+                toast.error("Could not save your changes.");
+                return;
+            }
+
+            await refreshCredentials();
+            if (
+                openedRevision &&
+                selectedCredential?.ID === openedRevision.ID
+            ) {
+                setOpeningID(openedRevision.ID);
+            }
+        } catch {
+            toast.error("Could not save your changes.");
+        } finally {
+            setSaving(false);
         }
     };
 
@@ -2843,6 +2767,7 @@ const VaultView: React.FC<VaultViewProps> = ({
                                         size="sm"
                                         className="h-6 gap-1 px-2 text-[10px] text-primary hover:bg-primary/10 hover:text-primary"
                                         onClick={clearDraftAndClose}
+                                        disabled={savingCredential}
                                     >
                                         <X className="h-3 w-3" />
                                         Discard
@@ -2940,14 +2865,25 @@ const VaultView: React.FC<VaultViewProps> = ({
                                         <Controller
                                             control={control}
                                             name="DirectoryID"
-                                            render={({ field }) => (
+                                            render={({ field, fieldState }) => (
                                                 <DirectoryPicker
+                                                    ref={field.ref}
                                                     directories={directories}
+                                                    invalid={fieldState.invalid}
                                                     value={field.value}
                                                     onChange={field.onChange}
+                                                    missingLabel="Choose a directory"
                                                 />
                                             )}
                                         />
+                                        {errors.DirectoryID && (
+                                            <p
+                                                className="text-xs text-destructive"
+                                                role="alert"
+                                            >
+                                                {errors.DirectoryID.message}
+                                            </p>
+                                        )}
                                         <Button
                                             type="button"
                                             variant="outline"
@@ -3649,9 +3585,7 @@ const VaultView: React.FC<VaultViewProps> = ({
                                     variant="outline"
                                     className="h-8 flex-1 text-xs"
                                     onClick={requestCloseCredentialForm}
-                                    disabled={
-                                        isCreating || isUpdating || isSubmitting
-                                    }
+                                    disabled={savingCredential}
                                 >
                                     Cancel
                                 </Button>
@@ -3659,29 +3593,23 @@ const VaultView: React.FC<VaultViewProps> = ({
                                     type="submit"
                                     className="h-8 flex-1 text-xs"
                                     disabled={
-                                        isSubmitting ||
-                                        isCreating ||
-                                        isUpdating ||
+                                        savingCredential ||
                                         !!editConflict ||
                                         sshKeyEditorBusy
                                     }
                                 >
-                                    {(isSubmitting ||
-                                        isCreating ||
-                                        isUpdating) && (
+                                    {savingCredential && (
                                         <Loader2 className="mr-2 h-3 w-3 animate-spin" />
                                     )}
                                     {isCreating
                                         ? "Creating..."
-                                        : isUpdating
+                                        : savingCredential
                                           ? "Saving..."
-                                          : isSubmitting
-                                            ? "Saving..."
-                                            : credentialFormMode === "create"
-                                              ? isSSHKey
-                                                  ? "Create SSH key"
-                                                  : "Create Credential"
-                                              : "Save Changes"}
+                                          : credentialFormMode === "create"
+                                            ? isSSHKey
+                                                ? "Create SSH key"
+                                                : "Create Credential"
+                                            : "Save Changes"}
                                 </Button>
                             </div>
                         </DialogFooter>

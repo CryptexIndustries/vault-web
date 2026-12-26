@@ -19,6 +19,8 @@ Each `extension-vX.Y.Z` release and the Extension tab of the changelog page show
 
 ### Fixed
 
+- If another tab deletes the directory you chose, the extension keeps your edits and asks you to choose another directory or Root. Previously, a later sync could erase the credential.
+- The login form now highlights each invalid website address with a red border.
 - If you undo all your edits, reopening the popup no longer brings them back.
 - The extension blocks saves that would overwrite newer changes to a credential. When you reopen the popup, you can still see the warning and copy your edits.
 - The extension no longer reports a successful sync if the other device fails to save your changes.

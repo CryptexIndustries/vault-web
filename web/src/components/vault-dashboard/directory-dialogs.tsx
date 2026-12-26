@@ -559,13 +559,19 @@ export function DirectoryList({
 }
 
 export function DirectoryPicker({
+    ref,
     directories,
+    invalid,
     value,
     onChange,
+    missingLabel = "Root",
 }: {
+    ref?: React.Ref<HTMLButtonElement>;
     directories: Directory[];
+    invalid?: boolean;
     value: string;
     onChange: (directoryID: string) => void;
+    missingLabel?: string;
 }) {
     const options = [
         { id: "", name: "Root", icon: FolderRoot },
@@ -576,19 +582,22 @@ export function DirectoryPicker({
         })),
     ];
     const selectedLabel =
-        options.find((option) => option.id === value)?.name ?? "Root";
+        options.find((option) => option.id === value)?.name ?? missingLabel;
     const SelectedIcon = value ? Folder : FolderRoot;
 
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
                 <button
+                    ref={ref}
                     type="button"
                     aria-label="Directory"
+                    aria-invalid={invalid}
                     title={selectedLabel}
                     className={cn(
                         buttonVariants({ variant: "outline" }),
                         "relative h-9 w-full justify-end px-3 font-normal",
+                        invalid && "border-destructive",
                     )}
                 >
                     <span className="absolute inset-y-0 left-3 right-9 flex items-center gap-2 overflow-hidden">

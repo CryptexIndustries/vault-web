@@ -1,3 +1,8 @@
+import type { BrowserContext, Page } from "@playwright/test";
+import {
+    type SessionVault,
+    UNLOCKED_VAULT_KEY,
+} from "../../src/types/sw-messaging";
 import { expect, test } from "../fixtures";
 
 const VAULT_PASSWORD = "e2e-vault-password";
@@ -103,26 +108,7 @@ test("creates and selects a directory from the credential form", async ({
     context,
     extensionId,
 }) => {
-    const bootstrap = await context.newPage();
-    await bootstrap.goto(
-        `chrome-extension://${extensionId}/e2e-bootstrap.html`,
-    );
-    await bootstrap
-        .getByRole("button", { name: "Reset and seed vault" })
-        .click();
-    await expect(bootstrap.getByRole("status")).toContainText("Seeded vault");
-
-    const vaultPage = await context.newPage();
-    await vaultPage.goto(
-        `chrome-extension://${extensionId}/popup.html?view=tab`,
-    );
-    await vaultPage
-        .getByRole("textbox", { name: "Password", exact: true })
-        .fill(VAULT_PASSWORD);
-    await vaultPage
-        .getByRole("button", { name: "Unlock", exact: true })
-        .click();
-
+    const vaultPage = await openVault(context, extensionId);
     await vaultPage.getByRole("button", { name: "Add credential" }).click();
     const credentialDialog = vaultPage.getByRole("dialog", {
         name: "Add New Credential",
@@ -147,3 +133,169 @@ test("creates and selects a directory from the credential form", async ({
         }),
     ).toHaveAttribute("title", "Clients");
 });
+
+async function openVault(context: BrowserContext, extensionId: string) {
+    const vaultPage = await context.newPage();
+    await vaultPage.goto(
+        `chrome-extension://${extensionId}/e2e-bootstrap.html`,
+    );
+    await vaultPage
+        .getByRole("button", { name: "Reset and seed vault" })
+        .click();
+    await expect(vaultPage.getByRole("status")).toContainText("Seeded vault");
+
+    await vaultPage.goto(
+        `chrome-extension://${extensionId}/popup.html?view=tab`,
+    );
+    await vaultPage
+        .getByRole("textbox", { name: "Password", exact: true })
+        .fill(VAULT_PASSWORD);
+    await vaultPage
+        .getByRole("button", { name: "Unlock", exact: true })
+        .click();
+    return vaultPage;
+}
+
+async function createDirectory(vaultPage: Page, name: string) {
+    await vaultPage.getByRole("button", { name: "Browse directories" }).click();
+    await vaultPage.getByRole("button", { name: "New directory" }).click();
+    await vaultPage.getByLabel("Name", { exact: true }).fill(name);
+    await vaultPage.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(vaultPage.getByRole("button", { name })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+    );
+}
+
+const savedVault = (page: Page) =>
+    page.evaluate(async (key) => {
+        const stored = await chrome.storage.session.get(key);
+        const { Credentials, Directories } = stored[key] as SessionVault;
+        return { Credentials, Directories };
+    }, UNLOCKED_VAULT_KEY);
+
+for (const scenario of ["creation", "editing", "a concurrent move"]) {
+    test(`keeps the draft if another tab deletes the directory during ${scenario}`, async ({
+        context,
+        extensionId,
+    }) => {
+        const formTab = await openVault(context, extensionId);
+        const editing = scenario !== "creation";
+        const moved = scenario === "a concurrent move";
+        if (editing) await createDirectory(formTab, "Personal");
+        await createDirectory(formTab, "Work");
+        const create = formTab.getByRole("button", {
+            name: "Create Credential",
+        });
+        const nameInput = formTab.locator("#cred-name");
+        const password = formTab.locator("#cred-password");
+        const picker = formTab.getByRole("button", {
+            name: "Directory",
+            exact: true,
+        });
+        const actionsFor = (page: Page, name: string) =>
+            page.getByRole("button", {
+                name: `Actions for ${name}`,
+                exact: true,
+            });
+
+        await formTab.getByRole("button", { name: "Add credential" }).click();
+        if (editing) {
+            await nameInput.fill("Example");
+            await password.fill("original");
+            await create.click();
+            await expect(actionsFor(formTab, "Example")).toBeVisible();
+        }
+
+        const other = await context.newPage();
+        if (editing) {
+            await actionsFor(formTab, "Example").click();
+            await formTab
+                .getByRole("menuitem", { name: "Edit", exact: true })
+                .click();
+        }
+
+        await other.goto(formTab.url());
+        const browse = other.getByRole("button", {
+            name: "Browse directories",
+        });
+        await expect(browse).toBeVisible();
+        await nameInput.fill("Draft");
+        await password.fill("unsaved password");
+
+        if (scenario === "editing") {
+            await picker.click();
+            await formTab
+                .getByRole("menuitem", { name: "Personal", exact: true })
+                .click();
+        } else if (moved) {
+            await actionsFor(other, "Example").click();
+            await other
+                .getByRole("menuitem", { name: "Move to directory" })
+                .click();
+            await other
+                .getByRole("option", { name: "Personal", exact: true })
+                .click();
+            await expect(other.getByText("Credential moved.")).toBeVisible();
+        }
+        await browse.click();
+        await other.getByRole("button", { name: "Manage directories" }).click();
+        const removed = scenario === "editing" ? "Personal" : "Work";
+        await other.getByRole("button", { name: `Delete ${removed}` }).click();
+        await other.getByRole("button", { name: "Delete directory" }).click();
+        await expect(
+            other.getByText("Directory and credentials deleted."),
+        ).toBeVisible();
+
+        await other.close();
+        const before = await savedVault(formTab);
+        const submit = editing
+            ? formTab.getByRole("button", { name: "Save Changes" })
+            : create;
+        await submit.click();
+        await expect(formTab.getByRole("alert")).toContainText(
+            moved ? "This item changed" : "directory no longer exists",
+        );
+        await expect(password).toHaveValue("unsaved password");
+        expect(await savedVault(formTab)).toEqual(before);
+
+        await expect(picker).toHaveAttribute("title", "Choose a directory");
+        if (moved) await expect(submit).toBeDisabled();
+        await formTab.reload();
+        await expect(password).toHaveValue("unsaved password");
+        if (moved) {
+            await picker.click();
+            await formTab
+                .getByRole("menuitem", { name: "Root", exact: true })
+                .click();
+            await expect(formTab.getByRole("alert")).toContainText(
+                "This item changed",
+            );
+            await expect(submit).toBeDisabled();
+            return;
+        }
+        const destination = editing ? "Work" : "Root";
+        await picker.click();
+        await formTab
+            .getByRole("menuitem", { name: destination, exact: true })
+            .click();
+        await submit.click();
+        await expect(actionsFor(formTab, "Draft")).toBeVisible();
+        const { Credentials, Directories } = await savedVault(formTab);
+        let directoryID = "";
+        if (editing) {
+            directoryID = before.Credentials[0].DirectoryID;
+            expect(Directories.find((d) => d.ID === directoryID)).toMatchObject(
+                { Name: destination, Deleted: false },
+            );
+        }
+        expect(Credentials).toMatchObject([
+            {
+                DirectoryID: directoryID,
+                Name: "Draft",
+                Password: "unsaved password",
+                Deleted: false,
+            },
+        ]);
+    });
+}

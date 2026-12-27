@@ -452,6 +452,7 @@ export function pageScript() {
             visible: isVisible(element),
             enabled: !isDisabled(element),
             checked: isChecked(element),
+            focused: document.activeElement === element && document.hasFocus(),
             text: elementText(element),
             textContent: element.textContent ?? "",
             value:

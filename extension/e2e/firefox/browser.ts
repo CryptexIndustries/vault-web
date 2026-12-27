@@ -22,6 +22,7 @@ export type ElementState = {
     visible: boolean;
     enabled: boolean;
     checked: boolean;
+    focused: boolean;
     text: string;
     textContent: string;
     value: string | null;

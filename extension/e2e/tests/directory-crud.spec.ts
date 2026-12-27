@@ -218,6 +218,7 @@ for (const scenario of [
             await formTab
                 .getByRole("menuitem", { name: "Edit", exact: true })
                 .click();
+            await expect(nameInput).toHaveValue("Example");
         }
 
         const other = await context.newPage();

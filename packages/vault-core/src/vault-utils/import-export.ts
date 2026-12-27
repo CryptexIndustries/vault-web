@@ -41,7 +41,9 @@ const loadSSHKeyModule = () => import("./ssh-key");
 export const vaultToJSONString = (vaultInstance: Vault): string => {
     const sanitizedVault = {
         Directories: vaultInstance.Directories.filter((item) => !item.Deleted),
-        Credentials: credentialsForDisplay(vaultInstance),
+        Credentials: credentialsForDisplay(vaultInstance).filter(
+            (item) => !item.Deleted,
+        ),
     };
     return JSON.stringify(sanitizedVault, null, 4);
 };

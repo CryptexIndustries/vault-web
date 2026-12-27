@@ -7,6 +7,7 @@ import {
     UnlockedLabel as Label,
 } from "@/components/unlocked/unlocked-ui";
 import { useUnlockedConfirmation } from "@/components/unlocked/confirmation-sheet";
+import { useUnlockedSnackbar } from "@/components/unlocked/unlocked-snackbar";
 import { useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useAtomValue } from "jotai";
@@ -18,15 +19,12 @@ import {
     createDirectory,
     deleteDirectory,
     Directory,
-    moveCredentialsToDirectory,
     sortDirectories,
     updateDirectory,
     Vault,
-    VaultCredential,
 } from "@cryptex-industries/vault-core/vault-utils/vault";
-import { unlockedVaultAtom, vaultCredentialsAtom } from "@/utils/atoms";
+import { unlockedVaultAtom } from "@/utils/atoms";
 import { persistVaultMutation } from "@/utils/vault-mutations";
-import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogFooter, DialogHeader } from "@/components/ui/dialog";
 import { colors } from "@/theme";
 
@@ -35,32 +33,24 @@ type EditorMode = "create" | "rename" | null;
 export function DirectoryManagerScreen() {
     const { t } = useLingui();
     const confirm = useUnlockedConfirmation();
+    const showSnackbar = useUnlockedSnackbar();
     const vault = useAtomValue(unlockedVaultAtom);
-    const credentials = useAtomValue(vaultCredentialsAtom);
     const directories = useMemo(
-        () =>
-            sortDirectories(vault.Directories).filter(
-                (entry) => !entry.Deleted,
-            ),
+        () => sortDirectories(vault.Directories),
         [vault.Directories],
-    );
-    const activeCredentials = useMemo(
-        () => credentials.filter((entry) => !entry.Deleted),
-        [credentials],
     );
     const [editorMode, setEditorMode] = useState<EditorMode>(null);
     const [editorDirectory, setEditorDirectory] = useState<Directory | null>(
         null,
     );
-    const [deleteTarget, setDeleteTarget] = useState<Directory | null>(null);
-    const [deleteContents, setDeleteContents] = useState(false);
     const [name, setName] = useState("");
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
 
     const countFor = (directoryId: string) =>
-        activeCredentials.filter((item) => item.DirectoryID === directoryId)
-            .length;
+        vault.Credentials.filter(
+            (item) => !item.Deleted && item.DirectoryID === directoryId,
+        ).length;
 
     const openEditor = (
         mode: Exclude<EditorMode, null>,
@@ -149,49 +139,18 @@ export function DirectoryManagerScreen() {
         setEditorMode(null);
     };
 
-    const removeDirectory = async () => {
-        if (!deleteTarget) return;
-        const id = deleteTarget.ID;
-        setBusy(true);
+    const removeDirectory = async (directory: Directory) => {
         const result = await persistVaultMutation(
             "directory.delete",
-            async (currentVault) => {
-                const updated = Object.assign(new Vault(), currentVault, {
-                    Directories: currentVault.Directories.map((entry) =>
-                        Object.assign(new Directory(), entry),
-                    ),
-                    Credentials: currentVault.Credentials.map((entry) =>
-                        Object.assign(new VaultCredential(), entry),
-                    ),
-                });
-                if (!deleteContents) {
-                    const ids = updated.Credentials.filter(
-                        (entry) => !entry.Deleted && entry.DirectoryID === id,
-                    ).map((entry) => entry.ID);
-                    if (ids.length) {
-                        await moveCredentialsToDirectory(
-                            updated.Credentials,
-                            ids,
-                            "",
-                            updated.Directories,
-                        );
-                    }
-                }
-                await deleteDirectory(
-                    updated.Directories,
-                    updated.Credentials,
-                    id,
-                );
-                return { vault: updated, result: undefined };
-            },
+            (current) => deleteDirectory(current, directory),
         );
-        setBusy(false);
         if (result.isErr()) {
-            setError(t`Failed to remove directory.`);
-            return;
+            showSnackbar(
+                result.error === "DIRECTORY_CHANGED"
+                    ? t`This directory changed. Review it before deleting.`
+                    : t`Failed to remove directory.`,
+            );
         }
-        setDeleteTarget(null);
-        setDeleteContents(false);
     };
 
     const row = (
@@ -241,9 +200,6 @@ export function DirectoryManagerScreen() {
             </Pressable>
         </View>
     );
-
-    const deleteCount = deleteTarget ? countFor(deleteTarget.ID) : 0;
-    const deleteName = deleteTarget?.Name;
 
     return (
         <UnlockedScreen scroll taskTitle={t`Directories`}>
@@ -354,99 +310,26 @@ export function DirectoryManagerScreen() {
                             ? t`Rename directory`
                             : t`Create directory`}
                     </Button>
-                    {editorMode === "rename" ? (
+                    {editorMode === "rename" && editorDirectory ? (
                         <Button
                             variant="destructive"
+                            disabled={busy}
                             onPress={() => {
-                                setDeleteTarget(editorDirectory);
                                 setEditorMode(null);
-                                setDeleteContents(false);
-                                setError("");
+                                const name = editorDirectory.Name;
+                                confirm({
+                                    title: t`Remove "${name}"?`,
+                                    description: t`Its items will appear under "No directory".`,
+                                    confirmLabel: t`Remove directory`,
+                                    cancelLabel: t`Keep directory`,
+                                    onConfirm: () =>
+                                        void removeDirectory(editorDirectory),
+                                });
                             }}
                         >
                             {t`Delete directory`}
                         </Button>
                     ) : null}
-                </DialogFooter>
-            </Dialog>
-
-            <Dialog
-                open={!!deleteTarget}
-                onOpenChange={(open) => !open && setDeleteTarget(null)}
-                placement="bottom"
-            >
-                <DialogHeader>
-                    <DialogTitle>{t`Remove directory?`}</DialogTitle>
-                    <UnlockedText
-                        style={{
-                            color: colors.muted,
-                            fontSize: 13,
-                            lineHeight: 20,
-                        }}
-                    >
-                        {deleteCount
-                            ? plural(deleteCount, {
-                                  one: `Remove “${deleteName}”? Its # credential will move to No directory by default.`,
-                                  other: `Remove “${deleteName}”? Its # credentials will move to No directory by default.`,
-                              })
-                            : t`Remove “${deleteName}”? This directory is empty.`}
-                    </UnlockedText>
-                </DialogHeader>
-                {deleteCount ? (
-                    <View
-                        style={{
-                            minHeight: 64,
-                            padding: 14,
-                            borderWidth: 1,
-                            borderColor: colors.border,
-                            borderRadius: 8,
-                            flexDirection: "row",
-                            alignItems: "center",
-                            gap: 13,
-                        }}
-                    >
-                        <View style={{ flex: 1 }}>
-                            <UnlockedText style={{ fontSize: 14 }}>
-                                {t`Also delete its credentials`}
-                            </UnlockedText>
-                            <UnlockedText
-                                style={{
-                                    color: colors.muted,
-                                    fontSize: 12,
-                                    marginTop: 6,
-                                }}
-                            >
-                                {t`Leave this off to keep your credentials.`}
-                            </UnlockedText>
-                        </View>
-                        <Switch
-                            value={deleteContents}
-                            onValueChange={setDeleteContents}
-                            accessibilityLabel={t`Also delete directory credentials`}
-                        />
-                    </View>
-                ) : null}
-                {error ? (
-                    <UnlockedText
-                        style={{ color: colors.primary, fontSize: 13 }}
-                    >
-                        {error}
-                    </UnlockedText>
-                ) : null}
-                <DialogFooter>
-                    <Button
-                        variant="destructive"
-                        loading={busy}
-                        onPress={() => void removeDirectory()}
-                    >
-                        {t`Remove directory`}
-                    </Button>
-                    <Button
-                        variant="ghost"
-                        onPress={() => setDeleteTarget(null)}
-                    >
-                        {t`Keep directory`}
-                    </Button>
                 </DialogFooter>
             </Dialog>
         </UnlockedScreen>

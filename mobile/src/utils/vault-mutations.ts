@@ -1,6 +1,9 @@
 import { err, ok, type Result } from "neverthrow";
 
-import type { Vault } from "@cryptex-industries/vault-core/vault-utils/vault";
+import type {
+    CredentialEditConflict,
+    Vault,
+} from "@cryptex-industries/vault-core/vault-utils/vault";
 import {
     vaultWriteCoordinator,
     type VaultWriteKind,
@@ -21,12 +24,19 @@ import { isAutoLockDue } from "@/utils/session-timeout";
 
 export type VaultMutationError =
     | "VAULT_METADATA_MISSING"
+    | "DIRECTORY_NOT_FOUND"
+    | "DIRECTORY_CHANGED"
+    | CredentialEditConflict
     | VaultSessionError
     | "VAULT_MUTATION_FAILED";
 
+type VaultUpdate<T> =
+    | { vault: Vault; result: T }
+    | { error: VaultMutationError };
+
 export type VaultMutation<T> = (
     currentVault: Vault,
-) => Promise<{ vault: Vault; result: T }> | { vault: Vault; result: T };
+) => Promise<VaultUpdate<T>> | VaultUpdate<T>;
 
 export async function persistVaultMutation<T>(
     kind: VaultWriteKind,
@@ -40,7 +50,7 @@ export async function persistVaultMutation<T>(
         if (!metadata) return err("VAULT_METADATA_MISSING");
 
         const currentVault = vaultStore.get(unlockedVaultAtom);
-        let mutation: { vault: Vault; result: T };
+        let mutation: VaultUpdate<T>;
         try {
             mutation = await mutate(currentVault);
         } catch {
@@ -49,6 +59,7 @@ export async function persistVaultMutation<T>(
 
         if (generation !== getVaultSessionGeneration() || isAutoLockDue())
             return err("VAULT_MUTATION_FAILED");
+        if ("error" in mutation) return err(mutation.error);
         const saveResult = await saveVaultWithSessionDEK(
             metadata,
             mutation.vault,

@@ -12,8 +12,12 @@ Object.defineProperty(globalThis, "crypto", {
     writable: true,
 });
 
+jest.mock("@/app_lib/vault-core-runtime", () => ({}));
+
+import { createVaultOperations } from "../../src/components/vault-dashboard/sync-controller";
 import type { VaultMetadata } from "../../src/app_lib/vault-utils/storage";
 import {
+    Directory,
     Vault,
     VaultCredential,
 } from "@cryptex-industries/vault-core/vault-utils/vault";
@@ -24,6 +28,7 @@ import {
 } from "../../src/utils/atoms";
 import {
     persistCredential,
+    persistDirectoryDeletion,
     persistVaultMutation,
 } from "../../src/utils/vault-mutations";
 import {
@@ -33,6 +38,23 @@ import {
 
 const credential = (id: string, fields: Partial<VaultCredential> = {}) =>
     Object.assign(new VaultCredential(), { ID: id, Name: id }, fields);
+
+function queueSync(
+    original: Vault,
+    { Directories = [], Credentials = [] }: Partial<Vault>,
+) {
+    const save: VaultMetadata["save"] = jest.fn(async () => undefined);
+    vaultStore.set(unlockedVaultMetadataAtom, { save } as VaultMetadata);
+    vaultStore.set(unlockedVaultAtom, original);
+    const sync = createVaultOperations().updateItems(
+        Directories,
+        Credentials,
+        [],
+        [],
+        [],
+    );
+    return { save, sync };
+}
 
 describe("persistVaultMutation", () => {
     beforeEach(async () => {
@@ -129,39 +151,36 @@ describe("persistVaultMutation", () => {
             error: "CREDENTIAL_CHANGED",
         },
         {
-            change: { Hash: "new", Password: "new" },
+            change: { Hash: "new", Password: "new", DateModifiedTimestamp: 2 },
             error: "CREDENTIAL_CHANGED",
         },
-        { change: { Deleted: true }, error: "CREDENTIAL_DELETED" },
+        {
+            change: { Version: 1, Deleted: true, Password: "" },
+            error: "CREDENTIAL_DELETED",
+        },
     ])(
         "blocks a pending edit when sync applies $change first",
         async ({ change, error }) => {
-            const save = jest.fn(async () => undefined);
-            vaultStore.set(unlockedVaultMetadataAtom, {
-                save,
-            } as unknown as VaultMetadata);
-            const opened = credential("login", { Password: "old" });
+            const opened = credential("login", {
+                Password: "old",
+                Hash: "original",
+                DateModifiedTimestamp: 1,
+            });
             const original = new Vault();
             original.Credentials = [opened];
-            vaultStore.set(unlockedVaultAtom, original);
-
-            const synced = new Vault();
-            synced.Credentials = [credential("login", change)];
-            const sync = persistVaultMutation("synchronization.apply", () => ({
-                vault: synced,
-                result: undefined,
-            }));
-            const edit = persistCredential(
-                credential("login", { Password: "old", Notes: "my draft" }),
-                opened,
-            );
-
-            expect((await sync).isOk()).toBe(true);
-            const result = await edit;
+            const { save, sync } = queueSync(original, {
+                Credentials: [Object.assign({}, opened, change)],
+            });
+            const draft = Object.assign({}, opened, { Notes: "my draft" });
+            const [, result] = await Promise.all([
+                sync,
+                persistCredential(draft, opened),
+            ]);
             expect(result.isErr() && result.error).toBe(error);
             expect(save).toHaveBeenCalledTimes(1);
-            expect(vaultStore.get(unlockedVaultAtom)).toBe(synced);
-            expect(synced.Credentials[0]).toMatchObject({
+            expect(
+                vaultStore.get(unlockedVaultAtom).Credentials[0],
+            ).toMatchObject({
                 Notes: "",
                 ...change,
             });
@@ -169,30 +188,14 @@ describe("persistVaultMutation", () => {
     );
 
     it("saves the notes after a queued password change to another login", async () => {
-        vaultStore.set(unlockedVaultMetadataAtom, {
-            save: async () => undefined,
-        } as unknown as VaultMetadata);
         const opened = credential("login", { Password: "unchanged" });
         const vault = new Vault();
         vault.Credentials = [opened, credential("other", { Password: "old" })];
-        vaultStore.set(unlockedVaultAtom, vault);
-
-        const synced = new Vault();
-        synced.Credentials = [
-            opened,
-            credential("other", { Version: 1, Password: "new" }),
-        ];
-        const sync = persistVaultMutation("synchronization.apply", () => ({
-            vault: synced,
-            result: undefined,
-        }));
-        const edit = persistCredential(
-            credential("login", { Password: "unchanged", Notes: "my draft" }),
-            opened,
-        );
-
-        expect((await sync).isOk()).toBe(true);
-        expect((await edit).isOk()).toBe(true);
+        const { sync } = queueSync(vault, {
+            Credentials: [credential("other", { Version: 1, Password: "new" })],
+        });
+        const draft = Object.assign({}, opened, { Notes: "my draft" });
+        await Promise.all([sync, persistCredential(draft, opened)]);
         expect(vaultStore.get(unlockedVaultAtom).Credentials).toMatchObject([
             {
                 ID: "login",
@@ -202,6 +205,59 @@ describe("persistVaultMutation", () => {
             },
             { ID: "other", Password: "new", Version: 1 },
         ]);
+    });
+
+    it.each(["creating", "editing"])(
+        "blocks %s a login when sync removes its directory",
+        async (action) => {
+            const directory = new Directory("Work");
+            const login = credential("login", { DirectoryID: directory.ID });
+            const opened = action === "editing" ? login : null;
+            const original = new Vault();
+            original.Directories = [directory];
+            original.Credentials = opened ? [opened] : [];
+            const draft = Object.assign({}, login, {
+                ID: opened?.ID ?? null,
+                Password: "unsaved password",
+            });
+
+            const { save, sync } = queueSync(original, {
+                Directories: [
+                    Object.assign({}, directory, { Deleted: true, Version: 1 }),
+                ],
+            });
+            const [, result] = await Promise.all([
+                sync,
+                persistCredential(draft, opened),
+            ]);
+            expect(result.isErr() && result.error).toBe("DIRECTORY_NOT_FOUND");
+            expect(save).toHaveBeenCalledTimes(1);
+
+            draft.DirectoryID = "";
+            const retry = await persistCredential(draft, opened);
+            expect(retry.isOk() && retry.value).toMatchObject({
+                DirectoryID: "",
+                Password: draft.Password,
+            });
+        },
+    );
+
+    it("preserves a password synced while the directory confirmation is open", async () => {
+        const directory = new Directory("Work");
+        const original = new Vault();
+        original.Directories = [directory];
+        const login = credential("login", { DirectoryID: directory.ID });
+        original.Credentials = [login];
+        const incoming = Object.assign({}, login, {
+            Version: 1,
+            Password: "new password",
+        });
+        const { sync } = queueSync(original, { Credentials: [incoming] });
+
+        await Promise.all([sync, persistDirectoryDeletion(directory)]);
+        const updated = vaultStore.get(unlockedVaultAtom);
+        expect(updated.Directories[0]?.Deleted).toBe(true);
+        expect(updated.Credentials).toEqual([incoming]);
     });
 
     it("keeps the current state when persistence fails", async () => {

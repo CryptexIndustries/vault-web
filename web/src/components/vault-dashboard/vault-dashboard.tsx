@@ -14,10 +14,10 @@ import {
     Vault,
     VaultCredential,
     calculateTOTP,
-    type CredentialEditConflict,
+    type CredentialRevision,
+    credentialConflictReview,
     createDirectory,
     Directory,
-    deleteDirectory,
     deleteCredential,
     moveCredentialsToDirectory,
     updateDirectory,
@@ -36,6 +36,7 @@ import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import {
     vaultGet,
+    vaultStore,
     onlineServicesAuthConnectionStatusAtom,
     onlineServicesAuthenticationStatus,
     onlineServicesDataAtom,
@@ -57,6 +58,7 @@ import {
 import { MISSING_VAULT_SECRET_ERROR } from "@/utils/vault-session";
 import {
     persistCredential,
+    persistDirectoryDeletion,
     persistVaultMutation,
 } from "@/utils/vault-mutations";
 import {
@@ -487,8 +489,6 @@ export function VaultDashboard({
     );
     const [editingCredential, setEditingCredential] =
         useState<VaultCredential | null>(null);
-    const [editConflict, setEditConflict] =
-        useState<CredentialEditConflict | null>(null);
     const [newItemType, setNewItemType] = useState<ItemType>(
         ItemType.Credentials,
     );
@@ -582,7 +582,7 @@ export function VaultDashboard({
         analyzedAt: securityAnalysisAnalyzedAt,
         refresh: refreshSecurityAnalysis,
     } = useSecurityAnalysis(
-        vaultCredentials,
+        unlockedVault.Credentials,
         dashboardView === "security-report",
     );
 
@@ -653,21 +653,32 @@ export function VaultDashboard({
     );
 
     const handleSaveCredential = useCallback(
-        async (form: CredentialFormSchemaType) => {
+        async (
+            form: CredentialFormSchemaType,
+            revision: CredentialRevision | null,
+        ) => {
             const toastId = toast.loading("Saving vault...");
 
             const mutationResult = await persistCredential(
                 form,
-                editingCredential,
+                revision,
+                !!editingCredential && !revision,
             );
             if (mutationResult.isErr()) {
                 if (
-                    mutationResult.error === "CREDENTIAL_CHANGED" ||
-                    mutationResult.error === "CREDENTIAL_DELETED"
+                    editingCredential &&
+                    (mutationResult.error === "CREDENTIAL_CHANGED" ||
+                        mutationResult.error === "CREDENTIAL_DELETED")
                 ) {
                     toast.dismiss(toastId);
-                    setEditConflict(mutationResult.error);
-                    return false;
+                    const current = vaultStore
+                        .get(vaultCredentialsAtom)
+                        .find((item) => item.ID === form.ID);
+                    return credentialConflictReview(editingCredential, current);
+                }
+                if (mutationResult.error === "DIRECTORY_NOT_FOUND") {
+                    toast.dismiss(toastId);
+                    return mutationResult.error;
                 }
                 if (mutationResult.error === "VAULT_DEK_NOT_FOUND") {
                     toast.error(
@@ -788,56 +799,27 @@ export function VaultDashboard({
                 (entry) => entry.ID === directoryID && !entry.Deleted,
             );
             if (!directory) return;
-            const count = allCredentials.filter(
-                (credential) => credential.DirectoryID === directoryID,
-            ).length;
             showWarningDialogFnRef.current?.(
-                `Delete “${directory.Name}” and ${count} credential${count === 1 ? "" : "s"}? This permanently deletes every credential in the directory.`,
+                `Delete "${directory.Name}"? Its credentials will appear in Root.`,
                 async () => {
-                    const mutationResult = await persistVaultMutation(
-                        "directory.delete",
-                        async (currentVault) => {
-                            const updatedVault = Object.assign(
-                                new Vault(),
-                                currentVault,
-                                {
-                                    Directories: currentVault.Directories.map(
-                                        (entry) =>
-                                            Object.assign(
-                                                new Directory(),
-                                                entry,
-                                            ),
-                                    ),
-                                    Credentials: currentVault.Credentials.map(
-                                        (currentCredential) =>
-                                            Object.assign(
-                                                new VaultCredential(),
-                                                currentCredential,
-                                            ),
-                                    ),
-                                },
-                            );
-                            await deleteDirectory(
-                                updatedVault.Directories,
-                                updatedVault.Credentials,
-                                directoryID,
-                            );
-                            return { vault: updatedVault, result: undefined };
-                        },
-                    );
+                    const mutationResult =
+                        await persistDirectoryDeletion(directory);
                     if (mutationResult.isErr()) {
-                        throw new Error(
-                            "Failed to save directory and credential deletion",
+                        toast.error(
+                            mutationResult.error === "DIRECTORY_CHANGED"
+                                ? "This directory changed. Review it before deleting."
+                                : "Failed to delete the directory.",
                         );
+                        return;
                     }
-                    toast.success("Directory and credentials deleted.");
+                    toast.success("Directory deleted.");
                     setSelectedDirectoryID("all");
                 },
                 () => undefined,
                 "Delete directory",
             );
         },
-        [allCredentials, unlockedVault.Directories],
+        [unlockedVault.Directories],
     );
 
     const handleMoveCredentials = useCallback(
@@ -1905,11 +1887,7 @@ export function VaultDashboard({
             <EditDrawer
                 credential={editingCredential}
                 isOpen={isEditDrawerOpen}
-                conflict={editConflict}
-                onClose={() => {
-                    setIsEditDrawerOpen(false);
-                    setEditConflict(null);
-                }}
+                onClose={() => setIsEditDrawerOpen(false)}
                 onSave={handleSaveCredential}
                 newItemType={newItemType}
                 directories={unlockedVault.Directories}

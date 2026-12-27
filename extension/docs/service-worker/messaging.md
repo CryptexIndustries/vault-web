@@ -61,7 +61,7 @@ Encrypted messages are rejected with `MESSAGE_TYPE_NOT_ALLOWED` when
 
 Vault session and CRUD: `GetState`, `Unlock`, `Lock`, `GetCredentials`,
 `GetCredential`, `CreateCredential`, `UpdateCredential`, `DeleteCredential`,
-`CreateDirectory`, `UpdateDirectory`, `DeleteDirectory`, `GetDirectories`,
+`CreateDirectory`, `UpdateDirectory`, `DeleteDirectory`, `GetVaultList`,
 `GetLinkedDevices`, `MoveCredential`
 
 Sync: `SyncGetItems`, `SyncGetVersionVectors`, `SyncGetConfiguration`,

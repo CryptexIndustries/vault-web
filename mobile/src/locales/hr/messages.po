@@ -207,10 +207,6 @@ msgstr "{days, plural, one {# dan} few {# dana} other {# dana}}"
 msgid "{days}d"
 msgstr "{days} d"
 
-#: src/components/vault/directory-manager.tsx
-msgid "{deleteCount, plural, one {Remove “{deleteName}”? Its # credential will move to No directory by default.} other {Remove “{deleteName}”? Its # credentials will move to No directory by default.}}"
-msgstr "{deleteCount, plural, one {Ukloniti mapu „{deleteName}“? Njezina # stavka prema zadanom se premješta u „Bez mape“.} few {Ukloniti mapu „{deleteName}“? Njezine # stavke prema zadanom se premještaju u „Bez mape“.} other {Ukloniti mapu „{deleteName}“? Njezinih # stavki prema zadanom se premješta u „Bez mape“.}}"
-
 #. detail is a full sentence about the current step; time is a countdown in minutes:seconds
 #: src/components/linking-progress.tsx
 msgid "{detail} {time} left"
@@ -920,6 +916,10 @@ msgstr "Dodatno web-mjesto"
 msgid "Additional website {number}"
 msgstr "Dodatno web-mjesto {number}"
 
+#: src/components/vault/credential-editor.tsx
+msgid "Additional websites"
+msgstr "Dodatna web-mjesta"
+
 #: src/components/account/account-summary.tsx
 msgid "Administrator device"
 msgstr "Administratorski uređaj"
@@ -1055,14 +1055,6 @@ msgstr "Već pretplaćeno"
 #: src/components/vault-manager/create-tab.tsx
 msgid "Already use Cryptex Vault on another device?"
 msgstr "Već koristiš Cryptex Vault na drugom uređaju?"
-
-#: src/components/vault/directory-manager.tsx
-msgid "Also delete directory credentials"
-msgstr "Izbriši i stavke iz mape"
-
-#: src/components/vault/directory-manager.tsx
-msgid "Also delete its credentials"
-msgstr "Izbriši i njezine stavke"
 
 #: src/components/account/membership-benefits.tsx
 msgid "Always included with your vault"
@@ -1269,6 +1261,7 @@ msgstr "Potvrdi identitet za uključivanje biometrijskog otključavanja"
 msgid "Authentication"
 msgstr "Autentifikacija"
 
+#: src/components/vault/credential-editor.tsx
 #: src/components/vault/credential-form.tsx
 msgid "Authenticator (TOTP)"
 msgstr "Autentifikator (TOTP)"
@@ -1621,6 +1614,7 @@ msgstr "Nije moguće pristupiti poslužitelju za dijeljenje. Provjeri vezu i pok
 #: src/components/unlocked/unlocked-ui.tsx
 #: src/components/vault-manager/unlock-tab.tsx
 #: src/components/vault-security/vault-security-dialog.tsx
+#: src/components/vault/credential-editor.tsx
 #: src/components/vault/credential-form.tsx
 #: src/components/vault/ssh-key-details.tsx
 #: src/utils/open-credential-url.ts
@@ -1706,6 +1700,10 @@ msgstr "Promijenjeno prije {years} g. {months} mj."
 #: app/(app)/settings/security-report/index.tsx
 msgid "Changed {years}y ago"
 msgstr "Promijenjeno prije {years} g."
+
+#: src/components/vault/credential-editor.tsx
+msgid "Changed fields"
+msgstr "Promijenjena polja"
 
 #: app/(app)/settings/backup-center/index.tsx
 msgid "Changes since {managedWhen} are not backed up. Delete older backups to make room."
@@ -1878,8 +1876,7 @@ msgstr "Odaberi drugu datoteku"
 msgid "Choose backup file"
 msgstr "Odaberi datoteku sigurnosne kopije"
 
-#: src/components/vault/credential-form.tsx
-#: src/components/vault/ssh-key-form.tsx
+#: src/components/vault/credential-directory-field.tsx
 msgid "Choose directory"
 msgstr "Odaberi mapu"
 
@@ -3137,6 +3134,10 @@ msgstr "Prilagođeno polje"
 msgid "Custom field {fieldNumber} name"
 msgstr "Naziv prilagođenog polja {fieldNumber}"
 
+#: src/components/vault/credential-editor.tsx
+msgid "Custom fields"
+msgstr "Prilagođena polja"
+
 #: src/components/vault/credential-detail-panel.tsx
 #: src/components/vault/credential-form.tsx
 msgid "Custom Fields"
@@ -3428,9 +3429,9 @@ msgstr "Mape"
 msgid "Directories added"
 msgstr "Dodane mape"
 
-#: src/components/vault/credential-form.tsx
+#: src/components/vault/credential-directory-field.tsx
+#: src/components/vault/credential-editor.tsx
 #: src/components/vault/directory-manager.tsx
-#: src/components/vault/ssh-key-form.tsx
 #: src/components/vault/vault-home.tsx
 msgid "Directory"
 msgstr "Mapa"
@@ -3445,8 +3446,7 @@ msgstr "Ažuriranje mape nije uspjelo."
 
 #: app/link-receive.tsx
 #: src/components/devices/connectivity-panel.tsx
-#: src/components/vault/credential-form.tsx
-#: src/components/vault/ssh-key-form.tsx
+#: src/components/vault/credential-editor.tsx
 msgid "Discard"
 msgstr "Odbaci"
 
@@ -3456,8 +3456,7 @@ msgstr "Odbaci"
 msgid "Discard changes"
 msgstr "Odbaci promjene"
 
-#: src/components/vault/credential-form.tsx
-#: src/components/vault/ssh-key-form.tsx
+#: src/components/vault/credential-editor.tsx
 msgid "Discard changes?"
 msgstr "Odbaciti promjene?"
 
@@ -4184,21 +4183,17 @@ msgstr "Vraćanje trezora nije uspjelo. Sigurnosna kopija je možda oštećena."
 msgid "Failed to save connectivity configuration."
 msgstr "Spremanje konfiguracije povezivosti nije uspjelo."
 
-#: src/components/vault/credential-form.tsx
-msgid "Failed to save credential."
-msgstr "Spremanje pristupnih podataka nije uspjelo."
-
 #: src/components/devices/use-device-actions.ts
 msgid "Failed to save device configuration."
 msgstr "Spremanje konfiguracije uređaja nije uspjelo."
 
+#: src/components/vault/credential-editor.tsx
+msgid "Failed to save item."
+msgstr "Spremanje stavke nije uspjelo."
+
 #: app/link-receive.tsx
 msgid "Failed to save linked vault."
 msgstr "Spremanje povezanog trezora nije uspjelo."
-
-#: src/components/vault/ssh-key-form.tsx
-msgid "Failed to save SSH key."
-msgstr "Spremanje SSH ključa nije uspjelo."
 
 #: src/components/account/account-controller.tsx
 msgid "Failed to save vault."
@@ -4962,6 +4957,10 @@ msgstr "Pojedinosti stavke"
 msgid "Item not found"
 msgstr "Stavka nije pronađena"
 
+#: src/components/vault/credential-editor.tsx
+msgid "Item type"
+msgstr "Vrsta stavke"
+
 #: app/link-receive.tsx
 msgid "Items from the other device were added to this vault. Nothing here was overwritten."
 msgstr "Stavke s drugog uređaja dodane su u ovaj trezor. Ništa nije prebrisano."
@@ -4977,6 +4976,10 @@ msgstr "Stavke koje nisu dodane"
 #: src/components/vault-security/vault-security-dialog.tsx
 msgid "Iterations"
 msgstr "Iteracije"
+
+#: src/components/vault/directory-manager.tsx
+msgid "Its items will appear under \"No directory\"."
+msgstr "Stavke iz mape prikazat će se pod „Bez mape“."
 
 #. Heading above Use invitation, for adding another device's vault to this one
 #: app/(app)/(tabs)/devices.tsx
@@ -5016,9 +5019,8 @@ msgstr "Zadrži mapu"
 #: src/components/devices/device-details-sheet.tsx
 #: src/components/unlocked/unlocked-ui.tsx
 #: src/components/vault-security/vault-security-dialog.tsx
-#: src/components/vault/credential-form.tsx
+#: src/components/vault/credential-editor.tsx
 #: src/components/vault/directory-manager.tsx
-#: src/components/vault/ssh-key-form.tsx
 msgid "Keep editing"
 msgstr "Nastavi uređivati"
 
@@ -5200,10 +5202,6 @@ msgstr "Ostavi prazno ako je zaštitna fraza već spremljena na ovom uređaju."
 #: app/(app)/share/server.tsx
 msgid "Leave empty to use the Cryptex Vault server."
 msgstr "Ostavi prazno za korištenje poslužitelja Cryptex Vault."
-
-#: src/components/vault/directory-manager.tsx
-msgid "Leave this off to keep your credentials."
-msgstr "Ostavi isključeno da zadržiš stavke."
 
 #: src/components/backup-destinations/backup-destinations-section.tsx
 msgid "Leaves clean-up to the bucket's own rules. The key then needs no delete permission."
@@ -5748,6 +5746,7 @@ msgstr "Pokretne crtice prikazuju aktivnu vezu s ovog uređaja, a ne sinkronizac
 #: src/components/backup-destinations/backup-destinations-section.tsx
 #: src/components/devices/connectivity-panel.tsx
 #: src/components/vault-manager/unlock-tab.tsx
+#: src/components/vault/credential-editor.tsx
 #: src/components/vault/credential-form.tsx
 #: src/components/vault/ssh-key-form.tsx
 msgid "Name"
@@ -5942,9 +5941,8 @@ msgstr "Još nema mapa. Izradi jednu i počni organizirati stavke."
 
 #: app/(app)/(tabs)/vault/[id].tsx
 #: src/components/vault/credential-detail-panel.tsx
-#: src/components/vault/credential-form.tsx
+#: src/components/vault/credential-directory-field.tsx
 #: src/components/vault/directory-manager.tsx
-#: src/components/vault/ssh-key-form.tsx
 #: src/components/vault/vault-home.tsx
 msgid "No directory"
 msgstr "Bez mape"
@@ -6187,6 +6185,7 @@ msgstr "Bilješka"
 
 #: app/(app)/share/index.tsx
 #: src/components/vault/credential-detail-panel.tsx
+#: src/components/vault/credential-editor.tsx
 #: src/components/vault/credential-form.tsx
 #: src/components/vault/ssh-key-form.tsx
 msgid "Notes"
@@ -6574,12 +6573,21 @@ msgid "OTP"
 msgstr "Kôd"
 
 #: app/link-receive.tsx
+#: src/components/vault/credential-editor.tsx
 msgid "Overwrite"
 msgstr "Prebriši"
+
+#: src/components/vault/credential-editor.tsx
+msgid "Overwrite item"
+msgstr "Prebriši stavku"
 
 #: app/link-receive.tsx
 msgid "Overwrite Online Services?"
 msgstr "Prebrisati podatke za Online Services?"
+
+#: src/components/vault/credential-editor.tsx
+msgid "Overwrite the newer item?"
+msgstr "Prebrisati noviju stavku?"
 
 #: app/(app)/devices/agents/[id].tsx
 msgid "Paired {pairedDate}"
@@ -6598,6 +6606,7 @@ msgid "Passed"
 msgstr "Uspješno"
 
 #: src/components/vault/credential-detail-panel.tsx
+#: src/components/vault/credential-editor.tsx
 msgid "Passkey"
 msgstr "Pristupni ključ"
 
@@ -6641,6 +6650,7 @@ msgstr "Zaštićena pristupnom frazom"
 
 #: app/(app)/share/index.tsx
 #: src/components/vault/credential-detail-panel.tsx
+#: src/components/vault/credential-editor.tsx
 #: src/components/vault/credential-form.tsx
 msgid "Password"
 msgstr "Lozinka"
@@ -7336,13 +7346,13 @@ msgstr "Ukloni"
 msgid "Remove .pub file"
 msgstr "Ukloni .pub datoteku"
 
-#: src/components/vault/directory-manager.tsx
-msgid "Remove “{deleteName}”? This directory is empty."
-msgstr "Ukloniti mapu „{deleteName}“? Mapa je prazna."
-
 #: src/components/vault/vault-home.tsx
 msgid "Remove “{name}” from your vault?"
 msgstr "Ukloniti stavku „{name}“ iz trezora?"
+
+#: src/components/vault/directory-manager.tsx
+msgid "Remove \"{name}\"?"
+msgstr "Ukloniti mapu „{name}“?"
 
 #: src/components/devices/device-removal-content.tsx
 msgid "Remove {targetName} from Online Services, all its server relationships, and matching links in this vault."
@@ -7379,10 +7389,6 @@ msgstr "Ukloni odredište"
 #: src/components/vault/directory-manager.tsx
 msgid "Remove directory"
 msgstr "Ukloni mapu"
-
-#: src/components/vault/directory-manager.tsx
-msgid "Remove directory?"
-msgstr "Ukloniti mapu?"
 
 #: src/components/vault/credential-form.tsx
 msgid "Remove from item"
@@ -7838,6 +7844,10 @@ msgstr "Spremi i otvori trezor"
 msgid "Save anyway"
 msgstr "Ipak spremi"
 
+#: src/components/vault/credential-editor.tsx
+msgid "Save as new"
+msgstr "Spremi kao novu"
+
 #: src/components/autofill/request-ui.tsx
 msgid "Save association and fill"
 msgstr "Spremi povezivanje i popuni"
@@ -7934,6 +7944,14 @@ msgstr "Spremi kôd za oporavak trezora"
 #: src/components/vault/credential-form.tsx
 msgid "Save verification codes with this item."
 msgstr "Spremi kodove za potvrdu uz ovu stavku."
+
+#: src/components/vault/credential-editor.tsx
+msgid "Save your edits as a new item to keep both versions, or overwrite the newer one."
+msgstr "Spremi izmjene kao novu stavku ako želiš zadržati obje verzije ili prebriši noviju verziju."
+
+#: src/components/vault/credential-editor.tsx
+msgid "Save your edits as a new item. The original will stay deleted."
+msgstr "Spremi izmjene kao novu stavku. Izvorna će stavka ostati izbrisana."
 
 #: src/components/vault-security/vault-security-dialog.tsx
 msgid "Save your new code"
@@ -8646,6 +8664,7 @@ msgstr "SSH agenti"
 #: app/(app)/devices/connect-agent.tsx
 #: src/components/vault/add-item-sheet.tsx
 #: src/components/vault/credential-detail-panel.tsx
+#: src/components/vault/credential-editor.tsx
 #: src/utils/ssh-keys.ts
 msgid "SSH key"
 msgstr "SSH ključ"
@@ -8852,6 +8871,7 @@ msgstr "Sinkronizacija {syncQueueCurrent} od {syncQueueTotal}"
 msgid "Tag"
 msgstr "Oznaka"
 
+#: src/components/vault/credential-editor.tsx
 #: src/components/vault/credential-form.tsx
 #: src/components/vault/ssh-key-form.tsx
 msgid "Tags"
@@ -9321,7 +9341,7 @@ msgid "The vault session changed. Unlock the vault and try again."
 msgstr "Sesija trezora se promijenila. Otključaj trezor i pokušaj ponovno."
 
 #: src/components/autofill/request-ui.tsx
-#: src/components/vault/credential-form.tsx
+#: src/components/vault/credential-editor.tsx
 msgid "The vault update could not be saved. Your changes are still in the editor."
 msgstr "Ažuriranje trezora nije moguće spremiti. Tvoje su promjene i dalje u uređivaču."
 
@@ -9478,9 +9498,17 @@ msgstr "Sat na ovom uređaju nije točan. Ispravi datum i vrijeme pa pokušaj po
 msgid "This device's older backups in your backup destinations are deleted only after the new backup uploads to each one. Other devices' backups stay."
 msgstr "Starije sigurnosne kopije ovog uređaja u tvojim odredištima brišu se tek kad se nova kopija prenese u svako od njih. Kopije drugih uređaja ostaju."
 
+#: src/components/vault/directory-manager.tsx
+msgid "This directory changed. Review it before deleting."
+msgstr "Ova se mapa promijenila. Pregledaj je prije brisanja."
+
 #: src/components/vault/vault-home.tsx
 msgid "This directory is empty."
 msgstr "Ova mapa je prazna."
+
+#: src/components/vault/credential-directory-field.tsx
+msgid "This directory no longer exists. Choose another directory or \"No directory\"."
+msgstr "Ova mapa više ne postoji. Odaberi drugu mapu ili „Bez mape“."
 
 #: src/components/vault/credential-form.tsx
 msgid "This does not contain a valid TOTP URI."
@@ -9668,10 +9696,13 @@ msgstr "Ovo je zadnji root uređaj. Zadrži barem jedan root uređaj na računu.
 msgid "This isn't a Cryptex Vault invitation."
 msgstr "Ovo nije pozivnica za Cryptex Vault."
 
-#: src/components/vault/credential-form.tsx
-#: src/components/vault/ssh-key-form.tsx
-msgid "This item changed while you were editing. Your edits are still here. Cancel editing and reopen the item before saving."
-msgstr "Ova se stavka promijenila tijekom uređivanja. Tvoje izmjene su i dalje tu. Odustani od uređivanja i ponovno otvori stavku prije spremanja."
+#: src/components/vault/credential-editor.tsx
+msgid "This item changed"
+msgstr "Stavka se promijenila"
+
+#: src/components/vault/credential-editor.tsx
+msgid "This item was deleted"
+msgstr "Stavka je izbrisana"
 
 #: src/utils/ssh-key-messages.ts
 msgid "This key is encrypted with {name}, which isn't supported. Re-encrypt it with \"ssh-keygen -p -f <file>\" and import it again."
@@ -10409,6 +10440,7 @@ msgstr "ID korisnika: {userId}"
 #: app/(app)/share/index.tsx
 #: src/components/devices/connectivity-panel.tsx
 #: src/components/vault/credential-detail-panel.tsx
+#: src/components/vault/credential-editor.tsx
 msgid "Username"
 msgstr "Korisničko ime"
 
@@ -10756,9 +10788,11 @@ msgstr "WebAuthn PRF još nije dostupan na mobitelu."
 #: app/(app)/(tabs)/vault/search.tsx
 #: app/(app)/share/index.tsx
 #: src/components/about-sheet.tsx
+#: src/components/vault/credential-editor.tsx
 msgid "Website"
 msgstr "Web-mjesto"
 
+#: src/components/vault/credential-editor.tsx
 #: src/components/vault/credential-form.tsx
 msgid "Website matching"
 msgstr "Podudaranje web-mjesta"
@@ -10942,6 +10976,10 @@ msgstr "Tvoje mape"
 msgid "Your directory name has not been saved."
 msgstr "Naziv mape nije spremljen."
 
+#: src/components/vault/credential-editor.tsx
+msgid "Your draft will replace the entire item, including fields you didn't edit."
+msgstr "Tvoj će nacrt zamijeniti cijelu stavku, uključujući polja bez tvojih izmjena."
+
 #: src/app_lib/store-billing.ts
 msgid "Your Google account already has this subscription. Restore Google Play purchases to use it here, or use the vault that bought it."
 msgstr "Tvoj Google račun već ima ovu pretplatu. Vrati kupnje iz trgovine Google Play da je koristiš ovdje ili upotrijebi trezor koji ju je kupio."
@@ -11044,8 +11082,7 @@ msgstr "Pretplata je završila."
 msgid "Your subscription is paused."
 msgstr "Pretplata je pauzirana."
 
-#: src/components/vault/credential-form.tsx
-#: src/components/vault/ssh-key-form.tsx
+#: src/components/vault/credential-editor.tsx
 msgid "Your unsaved changes will be lost."
 msgstr "Nespremljene promjene bit će izgubljene."
 

@@ -102,6 +102,7 @@ beforeEach(async () => {
     mockInvalidate.mockReset().mockResolvedValue(undefined);
     persist.mockImplementation(async (_kind, mutate) => {
         const result = await mutate(mockVault);
+        if ("error" in result) return err(result.error);
         mockVault = result.vault;
         return ok(result.result);
     });

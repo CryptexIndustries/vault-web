@@ -1,3 +1,4 @@
+import "./mocks/credential-form-ui";
 import {
     afterEach,
     beforeEach,
@@ -6,97 +7,47 @@ import {
     it,
     jest,
 } from "@jest/globals";
-import { createElement, type ReactNode } from "react";
+import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { Provider, createStore } from "jotai";
-import { err, ok } from "neverthrow";
+import { Provider } from "jotai";
 import { router } from "expo-router";
-import { CustomFieldType } from "@cryptex-industries/vault-core/proto";
+import {
+    CustomFieldType,
+    PasskeyData,
+} from "@cryptex-industries/vault-core/proto";
 
 import {
+    Directory,
     Vault,
     VaultCredential,
-    type CredentialFormSchemaType,
 } from "@cryptex-industries/vault-core/vault-utils/vault";
-import { CredentialForm } from "@/components/vault/credential-form";
-import { unlockedVaultAtom } from "@/utils/atoms";
-import { persistVaultMutation } from "@/utils/vault-mutations";
+import { vaultWriteCoordinator } from "@cryptex-industries/vault-core/vault-utils/vault-write-coordinator";
+import type { VaultMetadata } from "@/app_lib/vault-utils/storage";
+import { createVaultOperations } from "@/components/sync-controller";
+import {
+    CredentialForm,
+    type CredentialFormProps,
+} from "@/components/vault/credential-form";
+import {
+    unlockedVaultAtom,
+    unlockedVaultMetadataAtom,
+    vaultStore as store,
+} from "@/utils/atoms";
+import { setVaultDEKInSession } from "@/utils/vault-session";
 
-jest.mock("react-native", () => ({ Pressable: "Pressable", View: "View" }));
-jest.mock("expo-router", () => ({
-    router: { back: jest.fn(), replace: jest.fn() },
+jest.mock("@/vault-core-runtime", () => ({}));
+jest.mock("react-native", () => ({
+    Platform: { OS: "android" },
+    Pressable: "Pressable",
+    View: "View",
 }));
-jest.mock("expo-camera", () => ({
-    CameraView: "CameraView",
-    useCameraPermissions: () => [{ granted: true }, jest.fn()],
-}));
-jest.mock("lucide-react-native", () => ({
-    Check: "Check",
-    ChevronRight: "ChevronRight",
-    Plus: "Plus",
-    ScanLine: "ScanLine",
-    Shield: "Shield",
-    Trash2: "Trash2",
-}));
-jest.mock("@/components/unlocked/confirmation-sheet", () => ({
-    useUnlockedConfirmation: () => jest.fn(),
-}));
-jest.mock("@/components/unlocked/unlocked-ui", () => ({
-    UnlockedDialogTitle: "DialogTitle",
-    UnlockedTaskScreen: ({
-        children,
-        footer,
-        ...props
-    }: {
-        children: ReactNode;
-        footer?: ReactNode;
-    }) => createElement("TaskScreen", props, children, footer),
-    UnlockedText: "Text",
-    UnlockedButton: "Button",
-    UnlockedInput: "Input",
-    UnlockedLabel: "Label",
-}));
-jest.mock("@/components/ui/dialog", () => ({
-    Dialog: ({ open, children }: { open: boolean; children: ReactNode }) =>
-        open ? createElement("Dialog", {}, children) : null,
-    DialogDescription: "DialogDescription",
-    DialogFooter: "DialogFooter",
-    DialogHeader: "DialogHeader",
-}));
-jest.mock("@/components/ui/switch", () => ({ Switch: "Switch" }));
-jest.mock("@/components/ui/separator", () => ({ Separator: "Separator" }));
-jest.mock("@/components/icon-button", () => ({ IconButton: "IconButton" }));
-jest.mock("@/components/inline-notice", () => ({ InlineNotice: "Notice" }));
-jest.mock("@/components/vault/password-strength-meter", () => ({
-    PasswordStrengthMeter: "Strength",
-}));
-jest.mock("@/components/vault/password-generator", () => ({
-    PasswordGeneratorDialog: () => null,
-}));
-jest.mock("@/components/vault/totp-field", () => ({ TotpField: "TotpField" }));
 jest.mock("@/components/vault/ssh-key-form", () => ({
     SSHKeyForm: "SSHKeyForm",
 }));
-jest.mock("@/lib/utils", () => ({
-    cn: (...values: unknown[]) => values.filter(Boolean).join(" "),
-}));
-jest.mock("@/utils/atoms", () => {
-    const { atom } = jest.requireActual<typeof import("jotai")>("jotai");
-    const vaultAtom = atom<Vault>(new Vault());
-    return {
-        unlockedVaultAtom: vaultAtom,
-        vaultCredentialsAtom: atom((get) => get(vaultAtom).Credentials),
-    };
-});
-jest.mock("@/utils/vault-mutations", () => ({
-    persistVaultMutation: jest.fn(),
-}));
+jest.mock("@react-native-async-storage/async-storage", () => ({}));
 
-const store = createStore();
+const save: VaultMetadata["save"] = jest.fn(async () => {});
 let renderer: ReactTestRenderer | undefined;
-let beforeMutation: (() => void) | undefined;
-let lastSave: Promise<unknown> | undefined;
-const persist = jest.mocked(persistVaultMutation);
 
 beforeEach(() => {
     (
@@ -105,20 +56,9 @@ beforeEach(() => {
     (
         globalThis as { IS_REACT_NATIVE_TEST_ENVIRONMENT?: boolean }
     ).IS_REACT_NATIVE_TEST_ENVIRONMENT = true;
-    beforeMutation = undefined;
-    persist.mockImplementation((_kind, mutate) => {
-        lastSave = (async () => {
-            beforeMutation?.();
-            try {
-                const mutation = await mutate(store.get(unlockedVaultAtom));
-                store.set(unlockedVaultAtom, mutation.vault);
-                return ok(mutation.result);
-            } catch {
-                return err("VAULT_MUTATION_FAILED");
-            }
-        })();
-        return lastSave as never;
-    });
+    setVaultDEKInSession({ type: "secret" } as CryptoKey);
+    store.set(unlockedVaultAtom, new Vault());
+    store.set(unlockedVaultMetadataAtom, { save } as VaultMetadata);
 });
 
 afterEach(async () => {
@@ -139,343 +79,304 @@ function credential(id: string, name: string): VaultCredential {
     });
 }
 
-function tree(
-    credentialId: string,
-    props: {
-        initialValues?: Partial<CredentialFormSchemaType>;
-        onSaved?: (saved: VaultCredential) => void;
-    } = {},
-) {
+function tree(props: CredentialFormProps) {
     return createElement(
         Provider,
         { store },
-        createElement(CredentialForm, {
-            credentialId,
-            ...props,
-        }),
+        createElement(CredentialForm, props),
     );
 }
 
-async function mount(...credentials: VaultCredential[]) {
-    const vault = new Vault();
-    vault.Credentials = credentials;
-    store.set(unlockedVaultAtom, vault);
+async function mount(
+    credentials: VaultCredential[],
+    props: CredentialFormProps = {},
+) {
+    store.get(unlockedVaultAtom).Credentials = credentials;
     await act(async () => {
-        renderer = create(tree(credentials[0]!.ID));
+        renderer = create(tree({ credentialId: credentials[0]?.ID, ...props }));
     });
 }
 
-function input(label: string) {
-    return renderer!.root
-        .findAllByType("Input" as never)
-        .find((node) => node.props.accessibilityLabel === label)!;
+function labelled(accessibilityLabel: string) {
+    return renderer!.root.findByProps({ accessibilityLabel });
 }
 
-function publish(updated: VaultCredential) {
-    const vault = Object.assign(new Vault(), store.get(unlockedVaultAtom));
-    vault.Credentials = vault.Credentials.map((item) =>
-        item.ID === updated.ID ? updated : item,
-    );
-    store.set(unlockedVaultAtom, vault);
-}
-
-async function save() {
+async function press(label: string) {
     await act(async () => {
-        renderer!.root
-            .findAllByType("Button" as never)
-            .find((node) => node.props.testID === "credential-submit")!
-            .props.onPress();
-        // Saving hashes the credential off the main thread, so act alone can finish first.
-        await lastSave;
+        renderer!.root.findByProps({ children: label }).props.onPress();
+        await vaultWriteCoordinator.runSnapshot(async () => undefined);
     });
 }
 
 describe("credential editor drafts", () => {
-    it("keeps unsaved values when sync replaces the same credential", async () => {
-        const saved = credential("first", "Saved name");
-        await mount(saved);
-        await act(async () => {
-            input("Credential name").props.onChangeText("Draft name");
-            input("Password").props.onChangeText("draft-password");
-        });
-
-        await act(async () =>
-            publish(
-                Object.assign(new VaultCredential(), saved, {
-                    Name: "Remote name",
-                    Password: "remote-password",
-                    Version: 4,
-                }),
-            ),
-        );
-
-        expect(input("Credential name").props.value).toBe("Draft name");
-        expect(input("Password").props.value).toBe("draft-password");
-    });
-
     it("initializes request prefills once and preserves later edits", async () => {
         const saved = credential("first", "Saved name");
-        const vault = new Vault();
-        vault.Credentials = [saved];
-        store.set(unlockedVaultAtom, vault);
-        await act(async () => {
-            renderer = create(
-                tree(saved.ID, {
-                    initialValues: { Password: "request-password" },
-                }),
-            );
-        });
-        expect(input("Password").props.value).toBe("request-password");
+        const initialValues = { Password: "request-password" };
+        await mount([saved], { initialValues });
+        expect(labelled("Password").props.value).toBe("request-password");
         await act(async () =>
-            input("Password").props.onChangeText("edited-password"),
+            labelled("Password").props.onChangeText("edited-password"),
         );
         await act(async () =>
             renderer!.update(
-                tree(saved.ID, {
-                    initialValues: { Password: "request-password" },
+                tree({
+                    credentialId: saved.ID,
+                    initialValues: { ...initialValues },
                 }),
             ),
         );
-        expect(input("Password").props.value).toBe("edited-password");
+        expect(labelled("Password").props.value).toBe("edited-password");
     });
 
     it("starts a fresh draft when the edited credential ID changes", async () => {
         const first = credential("first", "First name");
         const second = credential("second", "Second name");
-        await mount(first, second);
+        await mount([first, second]);
         await act(async () =>
-            input("Credential name").props.onChangeText("First draft"),
+            labelled("Credential name").props.onChangeText("First draft"),
         );
-        await act(async () => renderer!.update(tree(second.ID)));
-        expect(input("Credential name").props.value).toBe("Second name");
-        expect(input("Credential username").props.value).toBe(
+        await act(async () =>
+            renderer!.update(tree({ credentialId: second.ID })),
+        );
+        expect(labelled("Credential name").props.value).toBe("Second name");
+        expect(labelled("Credential username").props.value).toBe(
             "second@example.test",
         );
     });
 
-    it("saves an unchanged revision and keeps credential metadata", async () => {
+    it("saves edits and keeps metadata when sync changes a different login", async () => {
         const saved = Object.assign(credential("first", "Saved name"), {
             Version: 2,
             DateCreatedTimestamp: 1234,
         });
-        await mount(saved);
+        const other = credential("other", "Other");
         const onSaved = jest.fn<(saved: VaultCredential) => void>();
-        await act(async () => renderer!.update(tree(saved.ID, { onSaved })));
+        await mount([saved, other], { onSaved });
         await act(async () =>
-            input("Credential name").props.onChangeText("Draft name"),
+            labelled("Credential name").props.onChangeText("Draft name"),
         );
 
-        await save();
+        const incoming = { ...other, Version: 1, Password: "new" };
+        await Promise.all([
+            createVaultOperations().updateItems([], [incoming], [], [], []),
+            press("Save item"),
+        ]);
 
-        const updated = store.get(unlockedVaultAtom).Credentials[0]!;
-        expect(updated.Name).toBe("Draft name");
-        expect(updated.Version).toBe(3);
-        expect(updated.DateCreatedTimestamp).toBe(1234);
+        const [updated, synced] = store.get(unlockedVaultAtom).Credentials;
+        expect(synced?.Password).toBe("new");
+        expect(updated).toMatchObject({
+            Name: "Draft name",
+            Version: 3,
+            DateCreatedTimestamp: 1234,
+        });
         expect(onSaved).toHaveBeenCalledWith(updated);
     });
 
-    it("retains the draft and rejects a change arriving while save is queued", async () => {
+    it("requires another review if the item changes again during overwrite", async () => {
         const saved = credential("first", "Saved name");
-        await mount(saved);
-        const onSaved = jest.fn<(saved: VaultCredential) => void>();
-        await act(async () => renderer!.update(tree(saved.ID, { onSaved })));
+        await mount([saved]);
         await act(async () =>
-            input("Credential name").props.onChangeText("Draft name"),
+            labelled("Credential name").props.onChangeText("Draft name"),
         );
-        const remotePasskey = {
-            CredentialID: "remote-passkey",
-            RPID: "example.test",
-            UserName: "remote-user",
-        } as NonNullable<VaultCredential["Passkey"]>;
-        const incoming = Object.assign(new VaultCredential(), saved, {
-            Version: 8,
-            Password: "remote-password",
-            DateCreatedTimestamp: 1234,
-            Passkey: remotePasskey,
-        });
-        beforeMutation = () => publish(incoming);
-
-        await save();
-
-        const updated = store.get(unlockedVaultAtom).Credentials[0]!;
-        expect(updated).toBe(incoming);
-        expect(updated.Password).toBe("remote-password");
-        expect(updated.Version).toBe(8);
-        expect(updated.DateCreatedTimestamp).toBe(1234);
-        expect(updated.Passkey).toEqual(remotePasskey);
-        expect(onSaved).not.toHaveBeenCalled();
-        expect(input("Credential name").props.value).toBe("Draft name");
-        expect(input("Password").props.value).toBe("saved-password");
+        const sync = createVaultOperations();
+        const incoming = { ...saved, Version: 1, Password: "remote-password" };
+        await Promise.all([
+            sync.updateItems([], [incoming], [], [], []),
+            press("Save item"),
+        ]);
         expect(
             renderer!.root
-                .findAllByType("Text" as never)
-                .some(
-                    (node) =>
-                        typeof node.props.children === "string" &&
-                        node.props.children.includes(
-                            "Cancel editing and reopen",
-                        ),
-                ),
-        ).toBe(true);
+                .findAllByType("DialogDescription" as never)
+                .flatMap((node) => node.children),
+        ).toContain("Password");
+        await press("Cancel");
+        expect(labelled("Credential name").props.value).toBe("Draft name");
+        await press("Save item");
+        await press("Overwrite");
+
+        const newer = { ...incoming, Version: 2, Notes: "Other device" };
+        await Promise.all([
+            sync.updateItems([], [newer], [], [], []),
+            press("Overwrite item"),
+        ]);
+        expect(store.get(unlockedVaultAtom).Credentials[0]).toMatchObject({
+            Notes: newer.Notes,
+            Password: newer.Password,
+        });
+        await press("Overwrite");
+        await press("Overwrite item");
+
+        const [updated] = store.get(unlockedVaultAtom).Credentials;
+        expect(updated).toMatchObject({
+            ID: saved.ID,
+            Name: "Draft name",
+            Password: saved.Password,
+            Notes: "",
+            Version: 3,
+        });
     });
 
-    it("rejects a synced change before saving even when the version is tied", async () => {
+    it("copies the passkey and keeps both versions when the revision numbers match", async () => {
         const saved = Object.assign(credential("first", "Saved name"), {
             Version: 2,
             Hash: "opening-hash",
+            Username: " account ",
+            Passkey: PasskeyData.create({
+                CredentialID: "original-passkey",
+                RPID: "example.test",
+                PrivateKey: "test-key",
+                SignCount: 7,
+            }),
         });
-        await mount(saved);
-        await act(async () =>
-            input("Credential name").props.onChangeText("Draft name"),
-        );
-        const incoming = Object.assign(new VaultCredential(), saved, {
-            Hash: "incoming-hash",
+        await mount([saved]);
+        await act(async () => {
+            labelled("Credential name").props.onChangeText("Draft name");
+            labelled("Password").props.onChangeText("draft-password");
+        });
+        const incoming = {
+            ...saved,
             Password: "incoming-password",
-        });
-        await act(async () => publish(incoming));
-
-        await save();
-
-        expect(store.get(unlockedVaultAtom).Credentials[0]).toBe(incoming);
-        expect(input("Credential name").props.value).toBe("Draft name");
-    });
-
-    it("allows saving after sync changes a different credential", async () => {
-        const first = credential("first", "First name");
-        const second = credential("second", "Second name");
-        await mount(first, second);
+            DateModifiedTimestamp: saved.DateModifiedTimestamp + 1,
+        };
         await act(async () =>
-            input("Credential name").props.onChangeText("First draft"),
+            createVaultOperations().updateItems([], [incoming], [], [], []),
         );
-        const incoming = Object.assign(new VaultCredential(), second, {
-            Version: 4,
-            Password: "remote-password",
+        await press("Save item");
+        await press("Save as new");
+
+        const [original, copy] = store.get(unlockedVaultAtom).Credentials;
+        expect(original).toMatchObject({
+            ID: saved.ID,
+            Password: incoming.Password,
         });
-        beforeMutation = () => publish(incoming);
-
-        await save();
-
-        expect(store.get(unlockedVaultAtom).Credentials[0]!.Name).toBe(
-            "First draft",
+        expect(copy).toMatchObject({
+            Name: "Draft name",
+            Password: "draft-password",
+            Username: saved.Username,
+            Passkey: saved.Passkey,
+        });
+        expect(copy!.ID).not.toBe(saved.ID);
+        expect(router.replace).toHaveBeenCalledWith(
+            `/(app)/(tabs)/vault/${copy!.ID}`,
         );
-        expect(store.get(unlockedVaultAtom).Credentials[1]).toBe(incoming);
     });
 
     it("saves a newly named Boolean field as false without toggling it", async () => {
-        await mount(credential("first", "Saved name"));
+        await mount([credential("first", "Saved name")]);
+        await act(async () => labelled("Add custom field").props.onPress());
         await act(async () =>
-            renderer!.root
-                .findAllByType("Button" as never)
-                .find(
-                    (node) =>
-                        node.props.accessibilityLabel === "Add custom field",
-                )!
-                .props.onPress(),
+            labelled("Custom field 1 name").props.onChangeText("Remember me"),
         );
         await act(async () =>
-            input("Custom field 1 name").props.onChangeText("Remember me"),
+            labelled("Change field type, Text").props.onPress(),
         );
         await act(async () =>
             renderer!.root
-                .findAllByType("Pressable" as never)
-                .find((node) =>
-                    node.props.accessibilityLabel?.startsWith(
-                        "Change field type",
-                    ),
-                )!
-                .props.onPress(),
+                .findByProps({ children: "Bool" })
+                .parent!.props.onPress(),
         );
-        await act(async () =>
-            renderer!.root
-                .findAllByType("Pressable" as never)
-                .find((node) =>
-                    node
-                        .findAllByType("Text" as never)
-                        .some((text) => text.props.children === "Bool"),
-                )!
-                .props.onPress(),
-        );
-        expect(
-            renderer!.root
-                .findAllByType("Switch" as never)
-                .find(
-                    (node) =>
-                        node.props.accessibilityLabel ===
-                        "Remember me boolean value",
-                )!.props.value,
-        ).toBe(false);
+        expect(labelled("Remember me boolean value").props.value).toBe(false);
 
-        await save();
+        await press("Save item");
 
         expect(
             store.get(unlockedVaultAtom).Credentials[0]!.CustomFields,
-        ).toEqual([
-            expect.objectContaining({
+        ).toMatchObject([
+            {
                 Name: "Remember me",
                 Type: CustomFieldType.Boolean,
                 Value: "false",
-            }),
+            },
         ]);
     });
 
-    it("shows a missing item after sync deletes the edited credential", async () => {
+    it("keeps the original item and waits for Save when its directory disappears", async () => {
+        const directory = new Directory("Work");
         const saved = credential("first", "Saved name");
-        await mount(saved);
+        saved.DirectoryID = directory.ID;
+        store.get(unlockedVaultAtom).Directories = [directory];
+        await mount([saved]);
         await act(async () =>
-            input("Credential name").props.onChangeText("Draft name"),
+            labelled("Credential name").props.onChangeText("Draft name"),
         );
-        await act(async () =>
-            publish(
-                Object.assign(new VaultCredential(), saved, { Deleted: true }),
-            ),
-        );
+
+        const deleted = { ...directory, Deleted: true, Version: 1 };
+        await Promise.all([
+            createVaultOperations().updateItems([deleted], [], [], [], []),
+            press("Save item"),
+        ]);
+        expect(labelled("Credential name").props.value).toBe("Draft name");
+        expect(renderer!.root.findAllByType("Dialog" as never)).toHaveLength(0);
         expect(
-            renderer!.root.findByType("TaskScreen" as never).props.title,
-        ).toBe("Item not found");
-        expect(renderer!.root.findAllByType("Input" as never)).toHaveLength(0);
+            renderer!.root.findByType("Notice" as never).props.message,
+        ).toContain("directory no longer exists");
+        await act(async () => labelled("Choose directory").props.onPress());
+        await act(async () => {
+            renderer!.root
+                .findByProps({ children: "No directory" })
+                .parent!.props.onPress();
+            await vaultWriteCoordinator.runSnapshot(async () => undefined);
+        });
+        expect(renderer!.root.findAllByType("Notice" as never)).toHaveLength(0);
+        expect(save).toHaveBeenCalledTimes(1);
+        await press("Save item");
+        expect(store.get(unlockedVaultAtom).Credentials).toMatchObject([
+            {
+                ID: saved.ID,
+                Name: "Draft name",
+                DirectoryID: "",
+                Deleted: false,
+            },
+        ]);
     });
 
-    it("does not recreate an item deleted while its save is queued", async () => {
+    it("offers a copy but no overwrite when the item itself was deleted", async () => {
         const saved = credential("first", "Saved name");
-        await mount(saved);
-        const onSaved = jest.fn<(saved: VaultCredential) => void>();
-        await act(async () => renderer!.update(tree(saved.ID, { onSaved })));
-        beforeMutation = () =>
-            publish(
-                Object.assign(new VaultCredential(), saved, { Deleted: true }),
-            );
+        await mount([saved]);
+        await act(async () =>
+            labelled("Credential name").props.onChangeText("Draft name"),
+        );
+        const deleted = { ...saved, Deleted: true, Version: 1, Password: "" };
+        await Promise.all([
+            createVaultOperations().updateItems([], [deleted], [], [], []),
+            press("Save item"),
+        ]);
+        expect(
+            renderer!.root.findAllByProps({ children: "Overwrite" }),
+        ).toHaveLength(0);
+        await press("Save as new");
 
-        await save();
-
-        expect(store.get(unlockedVaultAtom).Credentials).toHaveLength(1);
-        expect(store.get(unlockedVaultAtom).Credentials[0]!.Deleted).toBe(true);
-        expect(onSaved).not.toHaveBeenCalled();
+        const [original, copy] = store.get(unlockedVaultAtom).Credentials;
+        expect(original).toMatchObject({ ID: saved.ID, Deleted: true });
+        expect(copy).toMatchObject({
+            Name: "Draft name",
+            Password: saved.Password,
+            Deleted: false,
+        });
+        expect(copy!.ID).not.toBe(saved.ID);
     });
 
-    it("ignores a second save and Cancel during a save, and doesn't navigate once the screen is gone", async () => {
-        await mount(credential("first", "Saved name"));
-        await act(async () =>
-            input("Credential name").props.onChangeText("Draft name"),
-        );
-        let finish: () => void = () => undefined;
-        persist.mockImplementationOnce(
-            () =>
-                new Promise((resolve) => {
-                    finish = () => resolve(ok(new VaultCredential()) as never);
-                }),
-        );
+    it("ignores duplicate saves and Cancel during creation and skips navigation after unmount", async () => {
+        await mount([], { initialValues: { Name: "New login" } });
+        const pending = Promise.withResolvers<void>();
+        jest.mocked(save).mockReturnValueOnce(pending.promise);
 
-        await save();
-        await save();
-        expect(persist).toHaveBeenCalledTimes(1);
-        await act(async () =>
-            renderer!.root.findByType("TaskScreen" as never).props.onBack(),
-        );
-        expect(router.back).not.toHaveBeenCalled();
-
-        await act(async () => renderer!.unmount());
-        renderer = undefined;
-        await act(async () => finish());
+        try {
+            await act(async () => {
+                const submit = renderer!.root.findByProps({
+                    testID: "credential-submit",
+                }).props.onPress;
+                submit();
+                submit();
+                renderer!.root.findByType("TaskScreen" as never).props.onBack();
+            });
+            await act(async () => renderer!.unmount());
+            renderer = undefined;
+        } finally {
+            pending.resolve();
+            await vaultWriteCoordinator.runSnapshot(async () => undefined);
+        }
+        expect(save).toHaveBeenCalledTimes(1);
         expect(router.back).not.toHaveBeenCalled();
         expect(router.replace).not.toHaveBeenCalled();
     });

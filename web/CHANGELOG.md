@@ -6,6 +6,7 @@ Each `web-vX.Y.Z` release and the Web app tab of the changelog page show that ve
 
 ### Added
 
+- If an item changes elsewhere, you can review the changed fields, keep both versions or confirm an overwrite. If the item was deleted, you can save your draft as a new item.
 - "Sync all" updates connected devices in one click and lists any that couldn't confirm the sync.
 - Right-click a credential or a shared link to open its actions, or press and hold on a touchscreen. The "..." button opens the same menu.
 - Press "l" to open the selected credential's menu and Escape to unselect the credential. In a menu, "j" and "k" move down and up, "h" closes it, and each item shows its own shortcut letter.
@@ -14,6 +15,7 @@ Each `web-vX.Y.Z` release and the Web app tab of the changelog page show that ve
 
 ### Changed
 
+- When you delete a directory, its credentials appear in Root. Offline edits still sync.
 - Saved changes now sync automatically across connected devices.
 - "Move to directory" opens a dialog with a search field instead of a dropdown.
 
@@ -21,7 +23,7 @@ Each `web-vX.Y.Z` release and the Web app tab of the changelog page show that ve
 
 - You can type your vault password as soon as the Unlock tab opens.
 - The login form now highlights each invalid website address with a red border.
-- The editor blocks saves that would overwrite newer changes to a credential. Copy your edits and reopen the item to apply them.
+- If your selected directory disappears, you can choose another directory or Root without losing your edits.
 - Linking a new device no longer disconnects the others.
 - A newly linked browser no longer gets stuck on "Connecting" when automatic backups are enabled.
 - Linking and syncing work with your own signaling and STUN servers when you have no TURN server.

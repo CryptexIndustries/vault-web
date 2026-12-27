@@ -11,22 +11,19 @@ import {
 } from "@jest/globals";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { setNativeValue, waitFor } from "../helpers/dom";
 import { EditDrawer } from "@/components/vault-dashboard/edit-drawer";
 import { CustomFieldType } from "@cryptex-industries/vault-core/proto";
-import { VaultCredential } from "@cryptex-industries/vault-core/vault-utils/vault";
+import {
+    type CredentialFormSchemaType,
+    Directory,
+    TOTP,
+    VaultCredential,
+} from "@cryptex-industries/vault-core/vault-utils/vault";
 
 (
     globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
-
-function setNativeInputValue(element: HTMLInputElement, value: string) {
-    const descriptor = Object.getOwnPropertyDescriptor(
-        HTMLInputElement.prototype,
-        "value",
-    );
-    descriptor?.set?.call(element, value);
-    element.dispatchEvent(new Event("input", { bubbles: true }));
-}
 
 describe("EditDrawer", () => {
     let container: HTMLDivElement;
@@ -46,64 +43,37 @@ describe("EditDrawer", () => {
     });
 
     it("keeps in-progress username and password when the selected directory changes", async () => {
-        const onClose = jest.fn();
-        const onSave = jest.fn(async () => true);
-        const onCreateDirectory = jest.fn(async () => "dir-new");
-
+        const props = {
+            credential: null,
+            isOpen: true,
+            onClose: () => undefined,
+            onSave: async () => true,
+            onCreateDirectory: () => undefined,
+        };
+        await act(async () =>
+            root.render(<EditDrawer {...props} directories={[]} />),
+        );
         await act(async () => {
-            root.render(
-                <EditDrawer
-                    credential={null}
-                    isOpen={true}
-                    onClose={onClose}
-                    onSave={onSave}
-                    directories={[]}
-                    initialDirectoryID=""
-                    onCreateDirectory={onCreateDirectory}
-                />,
+            setNativeValue(
+                document.getElementById("username") as HTMLInputElement,
+                "user@example.com",
+            );
+            setNativeValue(
+                document.getElementById("password") as HTMLInputElement,
+                "correct-horse",
             );
         });
 
-        const username = document.getElementById(
-            "username",
-        ) as HTMLInputElement | null;
-        const password = document.getElementById(
-            "password",
-        ) as HTMLInputElement | null;
-        expect(username).not.toBeNull();
-        expect(password).not.toBeNull();
-
-        await act(async () => {
-            setNativeInputValue(username!, "user@example.com");
-            setNativeInputValue(password!, "correct-horse");
-        });
-
-        expect(username!.value).toBe("user@example.com");
-        expect(password!.value).toBe("correct-horse");
-
+        const directory = new Directory("Work");
         await act(async () => {
             root.render(
                 <EditDrawer
-                    credential={null}
-                    isOpen={true}
-                    onClose={onClose}
-                    onSave={onSave}
-                    directories={[
-                        {
-                            ID: "dir-new",
-                            Name: "Work",
-                            Hash: "",
-                            Version: 0,
-                            DateModifiedTimestamp: 0,
-                            Deleted: false,
-                        },
-                    ]}
-                    initialDirectoryID="dir-new"
-                    onCreateDirectory={onCreateDirectory}
+                    {...props}
+                    directories={[directory]}
+                    initialDirectoryID={directory.ID}
                 />,
             );
         });
-
         expect(
             (document.getElementById("username") as HTMLInputElement).value,
         ).toBe("user@example.com");
@@ -112,11 +82,15 @@ describe("EditDrawer", () => {
         ).toBe("correct-horse");
     });
 
-    it("edits Boolean custom fields with a checkbox without changing their type", async () => {
-        const onSave = jest.fn(async () => true);
+    it("keeps authenticator and Boolean field edits separate from the saved item", async () => {
+        const onSave = jest.fn(async (_form: CredentialFormSchemaType) => true);
         const credential = Object.assign(new VaultCredential(), {
             ID: "credential",
             Name: "Archived import",
+            TOTP: Object.assign(new TOTP(), {
+                Label: "Example",
+                Secret: "ORIGINAL",
+            }),
             CustomFields: [
                 {
                     ID: "archived",
@@ -132,10 +106,10 @@ describe("EditDrawer", () => {
                 <EditDrawer
                     credential={credential}
                     isOpen={true}
-                    onClose={jest.fn()}
+                    onClose={() => undefined}
                     onSave={onSave}
                     directories={[]}
-                    onCreateDirectory={jest.fn((_name: string) => undefined)}
+                    onCreateDirectory={() => undefined}
                 />,
             );
         });
@@ -147,33 +121,30 @@ describe("EditDrawer", () => {
         expect(checkbox!.getAttribute("aria-checked")).toBe("true");
 
         await act(async () => {
+            setNativeValue(
+                document.getElementById("totp-secret") as HTMLInputElement,
+                "DRAFT",
+            );
             checkbox!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
         });
         expect(checkbox!.getAttribute("aria-checked")).toBe("false");
 
+        expect(credential.TOTP.Secret).toBe("ORIGINAL");
+
         const saveButton = Array.from(
             document.querySelectorAll<HTMLButtonElement>("button"),
         ).find((button) => button.textContent?.includes("Save Changes"));
-        expect(saveButton).toBeDefined();
-        await act(async () => {
-            saveButton!.click();
-            // Saving is async; a fixed delay was too short on busy machines.
-            const deadline = Date.now() + 5_000;
-            while (onSave.mock.calls.length === 0 && Date.now() < deadline) {
-                await new Promise((resolve) => setTimeout(resolve, 10));
-            }
+        await act(async () => saveButton!.click());
+        const form = await waitFor(() => onSave.mock.calls[0]?.[0]);
+        expect(form).toMatchObject({
+            TOTP: { Secret: "DRAFT" },
+            CustomFields: [
+                {
+                    Name: "Archived",
+                    Type: CustomFieldType.Boolean,
+                    Value: "false",
+                },
+            ],
         });
-
-        expect(onSave).toHaveBeenCalledWith(
-            expect.objectContaining({
-                CustomFields: [
-                    expect.objectContaining({
-                        Name: "Archived",
-                        Type: CustomFieldType.Boolean,
-                        Value: "false",
-                    }),
-                ],
-            }),
-        );
     });
 });

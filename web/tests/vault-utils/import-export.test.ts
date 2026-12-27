@@ -96,13 +96,14 @@ describe("vault import and export", () => {
                 { ID: "live", Name: "Live", Deleted: false },
                 { ID: "gone", Name: "Gone", Deleted: true },
             ],
-            Credentials: [baseCredential()],
+            Credentials: [baseCredential({ DirectoryID: "gone" })],
         });
 
         const exported = JSON.parse(vaultToJSONString(vault));
         expect(exported.Directories).toHaveLength(1);
         expect(exported.Directories[0].Name).toBe("Live");
         expect(exported.Credentials[0].Password).toBe(" secret ");
+        expect(exported.Credentials[0].DirectoryID).toBe("");
     });
 
     it("lists every supported import source", () => {

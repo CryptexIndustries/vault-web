@@ -47,7 +47,7 @@ for the picker is read from Dexie locally; decryption is delegated to SW.
 
 | Operation        | SW message                                     | Exposure                                                       |
 | ---------------- | ---------------------------------------------- | -------------------------------------------------------------- |
-| List credentials | `GetCredentials`                               | LiteCredential (no secrets)                                    |
+| List credentials | `GetVaultList`                                 | Directories and credential summaries                           |
 | View detail      | `GetCredential`                                | Full password + TOTP secret in React state                     |
 | CRUD             | Create/Update/Delete                           | Full form secrets                                              |
 | Sync             | Sync\* messages                                | Credentials cross-device via WebRTC                            |

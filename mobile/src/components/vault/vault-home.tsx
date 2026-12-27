@@ -52,7 +52,7 @@ import {
     VaultCredential,
 } from "@cryptex-industries/vault-core/vault-utils/vault";
 import { ItemType } from "@cryptex-industries/vault-core/proto";
-import { unlockedVaultAtom, vaultCredentialsAtom } from "@/utils/atoms";
+import { displayCredentialsAtom, unlockedVaultAtom } from "@/utils/atoms";
 import { persistVaultMutation } from "@/utils/vault-mutations";
 import { copySecretToClipboard, copyTextToClipboard } from "@/utils/clipboard";
 import { sshPublicKeyLine } from "@cryptex-industries/vault-core/vault-utils/ssh-key-info";
@@ -122,7 +122,7 @@ export function VaultHomeScreen({
     const showSnackbar = useUnlockedSnackbar();
     const params = useLocalSearchParams<{ directoryId?: string }>();
     const vault = useAtomValue(unlockedVaultAtom);
-    const credentials = useAtomValue(vaultCredentialsAtom);
+    const credentials = useAtomValue(displayCredentialsAtom);
     const { width, height, fontScale } = useWindowDimensions();
     const insets = useSafeAreaInsets();
     const isTablet = isTabletViewport(width, height);

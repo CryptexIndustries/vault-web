@@ -41,7 +41,7 @@ that affect a control are stated where they apply; see
 | Credential secrets (autofill) | CS → SW → fill path; pending save in session                                    | Per-credential exposure                                 |
 | Passkey private JWK           | Encrypted vault; briefly imported non-extractable in SW                         | Authentication as that credential                       |
 | Assertion ceremony            | `chrome.storage.session` for at most 2 minutes                                  | RP/challenge/candidate metadata; signing authorization  |
-| Credential form draft         | `chrome.storage.session` `DRAFT_SAVE` (SW-owned)                                | Typed form data incl. new/changed password/other fields |
+| Credential form draft         | `chrome.storage.session` `DRAFT_SAVE` (SW-owned)                                | Draft and original field values, including passwords    |
 | Online Services JWT           | `chrome.storage.session` `OS_SESSION`                                           | API access as device                                    |
 | Device signing key JWK        | `OS_SESSION`, vault `OnlineServices`                                            | Re-auth without user gesture                            |
 | ECDH messaging private key    | IndexedDB `keyPairs` (non-extractable)                                          | Decrypt captured envelopes                              |
@@ -132,9 +132,10 @@ toolbar click.
 - Link origin restricted to proxy + OS only ([ui/README.md](ui/README.md))
 - ProxyFetch strips caller `Authorization`
 - The worker accepts draft messages only from the popup, validates the fields
-  and discards drafts for other vaults or deleted items. Each editor replaces
-  only its own draft. The popup restores the latest draft and blocks saving if
-  the item's version or hash changed. The worker rechecks both before saving.
+  and discards drafts for other vaults. Each editor replaces only its own draft.
+  If the item changed, the popup lists the changed fields. The worker checks
+  the version and hash again before applying a confirmed overwrite. If the
+  item was deleted, the popup can only save the draft as a new item.
 - Passkey assertion messages are content-script-only; request sizes and active
   ceremonies are bounded, exact sender/origin bindings are rechecked on completion,
   and private key material never leaves the SW
@@ -249,8 +250,8 @@ easier to find for an attacker reading browser process memory, but it adds no ne
 reader: anything that can reach SW memory can already read `UV`. A suspended SW
 loses the copy. Firefox's idle API has no `locked` state, so a screen lock does
 not lock the vault there; only the 30-minute idle timeout does. Pending save holds password up to 5 minutes.
-Form drafts hold typed (possibly new/changed) passwords for the whole unlocked
-window (up to 30 min idle).
+Form drafts can hold both original and edited passwords throughout an unlocked
+session, including up to 30 minutes of idle time.
 Logs persist device/vault metadata to `chrome.storage.local`. Receipts persist
 across lock and restart; they do not contain vault plaintext. A local `.cryx`
 download lives in the user's Downloads folder — encrypted, user-held, and not
@@ -400,7 +401,7 @@ holds the whole vault.
 | Read session while unlocked    | Lock on idle                | **High** - `UV` is plaintext                                     |
 | Read SW memory while unlocked  | Copy dropped on lock        | **High** - same exposure as `UV`, as one intact copy             |
 | Use vault across a screen lock | 30-minute idle timeout      | Medium - Firefox has no `locked` idle state                      |
-| Read form draft while unlocked | Session-scoped `DRAFT_SAVE` | Medium - typed password until lock/idle/discard                  |
+| Read form draft while unlocked | Session-scoped `DRAFT_SAVE` | Medium - original and edited passwords until lock/save/discard   |
 | Read persisted diagnostic logs | Browser profile access      | Medium - metadata                                                |
 | Read local backup receipts     | DEK-authenticated AES-GCM   | Low without DEK; Medium while unlocked (time + fingerprint only) |
 | Read downloaded `.cryx`        | Encrypted vault file        | Low without vault secret; user-held like any backup              |

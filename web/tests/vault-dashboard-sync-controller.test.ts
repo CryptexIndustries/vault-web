@@ -52,6 +52,7 @@ import { WebRTCStatus } from "@cryptex-industries/vault-core/synchronization-uti
 import {
     unlockedVaultAtom,
     unlockedVaultMetadataAtom,
+    vaultCredentialsAtom,
     vaultStore,
 } from "../src/utils/atoms";
 import {
@@ -287,7 +288,7 @@ describe("vault dashboard sync controller helpers", () => {
         expect(incoming).toEqual({ ID: "sparse" });
     });
 
-    it("preserves received hashes and constructor defaults while tombstoning directory credentials on a cloned snapshot", async () => {
+    it("keeps local and incoming logins when their directories are deleted or missing", async () => {
         vaultStore.set(unlockedVaultMetadataAtom, metadata(1, "vault-a"));
         const previous = vaultStore.get(unlockedVaultAtom);
         const affected = { ...credential("affected"), DirectoryID: "gone" };
@@ -318,31 +319,17 @@ describe("vault dashboard sync controller helpers", () => {
             Tags: "",
             Deleted: false,
         });
-        expect(
-            updated.Credentials.find((item) => item.ID === "affected"),
-        ).toMatchObject({
-            Deleted: true,
-            Version: 2,
-            DateModifiedTimestamp: 22,
-            Password: "",
-        });
-        expect(
-            updated.Credentials.find((item) => item.ID === "missing"),
-        ).toMatchObject({
-            Deleted: true,
-            Version: 1,
-            Password: "",
-        });
-        expect(affected).toMatchObject({
-            Deleted: false,
-            Version: 1,
-            Password: "secret",
-        });
-        expect(missing).toMatchObject({
-            Deleted: false,
-            Version: 1,
-            Password: "secret",
-        });
-        expect(updated.Credentials[0]).not.toBe(previous.Credentials[0]);
+        const displayed = vaultStore.get(vaultCredentialsAtom);
+        for (const login of [affected, missing]) {
+            expect(
+                displayed.find((item) => item.ID === login.ID),
+            ).toMatchObject({
+                DirectoryID: "",
+                Deleted: false,
+                Version: 1,
+                Password: "secret",
+                Hash: login.Hash,
+            });
+        }
     });
 });

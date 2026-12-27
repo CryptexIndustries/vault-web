@@ -21,6 +21,7 @@ import {
 import {
     assimilateImportedCredential,
     createDirectory,
+    credentialsForDisplay,
     CredentialFormSchema,
     CustomField,
     type Directory,
@@ -40,7 +41,7 @@ const loadSSHKeyModule = () => import("./ssh-key");
 export const vaultToJSONString = (vaultInstance: Vault): string => {
     const sanitizedVault = {
         Directories: vaultInstance.Directories.filter((item) => !item.Deleted),
-        Credentials: vaultInstance.Credentials,
+        Credentials: credentialsForDisplay(vaultInstance),
     };
     return JSON.stringify(sanitizedVault, null, 4);
 };

@@ -1,4 +1,5 @@
 import { useUnlockedConfirmation } from "@/components/unlocked/confirmation-sheet";
+import { useCredentialEditor } from "./credential-editor";
 import {
     UnlockedDialogTitle as DialogTitle,
     UnlockedTaskScreen,
@@ -7,7 +8,7 @@ import {
     UnlockedInput as Input,
     UnlockedLabel as Label,
 } from "@/components/unlocked/unlocked-ui";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { router } from "expo-router";
 import { CameraView, useCameraPermissions } from "expo-camera";
@@ -34,21 +35,15 @@ import {
     TOTPAlgorithm,
 } from "@cryptex-industries/vault-core/proto";
 import {
-    createCredential,
     CredentialFormSchema,
+    customFieldsForSave,
     parseTOTPURI,
-    sortDirectories,
-    updateCredentialFromForm,
-    Vault,
     type CredentialFormSchemaType,
     type VaultCredential,
 } from "@cryptex-industries/vault-core/vault-utils/vault";
 import { TOTPConstants } from "@cryptex-industries/vault-core/consts";
-import { unlockedVaultAtom, vaultCredentialsAtom } from "@/utils/atoms";
-import {
-    persistVaultMutation,
-    type VaultMutationError,
-} from "@/utils/vault-mutations";
+import { displayCredentialsAtom } from "@/utils/atoms";
+import type { VaultMutationError } from "@/utils/vault-mutations";
 import { joinTags, tagsToDisplay } from "@/utils/credential-search";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
@@ -216,18 +211,22 @@ function isAndroidAppTarget(value: string): boolean {
 }
 
 export function CredentialForm(props: CredentialFormProps) {
+    return (
+        <CredentialFormSession key={props.credentialId ?? "new"} {...props} />
+    );
+}
+
+function CredentialFormSession(props: CredentialFormProps) {
     const { t } = useLingui();
-    const credentials = useAtomValue(vaultCredentialsAtom);
-    const existing = useMemo(
-        () =>
-            props.credentialId
-                ? (credentials.find(
-                      (credential) =>
-                          credential.ID === props.credentialId &&
-                          !credential.Deleted,
-                  ) ?? null)
-                : null,
-        [credentials, props.credentialId],
+    const credentials = useAtomValue(displayCredentialsAtom);
+    const [existing] = useState(() =>
+        props.credentialId
+            ? (credentials.find(
+                  (credential) =>
+                      credential.ID === props.credentialId &&
+                      !credential.Deleted,
+              ) ?? null)
+            : null,
     );
 
     if (props.credentialId && !existing) {
@@ -245,20 +244,13 @@ export function CredentialForm(props: CredentialFormProps) {
     ) {
         return (
             <SSHKeyForm
-                key={props.credentialId ?? "new"}
                 existing={existing}
                 initialDirectoryId={props.initialDirectoryId}
             />
         );
     }
 
-    return (
-        <CredentialFormEditor
-            key={props.credentialId ?? "new"}
-            {...props}
-            existing={existing}
-        />
-    );
+    return <CredentialFormEditor {...props} existing={existing} />;
 }
 
 function CredentialFormEditor({
@@ -274,15 +266,6 @@ function CredentialFormEditor({
 }: CredentialFormProps & { existing: VaultCredential | null }) {
     const { t } = useLingui();
     const confirm = useUnlockedConfirmation();
-    const vault = useAtomValue(unlockedVaultAtom);
-    const [openedRevision] = useState(() =>
-        existing ? { version: existing.Version, hash: existing.Hash } : null,
-    );
-
-    const directories = useMemo(
-        () => sortDirectories(vault.Directories),
-        [vault.Directories],
-    );
 
     const [name, setName] = useState(
         initialValues?.Name ?? existing?.Name ?? "",
@@ -313,11 +296,6 @@ function CredentialFormEditor({
     );
     const [tagsText, setTagsText] = useState(
         tagsToDisplay(initialValues?.Tags ?? existing?.Tags),
-    );
-    const [directoryId, setDirectoryId] = useState(
-        initialValues?.DirectoryID ??
-            existing?.DirectoryID ??
-            initialDirectoryId,
     );
     const initialTotp = initialValues?.TOTP ?? existing?.TOTP;
     const [totpEnabled, setTotpEnabled] = useState(!!initialTotp?.Secret);
@@ -360,27 +338,13 @@ function CredentialFormEditor({
     );
     const [generatorOpen, setGeneratorOpen] = useState(false);
     const [fieldTypeTarget, setFieldTypeTarget] = useState<number | null>(null);
-    const [directoryPickerOpen, setDirectoryPickerOpen] = useState(false);
     const [matchingTarget, setMatchingTarget] = useState<
         "primary" | string | null
     >(null);
-    const [loading, setLoading] = useState(false);
-    const saving = useRef(false);
-    // Set once the screen is gone, so a save that finishes later doesn't navigate.
-    const left = useRef(false);
-    useEffect(
-        () => () => {
-            left.current = true;
-        },
-        [],
-    );
-    const [error, setError] = useState("");
-    const [dirty, setDirty] = useState(false);
     const [moreDetailsOpen, setMoreDetailsOpen] = useState(
         !!existing?.Notes || !!existing?.Tags,
     );
 
-    const markDirty = () => setDirty(true);
     const digitCount = Number(totpDigits);
     const periodSeconds = Number(totpPeriod);
     const algorithmName = TOTP_ALGO_OPTIONS.find(
@@ -498,30 +462,14 @@ function CredentialFormEditor({
         setMatchingTarget(null);
     };
 
-    const handleSave = async () => {
-        if (saving.current) return;
-        if (!name.trim()) {
-            setError(t`Name is required.`);
-            return;
-        }
-        if (requirePassword && !password) {
-            setError(t`Password is required.`);
-            return;
-        }
-        const initialGateFailure = beforeSave?.() ?? null;
-        if (initialGateFailure) {
-            setError(initialGateFailure);
-            return;
-        }
-        saving.current = true;
-        setLoading(true);
-        setError("");
-
+    function readForm(id: string | null, directoryId: string) {
+        if (!name.trim()) return t`Name is required.`;
+        if (requirePassword && !password) return t`Password is required.`;
         const period = Number(totpPeriod);
         const digits = Number(totpDigits);
 
         const formResult = CredentialFormSchema.safeParse({
-            ID: existing?.ID ?? null,
+            ID: id,
             Type: existing?.Type ?? ItemType.Credentials,
             DirectoryID: directoryId,
             Name: name.trim(),
@@ -557,116 +505,35 @@ function CredentialFormEditor({
                           Algorithm: totpAlgorithm,
                       }
                     : null,
-            CustomFields: customFields.filter(
-                (field) => field.Name.trim() && field.Value.trim(),
-            ),
+            CustomFields: customFieldsForSave(customFields, existing),
         });
 
-        if (!formResult.success) {
-            saving.current = false;
-            setLoading(false);
-            setError(
-                credentialFormIssueText(formResult.error.issues[0]) ??
-                    t`Invalid credential.`,
-            );
-            return;
-        }
-        const form: CredentialFormSchemaType = formResult.data;
+        return formResult.success
+            ? formResult.data
+            : (credentialFormIssueText(formResult.error.issues[0]) ??
+                  t`Invalid credential.`);
+    }
 
-        let serializedGateFailure: string | null = null;
-        const result = await persistVaultMutation(
-            "credential.upsert",
-            async (currentVault) => {
-                serializedGateFailure = beforeSave?.() ?? null;
-                if (serializedGateFailure) throw new Error("REQUEST_INVALID");
-                const updatedVault = Object.assign(new Vault(), currentVault);
-                updatedVault.Credentials = [...currentVault.Credentials];
-
-                const existingIndex = form.ID
-                    ? updatedVault.Credentials.findIndex(
-                          (c) => c.ID === form.ID && !c.Deleted,
-                      )
-                    : -1;
-                const existingCredential =
-                    existingIndex >= 0
-                        ? updatedVault.Credentials[existingIndex]
-                        : undefined;
-                if (form.ID && !existingCredential) {
-                    throw new Error("CREDENTIAL_NOT_FOUND");
-                }
-                if (
-                    existingCredential &&
-                    openedRevision &&
-                    (existingCredential.Version !== openedRevision.version ||
-                        existingCredential.Hash !== openedRevision.hash)
-                ) {
-                    serializedGateFailure = t`This item changed while you were editing. Your edits are still here. Cancel editing and reopen the item before saving.`;
-                    throw new Error("CREDENTIAL_EDIT_CONFLICT");
-                }
-                const saved = existingCredential
-                    ? await updateCredentialFromForm(existingCredential, {
-                          ...form,
-                          Passkey: existingCredential.Passkey ?? null,
-                      })
-                    : await createCredential(form);
-
-                if (existingIndex >= 0) {
-                    updatedVault.Credentials[existingIndex] = saved;
-                } else {
-                    updatedVault.Credentials.push(saved);
-                }
-                return { vault: updatedVault, result: saved };
-            },
-        );
-
-        saving.current = false;
-        setLoading(false);
-        if (result.isErr()) {
-            if (serializedGateFailure) {
-                setError(serializedGateFailure);
-            } else if (onSaveError) {
-                onSaveError(
-                    t`The vault update could not be saved. Your changes are still in the editor.`,
-                    result.error,
-                    () => void handleSave(),
-                );
-            } else {
-                setError(t`Failed to save credential.`);
-            }
-            return;
-        }
-        setDirty(false);
-        // The item is saved either way; only move on if the user is still here.
-        if (left.current) return;
-        if (onSaved) {
-            onSaved(result.value);
-        } else if (existing) {
-            router.back();
-        } else {
-            router.replace(`/(app)/(tabs)/vault/${result.value.ID}`);
-        }
-    };
-
-    const requestCancel = useCallback(() => {
-        // Leaving now would let the finished save navigate from another screen.
-        if (saving.current) return;
-        if (!dirty) {
-            if (onCancel) onCancel();
-            else router.back();
-            return;
-        }
-        confirm({
-            title: t`Discard changes?`,
-            description: t`Your unsaved changes will be lost.`,
-            cancelLabel: t`Keep editing`,
-            confirmLabel: t`Discard`,
-            onConfirm: () => {
-                if (saving.current) return;
-                if (onCancel) onCancel();
-                else router.back();
-            },
-        });
-    }, [confirm, dirty, onCancel, t]);
+    const {
+        handleSave,
+        loading,
+        error,
+        markDirty,
+        requestCancel,
+        conflictDialog,
+        directoryField,
+    } = useCredentialEditor({
+        existing,
+        initialDirectoryId:
+            initialValues?.DirectoryID ??
+            existing?.DirectoryID ??
+            initialDirectoryId,
+        onSaved,
+        onCancel,
+        beforeSave,
+        onSaveError,
+        readForm,
+    });
 
     return (
         <UnlockedTaskScreen
@@ -679,7 +546,7 @@ function CredentialFormEditor({
                     textClassName="text-[#111520]"
                     loading={loading}
                     loadingLabel={t`Saving…`}
-                    onPress={() => void handleSave()}
+                    onPress={handleSave}
                     testID="credential-submit"
                 >
                     {t`Save item`}
@@ -889,31 +756,7 @@ function CredentialFormEditor({
                     );
                 })}
 
-                <View>
-                    <Label>{t`Directory`}</Label>
-                    <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={t`Choose directory`}
-                        onPress={() => setDirectoryPickerOpen(true)}
-                        style={{
-                            minHeight: 54,
-                            borderWidth: 1,
-                            borderColor: colors.border,
-                            borderRadius: 6,
-                            backgroundColor: colors.navigation,
-                            paddingHorizontal: 14,
-                            flexDirection: "row",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                        }}
-                    >
-                        <Text>
-                            {directories.find((item) => item.ID === directoryId)
-                                ?.Name || t`No directory`}
-                        </Text>
-                        <ChevronRight size={18} color={colors.muted} />
-                    </Pressable>
-                </View>
+                {directoryField}
 
                 <Separator />
 
@@ -1317,44 +1160,7 @@ function CredentialFormEditor({
                 ))}
             </Dialog>
 
-            <Dialog
-                open={directoryPickerOpen}
-                onOpenChange={setDirectoryPickerOpen}
-                placement="bottom"
-            >
-                <DialogHeader>
-                    <DialogTitle>{t`Choose directory`}</DialogTitle>
-                </DialogHeader>
-                {[{ ID: "", Name: t`No directory` }, ...directories].map(
-                    (directory) => (
-                        <Pressable
-                            key={directory.ID}
-                            accessibilityRole="button"
-                            accessibilityState={{
-                                selected: directory.ID === directoryId,
-                            }}
-                            onPress={() => {
-                                markDirty();
-                                setDirectoryId(directory.ID);
-                                setDirectoryPickerOpen(false);
-                            }}
-                            style={{
-                                minHeight: 54,
-                                flexDirection: "row",
-                                alignItems: "center",
-                                justifyContent: "space-between",
-                                borderBottomWidth: 1,
-                                borderBottomColor: colors.border,
-                            }}
-                        >
-                            <Text>{directory.Name}</Text>
-                            {directory.ID === directoryId ? (
-                                <Check size={20} color={colors.primary} />
-                            ) : null}
-                        </Pressable>
-                    ),
-                )}
-            </Dialog>
+            {conflictDialog}
 
             <Dialog
                 open={matchingTarget != null}

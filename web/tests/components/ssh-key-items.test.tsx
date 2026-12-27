@@ -14,7 +14,10 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { setNativeValue, waitFor } from "../helpers/dom";
 import { sshFixture } from "../helpers/ssh-fixtures";
-import { ItemType } from "@cryptex-industries/vault-core/proto";
+import {
+    CustomFieldType,
+    ItemType,
+} from "@cryptex-industries/vault-core/proto";
 import {
     describeSSHKey,
     SSH_KEY_TASK_INTERNAL_ERROR,
@@ -546,6 +549,15 @@ describe("SSH key items", () => {
 
     it("edits the details of an SSH key without replacing the key", async () => {
         const credential = sshCredential();
+        credential.URL = "https://example.com";
+        credential.CustomFields = [
+            {
+                ID: "code",
+                Name: "Code",
+                Type: CustomFieldType.MaskedText,
+                Value: "  ",
+            },
+        ];
         const onSave = await renderDrawer(credential);
 
         expect(byId("ssh-private-key")).toBeNull();
@@ -557,10 +569,11 @@ describe("SSH key items", () => {
             setNativeValue(byId<HTMLInputElement>("ssh-comment")!, "ops@host");
         });
         await act(async () => buttonByText("Save Changes")!.click());
-        await waitFor(() => onSave.mock.calls.length > 0);
-        expect(onSave.mock.calls[0]![0].SSHKey).toEqual({
-            ...credential.SSHKey,
-            Comment: "ops@host",
+        const form = await waitFor(() => onSave.mock.calls[0]?.[0]);
+        expect(form).toMatchObject({
+            URL: credential.URL,
+            CustomFields: credential.CustomFields,
+            SSHKey: { ...credential.SSHKey, Comment: "ops@host" },
         });
     });
 

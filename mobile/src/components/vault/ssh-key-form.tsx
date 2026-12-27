@@ -1,19 +1,15 @@
-import { useUnlockedConfirmation } from "@/components/unlocked/confirmation-sheet";
+import { useCredentialEditor } from "./credential-editor";
 import {
-    UnlockedDialogTitle as DialogTitle,
     UnlockedTaskScreen,
     UnlockedText as Text,
     UnlockedButton as Button,
     UnlockedInput as Input,
     UnlockedLabel as Label,
 } from "@/components/unlocked/unlocked-ui";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Platform, Pressable, View, type ViewInstance } from "react-native";
-import { router } from "expo-router";
-import { useAtomValue } from "jotai";
 import { useLingui } from "@lingui/react/macro";
 import {
-    Check,
     ChevronDown,
     ChevronRight,
     FileKey,
@@ -31,15 +27,9 @@ import {
     sshPublicKeyLine,
 } from "@cryptex-industries/vault-core/vault-utils/ssh-key-info";
 import {
-    createCredential,
     CredentialFormSchema,
-    sortDirectories,
-    updateCredentialFromForm,
-    Vault,
     type VaultCredential,
 } from "@cryptex-industries/vault-core/vault-utils/vault";
-import { unlockedVaultAtom } from "@/utils/atoms";
-import { persistVaultMutation } from "@/utils/vault-mutations";
 import { joinTags, tagsToDisplay } from "@/utils/credential-search";
 import { loadSSHKeyModule } from "@/utils/ssh-keys";
 import { createSSHKeyTaskRunner } from "@/utils/ssh-key-worker";
@@ -50,7 +40,6 @@ import { useUnlockedSnackbar } from "@/components/unlocked/unlocked-snackbar";
 import { Separator } from "@/components/ui/separator";
 import { InlineNotice } from "@/components/inline-notice";
 import { useScrollToNode } from "@/components/keyboard-scroll";
-import { Dialog, DialogHeader } from "@/components/ui/dialog";
 import { colors } from "@/theme";
 
 type KeySource = "generate" | "import";
@@ -219,16 +208,7 @@ export function SSHKeyForm({
     initialDirectoryId = "",
 }: SSHKeyFormProps) {
     const { t } = useLingui();
-    const confirm = useUnlockedConfirmation();
     const showSnackbar = useUnlockedSnackbar();
-    const vault = useAtomValue(unlockedVaultAtom);
-    const [openedRevision] = useState(() =>
-        existing ? { version: existing.Version, hash: existing.Hash } : null,
-    );
-    const directories = useMemo(
-        () => sortDirectories(vault.Directories),
-        [vault.Directories],
-    );
 
     const [source, setSource] = useState<KeySource>("generate");
     const [generated, setGenerated] = useState<SSHKeyData | null>(null);
@@ -283,28 +263,10 @@ export function SSHKeyForm({
     const [existingComment, setExistingComment] = useState(
         existing?.SSHKey?.Comment ?? "",
     );
-    const [directoryId, setDirectoryId] = useState(
-        existing?.DirectoryID ?? initialDirectoryId,
-    );
     const [notes, setNotes] = useState(existing?.Notes ?? "");
     const [tagsText, setTagsText] = useState(tagsToDisplay(existing?.Tags));
     // An SSH key has few fields, so Tags and Notes start open.
     const [moreDetailsOpen, setMoreDetailsOpen] = useState(true);
-    const [directoryPickerOpen, setDirectoryPickerOpen] = useState(false);
-    const [loading, setLoading] = useState(false);
-    const saving = useRef(false);
-    // Set once the screen is gone, so a save that finishes later doesn't navigate.
-    const left = useRef(false);
-    useEffect(
-        () => () => {
-            left.current = true;
-        },
-        [],
-    );
-    const [error, setError] = useState("");
-    const [dirty, setDirty] = useState(false);
-    const markDirty = () => setDirty(true);
-
     const comment = existing
         ? existingComment
         : source === "generate"
@@ -510,42 +472,34 @@ export function SSHKeyForm({
         requestCheck({ ...input.current, passphrase });
     };
 
-    const handleSave = async () => {
-        if (saving.current) return;
-        if (importBusyRef.current) return;
-        if (!name.trim()) {
-            setError(t`Name is required.`);
-            return;
-        }
+    function readForm(id: string | null, directoryId: string) {
+        if (importBusyRef.current) return null;
+        if (!name.trim()) return t`Name is required.`;
+
         const key = existing
             ? existing.SSHKey
             : source === "generate"
               ? generated
               : imported;
         if (!key) {
-            setError(
-                source === "generate"
-                    ? t`The new key isn't ready yet.`
-                    : needsPassphrase
-                      ? t`Unlock the key with its passphrase first.`
-                      : t`Paste a private key or choose a key file.`,
-            );
-            return;
+            return source === "generate"
+                ? t`The new key isn't ready yet.`
+                : needsPassphrase
+                  ? t`Unlock the key with its passphrase first.`
+                  : t`Paste a private key or choose a key file.`;
         }
-        saving.current = true;
-        setLoading(true);
-        setError("");
         const formResult = CredentialFormSchema.safeParse({
-            ID: existing?.ID ?? null,
+            ID: id,
             Type: ItemType.SSHKey,
             DirectoryID: directoryId,
             Name: name.trim(),
-            Username: "",
-            Password: "",
-            URL: "",
-            URLMatchMode: CredentialURLMatchMode.ExactHost,
-            AdditionalURLs: [],
-            Passkey: null,
+            Username: existing?.Username ?? "",
+            Password: existing?.Password ?? "",
+            URL: existing?.URL ?? "",
+            URLMatchMode:
+                existing?.URLMatchMode ?? CredentialURLMatchMode.ExactHost,
+            AdditionalURLs: existing?.AdditionalURLs ?? [],
+            Passkey: existing?.Passkey ?? null,
             SSHKey: { ...key, Comment: comment.trim() },
             Notes: notes,
             Tags: joinTags(
@@ -554,90 +508,28 @@ export function SSHKeyForm({
                     .map((tag) => tag.trim())
                     .filter(Boolean),
             ),
-            TOTP: null,
+            TOTP: existing?.TOTP ?? null,
             CustomFields: existing?.CustomFields ?? [],
         });
-        if (!formResult.success) {
-            saving.current = false;
-            setLoading(false);
-            setError(
-                credentialFormIssueText(formResult.error.issues[0]) ??
-                    t`Invalid SSH key.`,
-            );
-            return;
-        }
-        const form = formResult.data;
-        let conflict = false;
-        const result = await persistVaultMutation(
-            "credential.upsert",
-            async (currentVault) => {
-                const updatedVault = Object.assign(new Vault(), currentVault);
-                updatedVault.Credentials = [...currentVault.Credentials];
-                const existingIndex = form.ID
-                    ? updatedVault.Credentials.findIndex(
-                          (item) => item.ID === form.ID && !item.Deleted,
-                      )
-                    : -1;
-                const current =
-                    existingIndex >= 0
-                        ? updatedVault.Credentials[existingIndex]
-                        : undefined;
-                if (form.ID && !current)
-                    throw new Error("CREDENTIAL_NOT_FOUND");
-                if (
-                    current &&
-                    openedRevision &&
-                    (current.Version !== openedRevision.version ||
-                        current.Hash !== openedRevision.hash)
-                ) {
-                    conflict = true;
-                    throw new Error("CREDENTIAL_EDIT_CONFLICT");
-                }
-                const saved = current
-                    ? await updateCredentialFromForm(current, form)
-                    : await createCredential(form);
-                if (existingIndex >= 0) {
-                    updatedVault.Credentials[existingIndex] = saved;
-                } else {
-                    updatedVault.Credentials.push(saved);
-                }
-                return { vault: updatedVault, result: saved };
-            },
-        );
-        saving.current = false;
-        setLoading(false);
-        if (result.isErr()) {
-            setError(
-                conflict
-                    ? t`This item changed while you were editing. Your edits are still here. Cancel editing and reopen the item before saving.`
-                    : t`Failed to save SSH key.`,
-            );
-            return;
-        }
-        setDirty(false);
-        // The item is saved either way; only move on if the user is still here.
-        if (left.current) return;
-        if (existing) router.back();
-        else router.replace(`/(app)/(tabs)/vault/${result.value.ID}`);
-    };
+        return formResult.success
+            ? formResult.data
+            : (credentialFormIssueText(formResult.error.issues[0]) ??
+                  t`Invalid SSH key.`);
+    }
 
-    const requestCancel = useCallback(() => {
-        // Leaving now would let the finished save navigate from another screen.
-        if (saving.current) return;
-        if (!dirty) {
-            router.back();
-            return;
-        }
-        confirm({
-            title: t`Discard changes?`,
-            description: t`Your unsaved changes will be lost.`,
-            cancelLabel: t`Keep editing`,
-            confirmLabel: t`Discard`,
-            onConfirm: () => {
-                if (!saving.current) router.back();
-            },
-        });
-    }, [confirm, dirty, t]);
+    const {
+        handleSave,
+        loading,
+        error,
+        markDirty,
+        requestCancel,
+        conflictDialog,
+        directoryField,
+    } = useCredentialEditor({
+        existing,
+        initialDirectoryId: existing?.DirectoryID ?? initialDirectoryId,
+        readForm,
+    });
 
     return (
         <UnlockedTaskScreen
@@ -651,7 +543,7 @@ export function SSHKeyForm({
                     loading={loading}
                     loadingLabel={t`Saving…`}
                     disabled={!!importBusy}
-                    onPress={() => void handleSave()}
+                    onPress={handleSave}
                     testID="ssh-key-submit"
                 >
                     {t`Save item`}
@@ -936,31 +828,7 @@ export function SSHKeyForm({
                     </Text>
                 </View>
 
-                <View>
-                    <Label>{t`Directory`}</Label>
-                    <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={t`Choose directory`}
-                        onPress={() => setDirectoryPickerOpen(true)}
-                        style={{
-                            minHeight: 54,
-                            borderWidth: 1,
-                            borderColor: colors.border,
-                            borderRadius: 6,
-                            backgroundColor: colors.navigation,
-                            paddingHorizontal: 14,
-                            flexDirection: "row",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                        }}
-                    >
-                        <Text>
-                            {directories.find((item) => item.ID === directoryId)
-                                ?.Name || t`No directory`}
-                        </Text>
-                        <ChevronRight size={18} color={colors.muted} />
-                    </Pressable>
-                </View>
+                {directoryField}
 
                 <Separator />
                 <Pressable
@@ -1021,44 +889,7 @@ export function SSHKeyForm({
                 ) : null}
             </View>
 
-            <Dialog
-                open={directoryPickerOpen}
-                onOpenChange={setDirectoryPickerOpen}
-                placement="bottom"
-            >
-                <DialogHeader>
-                    <DialogTitle>{t`Choose directory`}</DialogTitle>
-                </DialogHeader>
-                {[{ ID: "", Name: t`No directory` }, ...directories].map(
-                    (directory) => (
-                        <Pressable
-                            key={directory.ID}
-                            accessibilityRole="button"
-                            accessibilityState={{
-                                selected: directory.ID === directoryId,
-                            }}
-                            onPress={() => {
-                                markDirty();
-                                setDirectoryId(directory.ID);
-                                setDirectoryPickerOpen(false);
-                            }}
-                            style={{
-                                minHeight: 54,
-                                flexDirection: "row",
-                                alignItems: "center",
-                                justifyContent: "space-between",
-                                borderBottomWidth: 1,
-                                borderBottomColor: colors.border,
-                            }}
-                        >
-                            <Text>{directory.Name}</Text>
-                            {directory.ID === directoryId ? (
-                                <Check size={20} color={colors.primary} />
-                            ) : null}
-                        </Pressable>
-                    ),
-                )}
-            </Dialog>
+            {conflictDialog}
         </UnlockedTaskScreen>
     );
 }

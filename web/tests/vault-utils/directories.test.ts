@@ -5,6 +5,7 @@ import { describe, expect, it } from "@jest/globals";
 import {
     createCredential,
     createDirectory,
+    credentialsForDisplay,
     deleteDirectory,
     hashCredential,
     moveCredentialsToDirectory,
@@ -112,7 +113,21 @@ describe("flat directories", () => {
         ).rejects.toThrow("Directory name cannot exceed 100 characters");
     });
 
-    it("moves credentials and tombstones directory contents on delete", async () => {
+    it("rejects a stale confirmation if the directory was renamed", async () => {
+        const vault = new Vault();
+        const directory = await createDirectory(vault.Directories, {
+            Name: "Work",
+        });
+        const confirmed = Object.assign({}, directory);
+        await updateDirectory(vault.Directories, directory.ID, {
+            Name: "Personal",
+        });
+        await expect(deleteDirectory(vault, confirmed)).resolves.toEqual({
+            error: "DIRECTORY_CHANGED",
+        });
+    });
+
+    it("shows a moved login in Root after deleting its directory without changing the login", async () => {
         const vault = new Vault();
         const directory = await createDirectory(vault.Directories, {
             ID: null,
@@ -132,26 +147,20 @@ describe("flat directories", () => {
         expect(credential.Version).toBe(1);
         expect(credential.Hash).not.toBe(initialHash);
 
-        const result = await deleteDirectory(
-            vault.Directories,
-            vault.Credentials,
-            directory.ID,
-        );
-        expect(result.deletedCredentialCount).toBe(1);
-        expect(directory.Deleted).toBe(true);
-        const deletedCredential = vault.Credentials.find(
-            (entry) => entry.ID === credential.ID,
-        );
-        expect(deletedCredential).toMatchObject({
-            Deleted: true,
-            DirectoryID: "",
-            Name: "Unnamed item",
-            Password: "",
-            Version: 2,
-        });
+        const saved = Object.assign({}, credential);
+        const result = await deleteDirectory(vault, directory);
+        if (!result.vault) throw new Error(result.error);
+        expect(directory.Deleted).toBe(false);
+        expect(result.vault.Directories[0]?.Deleted).toBe(true);
+        expect(result.vault.Credentials).toEqual([saved]);
+        expect(credentialsForDisplay(result.vault)).toEqual([
+            Object.assign({}, saved, { DirectoryID: "" }),
+        ]);
         await expect(
-            deleteDirectory(vault.Directories, vault.Credentials, ""),
-        ).rejects.toThrow("Root cannot be deleted");
+            deleteDirectory(vault, { ID: "", Hash: "", Version: 0 }),
+        ).resolves.toEqual({
+            error: "DIRECTORY_CHANGED",
+        });
     });
 
     it("resolves synchronized name collisions deterministically", async () => {

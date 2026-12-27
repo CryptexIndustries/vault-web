@@ -4,7 +4,6 @@ import "@/app_lib/vault-core-runtime";
 import * as VaultUtilTypes from "@cryptex-industries/vault-core/proto";
 import {
     Directory,
-    hashCredential,
     shouldAcceptVersionedRecord,
     VaultCredential,
 } from "@cryptex-industries/vault-core/vault-utils/vault";
@@ -131,80 +130,19 @@ export const createVaultOperations = (): VaultOperations => {
                             (directory) =>
                                 Object.assign(new Directory(), directory),
                         );
-                    const activeDirectoryIDs = new Set(
-                        updatedDirectories
-                            .filter((directory) => !directory.Deleted)
-                            .map((directory) => directory.ID),
-                    );
-                    const deletedDirectoryIDs = new Set(
-                        updatedDirectories
-                            .filter((directory) => directory.Deleted)
-                            .map((directory) => directory.ID),
-                    );
                     const credentialsMap = new Map(
-                        currentVault.Credentials.map((credential) => [
-                            credential.ID,
-                            Object.assign(new VaultCredential(), credential),
-                        ]),
+                        currentVault.Credentials.map((item) => [item.ID, item]),
                     );
-
-                    // Update existing credentials and append missing ones without mutating state in place.
                     for (const credential of credentials) {
                         const existing = credentialsMap.get(credential.ID);
-                        if (
-                            !shouldAcceptVersionedRecord(existing, credential)
-                        ) {
-                            continue;
-                        }
-                        const hydrated = Object.assign(
-                            new VaultCredential(),
-                            credential,
-                        );
-                        if (
-                            hydrated.DirectoryID &&
-                            (!activeDirectoryIDs.has(hydrated.DirectoryID) ||
-                                deletedDirectoryIDs.has(hydrated.DirectoryID))
-                        ) {
-                            hydrated.Name = "Unnamed item";
-                            hydrated.Username = "";
-                            hydrated.Password = "";
-                            hydrated.TOTP = undefined;
-                            hydrated.Tags = "";
-                            hydrated.URL = "";
-                            hydrated.URLMatchMode =
-                                VaultUtilTypes.CredentialURLMatchMode.ExactHost;
-                            hydrated.AdditionalURLs = [];
-                            hydrated.Notes = "";
-                            hydrated.CustomFields = [];
-                            hydrated.Deleted = true;
-                            hydrated.Hash = await hashCredential(hydrated);
-                        }
-                        credentialsMap.set(hydrated.ID, hydrated);
-                    }
-                    for (const credential of credentialsMap.values()) {
-                        if (
-                            !credential.Deleted &&
-                            deletedDirectoryIDs.has(credential.DirectoryID)
-                        ) {
-                            credential.Name = "Unnamed item";
-                            credential.Username = "";
-                            credential.Password = "";
-                            credential.TOTP = undefined;
-                            credential.Tags = "";
-                            credential.URL = "";
-                            credential.URLMatchMode =
-                                VaultUtilTypes.CredentialURLMatchMode.ExactHost;
-                            credential.AdditionalURLs = [];
-                            credential.Notes = "";
-                            credential.CustomFields = [];
-                            credential.Deleted = true;
-                            credential.Version += 1;
-                            credential.DateModifiedTimestamp =
-                                updatedDirectories.find(
-                                    (directory) =>
-                                        directory.ID === credential.DirectoryID,
-                                )?.DateModifiedTimestamp ?? Date.now();
-                            credential.Hash = await hashCredential(credential);
+                        if (shouldAcceptVersionedRecord(existing, credential)) {
+                            credentialsMap.set(
+                                credential.ID,
+                                Object.assign(
+                                    new VaultCredential(),
+                                    credential,
+                                ),
+                            );
                         }
                     }
 

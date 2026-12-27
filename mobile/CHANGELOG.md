@@ -4,8 +4,13 @@ Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the
 
 ## 0.10.0 - 2026-12-11
 
+### Added
+
+- If an item changes elsewhere, you can review the changed fields, keep both versions or confirm an overwrite. If the item was deleted, you can save your draft as a new item.
+
 ### Changed
 
+- When you delete a directory, its credentials appear under "No directory". Offline edits still sync.
 - Connected devices can now sync changes automatically through your phone, even if they aren't linked directly to each other.
 - Vault filters, sorting and selection controls share the bottom toolbar.
 - Tap + on the Devices tab and choose Online Services or your own servers. The app creates the invitation right away. Name the other device after it receives your vault.

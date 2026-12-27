@@ -1,19 +1,26 @@
 // Drafts survive closing the popup. Saving or discarding removes one draft.
 // Locking the vault or closing the browser clears them all.
 import {
+    credentialConflictReview,
     credentialEditConflict,
+    credentialsForDisplay,
     CredentialDraftFormSchema,
     type CredentialRevision,
+    isValidCredentialDirectory,
 } from "@cryptex-industries/vault-core/vault-utils/vault";
 import type * as VaultUtilTypes from "@cryptex-industries/vault-core/proto";
 import type {
     CredentialDraft,
+    CredentialDraftMode,
     CredentialDraftSSHKeySource,
-    GetCredentialDraftResponse,
     SaveCredentialDraftRequest,
 } from "../types/sw-messaging";
 
 const DRAFT_STORAGE_KEY = "DRAFT_SAVE";
+const OriginalFieldsSchema = CredentialDraftFormSchema.partial().optional();
+
+const isDraftMode = (mode: unknown): mode is CredentialDraftMode =>
+    mode === "create" || mode === "edit" || mode === "copy";
 
 const isSSHKeySource = (
     value: unknown,
@@ -37,10 +44,10 @@ export function isCredentialDraft(value: unknown): value is CredentialDraft {
     const candidate = value as Record<string, unknown>;
     if (
         typeof candidate.vaultDbIndex !== "number" ||
-        (candidate.mode !== "create" && candidate.mode !== "edit") ||
-        (candidate.mode === "edit"
-            ? !isCredentialRevision(candidate.openedRevision)
-            : candidate.openedRevision !== null) ||
+        !isDraftMode(candidate.mode) ||
+        (candidate.mode === "create"
+            ? candidate.openedRevision !== null
+            : !isCredentialRevision(candidate.openedRevision)) ||
         typeof candidate.draftId !== "string" ||
         !candidate.draftId ||
         !isSSHKeySource(candidate.sshKeySource)
@@ -81,16 +88,28 @@ export async function getCredentialDraft(
     vaultDbIndex: number,
 ) {
     const drafts = await readDrafts();
-    const available: CredentialDraft[] = [];
-    let latest: GetCredentialDraftResponse["draft"] = null;
-    for (const draft of drafts) {
-        const status = credentialDraftStatus(draft, vault, vaultDbIndex);
-        if (status === "discard") continue;
-        available.push(draft);
-        latest ??= { ...draft, conflict: status === "conflict" };
-    }
+    const available = drafts.filter(
+        (draft) => draft.vaultDbIndex === vaultDbIndex,
+    );
     if (available.length !== drafts.length) await writeDrafts(available);
-    return latest;
+    const latest = available[0];
+    if (!latest) return null;
+    if (!isValidCredentialDirectory(vault, latest.form.DirectoryID)) {
+        return { ...latest, conflict: null, directoryMissing: true };
+    }
+
+    const opened = latest.openedRevision;
+    if (!opened || latest.mode === "copy") return { ...latest, conflict: null };
+    const current = credentialsForDisplay(vault).find(
+        (item) => item.ID === opened.ID,
+    );
+    const conflict = credentialEditConflict(current, opened)
+        ? credentialConflictReview(
+              { ...latest.form, ...latest.original },
+              current,
+          )
+        : null;
+    return { ...latest, conflict };
 }
 
 // Two editors can start from the same draft. Replace only the copy each one read.
@@ -116,21 +135,6 @@ export async function clearCredentialDraft(draftId: string | null) {
     if (remaining.length !== drafts.length) await writeDrafts(remaining);
 }
 
-export function credentialDraftStatus(
-    draft: CredentialDraft,
-    vault: VaultUtilTypes.Vault,
-    vaultDbIndex: number,
-): "current" | "conflict" | "discard" {
-    if (draft.vaultDbIndex !== vaultDbIndex) return "discard";
-    if (draft.mode === "create") return "current";
-
-    const opened = draft.openedRevision;
-    const current = vault.Credentials.find((item) => item.ID === opened?.ID);
-    const conflict = credentialEditConflict(current, opened);
-    if (conflict === "CREDENTIAL_DELETED") return "discard";
-    return conflict ? "conflict" : "current";
-}
-
 export function validateSaveCredentialDraftRequest(
     payload: unknown,
 ):
@@ -141,14 +145,14 @@ export function validateSaveCredentialDraftRequest(
     }
 
     const candidate = payload as Record<string, unknown>;
-    if (candidate.mode !== "create" && candidate.mode !== "edit") {
+    if (!isDraftMode(candidate.mode)) {
         return { ok: false, error: "INVALID_DRAFT_MODE" };
     }
     if (!isSSHKeySource(candidate.sshKeySource)) {
         return { ok: false, error: "INVALID_DRAFT_SSH_KEY_SOURCE" };
     }
     let openedRevision = null;
-    if (candidate.mode === "edit") {
+    if (candidate.mode !== "create") {
         if (!isCredentialRevision(candidate.openedRevision)) {
             return { ok: false, error: "DRAFT_REVISION_REQUIRED" };
         }
@@ -156,7 +160,8 @@ export function validateSaveCredentialDraftRequest(
         openedRevision = { ID, Version, Hash };
     }
     const parsed = CredentialDraftFormSchema.safeParse(candidate.form);
-    if (!parsed.success) {
+    const original = OriginalFieldsSchema.safeParse(candidate.original);
+    if (!parsed.success || !original.success) {
         return { ok: false, error: "INVALID_DRAFT_FORM" };
     }
 
@@ -166,6 +171,7 @@ export function validateSaveCredentialDraftRequest(
         request: {
             mode: candidate.mode,
             openedRevision,
+            original: original.data,
             form: {
                 ...form,
                 ID: openedRevision?.ID ?? null,

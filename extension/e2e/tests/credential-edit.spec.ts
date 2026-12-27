@@ -53,7 +53,7 @@ test("undoing every edit clears the autosaved draft and keeps the editor open", 
     await expect(notes).toBeVisible();
 });
 
-test("a conflicting edit stays available to copy after reopening the popup", async ({
+test("overwriting a restored draft requires reviewing any further changes", async ({
     context,
     extensionId,
 }) => {
@@ -68,30 +68,86 @@ test("a conflicting edit stays available to copy after reopening the popup", asy
     await tab.locator("#cred-password").fill("new-password");
     await tab.getByRole("button", { name: "Save Changes" }).click();
     await expect(tab.locator("#cred-password")).toBeHidden();
-    await tab.close();
 
     const save = popup.getByRole("button", { name: "Save Changes" });
-    const warning = popup.getByRole("alert");
+    const review = popup.getByRole("alertdialog", {
+        name: "This item changed",
+    });
     await notes.fill("Keep these notes");
     await save.click();
-    await expect(warning).toContainText("This item changed");
-    await expect(notes).toHaveValue("Keep these notes");
-    await expect(save).toBeDisabled();
+    await expect(review).toBeVisible();
 
     await popup.reload();
-    await expect(warning).toContainText("This item changed");
+    await expect(review).toContainText("Password");
+    await expect(review).not.toContainText("Notes");
+    await review.getByRole("button", { name: "Cancel" }).click();
     await expect(notes).toHaveValue("Keep these notes");
-    await expect(save).toBeDisabled();
 
-    await notes.fill("Temporary edit");
-    await expect.poll(savedNotes).toBe("Temporary edit");
-    await notes.fill("Keep these notes");
-    await expect.poll(savedNotes).toBe("Keep these notes");
+    await notes.fill("Notes after reopening");
+    await expect.poll(savedNotes).toBe("Notes after reopening");
 
-    await popup.getByRole("button", { name: "Cancel", exact: true }).click();
-    await popup.getByRole("button", { name: "Discard changes" }).click();
+    await save.click();
+    const overwrite = review.getByRole("button", { name: "Overwrite" });
+    const confirm = popup.getByRole("button", { name: "Overwrite item" });
+    await overwrite.click();
+    await expect(confirm).toBeVisible();
+    await editLogin(tab);
+    await tab.locator("#cred-username").fill("changed again");
+    await tab.getByRole("button", { name: "Save Changes" }).click();
+    await expect(tab.locator("#cred-password")).toBeHidden();
+    await tab.close();
+
+    await confirm.click();
+    await expect(review).toContainText("Username");
+    await overwrite.click();
+    await confirm.click();
+    await expect(notes).toBeHidden();
+    await popup.reload();
     await editLogin(popup);
-    await expect(popup.locator("#cred-password")).toHaveValue("new-password");
-    await expect(notes).toHaveValue("");
-    await expect(save).toBeEnabled();
+    await expect(popup.locator("#cred-password")).toHaveValue("old-password");
+    await expect(notes).toHaveValue("Notes after reopening");
+});
+
+test("a draft survives deletion in another tab and can be saved as a new item", async ({
+    context,
+    extensionId,
+}) => {
+    const { base, popup, notes, savedNotes } = await openLoginEditor(
+        context,
+        extensionId,
+    );
+    const tab = await context.newPage();
+    await tab.goto(`${base}/popup.html?view=tab`);
+    await tab
+        .getByRole("button", { name: "Actions for Example", exact: true })
+        .click();
+    await tab.getByRole("menuitem", { name: "Delete" }).click();
+    await tab.getByRole("button", { name: "Remove credential" }).click();
+    await expect(tab.getByText("Credential removed.")).toBeVisible();
+    await tab.close();
+
+    const name = popup.locator("#cred-name");
+    await name.fill("");
+    await notes.fill("Recover these notes");
+    await expect.poll(savedNotes).toBe("Recover these notes");
+    await popup.reload();
+    const review = popup.getByRole("alertdialog", {
+        name: "This item was deleted",
+    });
+    await expect(review).toBeVisible();
+    await expect(review.getByRole("button", { name: "Overwrite" })).toHaveCount(
+        0,
+    );
+    await review.getByRole("button", { name: "Save as new" }).click();
+    await expect(review).toBeHidden();
+    await popup.reload();
+    await expect(name).toHaveValue("");
+    await expect(review).toBeHidden();
+    await name.fill("Example");
+    await popup.getByRole("button", { name: "Save Changes" }).click();
+    await expect(notes).toBeHidden();
+    await popup.reload();
+    await editLogin(popup);
+    await expect(notes).toHaveValue("Recover these notes");
+    await expect(popup.locator("#cred-password")).toHaveValue("old-password");
 });

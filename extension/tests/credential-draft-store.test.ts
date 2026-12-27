@@ -144,12 +144,11 @@ describe("credential drafts in session storage", () => {
         await setCredentialDraft(popup, editDraft.draftId);
         await setCredentialDraft(tab, editDraft.draftId);
         await clearCredentialDraft(tab.draftId);
-        const synced = VaultUtilTypes.Vault.create({
-            Credentials: [{ ...openedRevision, Version: 2 }],
-        });
-        expect(await getCredentialDraft(synced, 1)).toEqual({
+        const current = { ...openedRevision, Version: 2 };
+        const synced = VaultUtilTypes.Vault.create({ Credentials: [current] });
+        expect(await getCredentialDraft(synced, 1)).toMatchObject({
             ...popup,
-            conflict: true,
+            conflict: { revision: current },
         });
         await clearCredentialDraft(popup.draftId);
         await expect(getCredentialDraft(synced, 1)).resolves.toBeNull();
@@ -160,33 +159,28 @@ describe("credential drafts in session storage", () => {
             await setCredentialDraft(draft, null);
             expect(await getCredentialDraft(vault, 1)).toEqual({
                 ...draft,
-                conflict: false,
+                conflict: null,
             });
             await expect(getCredentialDraft(vault, 2)).resolves.toBeNull();
             await expect(getCredentialDraft(vault, 1)).resolves.toBeNull();
         }
     });
 
-    it("restores a draft with a warning when only the hash changed", async () => {
+    it("detects a conflict when only the hash changed", async () => {
         await setCredentialDraft(editDraft, null);
-        const synced = VaultUtilTypes.Vault.create({
-            Credentials: [{ ...openedRevision, Hash: "other" }],
-        });
-        expect(await getCredentialDraft(synced, 1)).toEqual({
-            ...editDraft,
-            conflict: true,
-        });
+        const current = { ...openedRevision, Hash: "other" };
+        const synced = VaultUtilTypes.Vault.create({ Credentials: [current] });
+        const draft = await getCredentialDraft(synced, 1);
+        expect(draft?.conflict?.revision).toEqual(current);
     });
 
-    it("discards drafts for deleted and missing items", async () => {
-        const deleted = VaultUtilTypes.Vault.create({
-            Credentials: [{ ...openedRevision, Deleted: true }],
+    it("keeps the draft without an overwrite target when the item is missing", async () => {
+        await setCredentialDraft(editDraft, null);
+        const empty = VaultUtilTypes.Vault.create();
+        await expect(getCredentialDraft(empty, 1)).resolves.toEqual({
+            ...editDraft,
+            conflict: { revision: null, fields: [] },
         });
-        for (const current of [deleted, VaultUtilTypes.Vault.create()]) {
-            await setCredentialDraft(editDraft, null);
-            await expect(getCredentialDraft(current, 1)).resolves.toBeNull();
-            await expect(getCredentialDraft(vault, 1)).resolves.toBeNull();
-        }
     });
 });
 

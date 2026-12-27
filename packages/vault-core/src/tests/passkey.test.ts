@@ -13,6 +13,7 @@ import { Credential, CredentialURLMatchMode, ItemType } from "../proto/vault";
 import {
     CredentialFormSchema,
     VaultCredential,
+    credentialConflictReview,
     hashCredential,
     updateCredentialFromForm,
 } from "../vault-utils/vault";
@@ -79,6 +80,20 @@ describe("passkey credentials", () => {
         expect(await hashCredential(first)).not.toBe(
             await hashCredential(second),
         );
+    });
+
+    it("ignores key order and reports passkey changes without exposing values", () => {
+        const current = new VaultCredential(form);
+        const { SignCount, ...rest } = passkey;
+        current.Passkey = { SignCount, ...rest };
+        expect(credentialConflictReview(form, current).fields).toEqual([]);
+
+        current.Passkey.SignCount++;
+        const { ID, Version, Hash } = current;
+        expect(credentialConflictReview(form, current)).toEqual({
+            revision: { ID, Version, Hash },
+            fields: ["Passkey"],
+        });
     });
 
     it("validates and persists a passkey attached to a login credential", async () => {

@@ -561,17 +561,15 @@ export function DirectoryList({
 export function DirectoryPicker({
     ref,
     directories,
-    invalid,
+    missingDirectoryID,
     value,
     onChange,
-    missingLabel = "Root",
 }: {
     ref?: React.Ref<HTMLButtonElement>;
     directories: Directory[];
-    invalid?: boolean;
+    missingDirectoryID: string | null;
     value: string;
     onChange: (directoryID: string) => void;
-    missingLabel?: string;
 }) {
     const options = [
         { id: "", name: "Root", icon: FolderRoot },
@@ -581,8 +579,9 @@ export function DirectoryPicker({
             icon: Folder,
         })),
     ];
-    const selectedLabel =
-        options.find((option) => option.id === value)?.name ?? missingLabel;
+    const selectedOption = options.find((option) => option.id === value);
+    const selectedLabel = selectedOption?.name ?? "Choose a directory";
+    const invalid = !selectedOption && missingDirectoryID === value;
     const SelectedIcon = value ? Folder : FolderRoot;
 
     return (
@@ -633,6 +632,12 @@ export function DirectoryPicker({
                     );
                 })}
             </DropdownMenuContent>
+            {invalid && (
+                <p className="text-xs text-destructive" role="alert">
+                    This directory no longer exists. Choose another directory or
+                    Root.
+                </p>
+            )}
         </DropdownMenu>
     );
 }

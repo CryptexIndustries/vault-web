@@ -11,7 +11,7 @@ import {
     normalizeCredentialUrl,
 } from "@cryptex-industries/vault-core/credential-url";
 import { sshPublicKeyLine } from "@cryptex-industries/vault-core/vault-utils/ssh-key-info";
-import { CredentialEditWarning } from "@/components/vault-dashboard/credential-edit-warning";
+import { CredentialConflictDialog } from "@/components/vault-dashboard/credential-conflict-dialog";
 import { CredentialDetail } from "@/components/vault-dashboard/credential-detail";
 import {
     CredentialSearch,
@@ -199,6 +199,19 @@ function sessionRevision(vault: SessionVault) {
 
 const DRAFT_DEBOUNCE_MS = 500;
 
+function originalFields(
+    opened: Vault.CredentialDraftFormSchemaType | undefined,
+    form: CredentialFormSchemaType,
+) {
+    if (!opened) return;
+    return Object.fromEntries(
+        Vault.changedCredentialFields(opened, form).map((field) => [
+            field,
+            opened[field] ?? null,
+        ]),
+    );
+}
+
 async function writeDraft(
     type: MessageType.SaveCredentialDraft | MessageType.ClearCredentialDraft,
     payload: object,
@@ -212,7 +225,7 @@ async function writeDraft(
         uiLog.debug("Failed to clear credential draft", {
             error: result.error,
         });
-    } else if (result.error !== "DRAFT_CREDENTIAL_NOT_FOUND") {
+    } else {
         uiLog.debug("Failed to save credential draft", {
             error: result.error,
         });
@@ -556,10 +569,16 @@ const VaultView: React.FC<VaultViewProps> = ({
     const SortIcon = descending ? ArrowDownZA : ArrowDownAZ;
     const [credentialFormMode, setCredentialFormMode] =
         useState<CredentialDraftMode | null>(null);
-    const [openedRevision, setOpenedRevision] =
-        useState<Vault.CredentialRevision | null>(null);
+    const [opened, setOpened] = useState<{
+        revision: Vault.CredentialRevision;
+        form: Vault.CredentialDraftFormSchemaType;
+    } | null>(null);
+    const openedRevision = opened?.revision ?? null;
     const [editConflict, setEditConflict] =
-        useState<Vault.CredentialEditConflict | null>(null);
+        useState<Vault.CredentialConflictReview | null>(null);
+    const [missingDirectoryID, setMissingDirectoryID] = useState<string | null>(
+        null,
+    );
     const [restoredDraft, setRestoredDraft] = useState<CredentialDraft | null>(
         null,
     );
@@ -668,7 +687,7 @@ const VaultView: React.FC<VaultViewProps> = ({
         control,
         formState: { errors, isSubmitting, isSubmitted, isDirty },
         reset,
-        setError,
+        setFocus,
         setValue,
         getValues,
         watch,
@@ -711,14 +730,18 @@ const VaultView: React.FC<VaultViewProps> = ({
     const isSSHKey = watchedType === VaultUtilTypes.ItemType.SSHKey;
 
     const saveCredentialDraft = useCallback(
-        (sshKeySource?: CredentialDraftSSHKeySource) => {
-            if (!credentialFormMode) return lastDraftId.current;
+        (
+            mode: CredentialDraftMode,
+            sshKeySource?: CredentialDraftSSHKeySource,
+        ) => {
+            const form = sshKeySource
+                ? { ...getValues(), SSHKey: null }
+                : getValues();
             const payload: SaveCredentialDraftRequest = {
-                mode: credentialFormMode,
+                mode,
                 openedRevision,
-                form: sshKeySource
-                    ? { ...getValues(), SSHKey: null }
-                    : getValues(),
+                original: originalFields(opened?.form, form),
+                form,
                 sshKeySource,
             };
             const queuedDraftId = lastDraftId.current.then(
@@ -745,7 +768,7 @@ const VaultView: React.FC<VaultViewProps> = ({
             lastDraftId.current = queuedDraftId;
             return queuedDraftId;
         },
-        [credentialFormMode, openedRevision, getValues, vaultIndex],
+        [opened, openedRevision, getValues, vaultIndex],
     );
 
     const clearDraft = useCallback(() => {
@@ -764,10 +787,11 @@ const VaultView: React.FC<VaultViewProps> = ({
     }, []);
 
     // Undoing a change to the restored value still needs to update the draft.
-    const hasUnsavedChanges = isDirty || restoredDraft !== null;
+    const hasUnsavedChanges =
+        isDirty || restoredDraft !== null || credentialFormMode === "copy";
     const savingCredential = isSubmitting || isCreating || isUpdating;
     useEffect(() => {
-        if (!credentialModalOpen || savingCredential) return;
+        if (!credentialFormMode || savingCredential) return;
         if (!hasUnsavedChanges) {
             clearDraft();
             return;
@@ -776,7 +800,7 @@ const VaultView: React.FC<VaultViewProps> = ({
         const scheduleDraftSave = () => {
             clearTimeout(draftSaveTimerRef.current);
             draftSaveTimerRef.current = setTimeout(() => {
-                void saveCredentialDraft();
+                void saveCredentialDraft(credentialFormMode);
             }, DRAFT_DEBOUNCE_MS);
         };
         // A restored draft can change while a save is pending.
@@ -793,7 +817,7 @@ const VaultView: React.FC<VaultViewProps> = ({
         restoredDraft,
         isSubmitted,
         savingCredential,
-        credentialModalOpen,
+        credentialFormMode,
         saveCredentialDraft,
         clearDraft,
     ]);
@@ -1008,7 +1032,7 @@ const VaultView: React.FC<VaultViewProps> = ({
     const handOffSSHKeyImport = async (openFullPage: () => void) => {
         clearTimeout(draftSaveTimerRef.current);
         const previousId = await lastDraftId.current;
-        const draftId = await saveCredentialDraft("import");
+        const draftId = await saveCredentialDraft("create", "import");
         if (!draftId || draftId === previousId) return;
         openFullPage();
     };
@@ -1017,8 +1041,15 @@ const VaultView: React.FC<VaultViewProps> = ({
         (draft: NonNullable<GetCredentialDraftResponse["draft"]>) => {
             lastDraftId.current = Promise.resolve(draft.draftId);
             setCredentialFormMode(draft.mode);
-            setOpenedRevision(draft.openedRevision);
-            setEditConflict(draft.conflict ? "CREDENTIAL_CHANGED" : null);
+            setOpened(
+                draft.openedRevision
+                    ? {
+                          revision: draft.openedRevision,
+                          form: { ...draft.form, ...draft.original },
+                      }
+                    : null,
+            );
+            setEditConflict(draft.conflict);
             setShowFormPassword(false);
             setRevealedCustomFieldIds({});
             const { TOTP } = draft.form;
@@ -1032,6 +1063,9 @@ const VaultView: React.FC<VaultViewProps> = ({
                 },
             });
 
+            setMissingDirectoryID(
+                draft.directoryMissing ? draft.form.DirectoryID : null,
+            );
             setRestoredDraft(draft);
         },
         [reset],
@@ -1155,35 +1189,19 @@ const VaultView: React.FC<VaultViewProps> = ({
         return err("UNKNOWN_NON_ENCRYPTED_ENVELOPE");
     };
 
-    const directoryRequest = useRef(0);
-    const refreshDirectories = useCallback(async () => {
-        const request = ++directoryRequest.current;
-        const response = await sendEncryptedEnvelopeToSW<
-            | { ok: true; directories: VaultUtilTypes.Directory[] }
-            | { ok: false; error: string }
-        >(MessageType.GetDirectories, null);
-        if (
-            request === directoryRequest.current &&
-            response.ok &&
-            response.payload.ok
-        ) {
-            setDirectories(response.payload.directories);
-            setDirectoriesLoaded(true);
-        }
-    }, []);
-
     const credentialRequest = useRef(0);
     const refreshCredentials = useCallback(async () => {
         const request = ++credentialRequest.current;
         setRefreshingList(true);
         try {
-            const [response] = await Promise.all([
-                sendEncryptedEnvelopeToSW<
-                    | { ok: true; credentials: LiteCredential[] }
-                    | { ok: false; error: string }
-                >(MessageType.GetCredentials, null),
-                refreshDirectories(),
-            ]);
+            const response = await sendEncryptedEnvelopeToSW<
+                | {
+                      ok: true;
+                      credentials: LiteCredential[];
+                      directories: VaultUtilTypes.Directory[];
+                  }
+                | { ok: false; error: string }
+            >(MessageType.GetVaultList, null);
             if (request !== credentialRequest.current) return ok();
 
             const result = response.ok ? response.payload : response;
@@ -1194,6 +1212,8 @@ const VaultView: React.FC<VaultViewProps> = ({
                 return err("FAILED_TO_REFRESH_CREDENTIALS");
             }
             setCredentials(result.credentials);
+            setDirectories(result.directories);
+            setDirectoriesLoaded(true);
             return ok();
         } catch {
             if (request !== credentialRequest.current) return ok();
@@ -1202,7 +1222,7 @@ const VaultView: React.FC<VaultViewProps> = ({
         } finally {
             if (request === credentialRequest.current) setRefreshingList(false);
         }
-    }, [refreshDirectories]);
+    }, []);
 
     // A refresh can replace the list while a credential is opening.
     useEffect(() => {
@@ -1289,12 +1309,12 @@ const VaultView: React.FC<VaultViewProps> = ({
             if (result.isErr()) throw new Error(result.error);
 
             setDirectories((current) => [...current, result.value.directory]);
-            await refreshDirectories();
+            await refreshCredentials();
             setSelectedDirectoryID(result.value.directory.ID);
             toast.success("Directory created.");
             return result.value.directory.ID;
         },
-        [mutateDirectory, refreshDirectories],
+        [mutateDirectory, refreshCredentials],
     );
 
     const handleRenameDirectory = useCallback(
@@ -1311,10 +1331,10 @@ const VaultView: React.FC<VaultViewProps> = ({
                         : directory,
                 ),
             );
-            await refreshDirectories();
+            await refreshCredentials();
             toast.success("Directory renamed.");
         },
-        [mutateDirectory, refreshDirectories],
+        [mutateDirectory, refreshCredentials],
     );
 
     const handleDeleteDirectory = useCallback(
@@ -1322,51 +1342,38 @@ const VaultView: React.FC<VaultViewProps> = ({
             const directory = directories.find(
                 (entry) => entry.ID === directoryID && !entry.Deleted,
             );
-            if (!directory) return;
+            if (!directory || vaultIndex == null) return;
 
-            const credentialIDs = credentials
-                .filter((credential) => credential.directoryId === directoryID)
-                .map((credential) => credential.id);
-            const count = credentialIDs.length;
             showWarningDialogFnRef.current?.(
-                `Delete “${directory.Name}” and ${count} credential${count === 1 ? "" : "s"}? This permanently deletes every credential in the directory.`,
+                `Delete "${directory.Name}"? Its credentials will appear in Root.`,
                 async () => {
                     const result = await mutateDirectory(
                         MessageType.DeleteDirectory,
-                        { id: directoryID, credentialIDs },
+                        { directory, vaultDbIndex: vaultIndex },
                     );
-                    if (result.isErr()) {
-                        if (result.error === "DIRECTORY_CONTENTS_CHANGED") {
-                            toast.error(
-                                "The directory contents changed. Review them before deleting.",
-                            );
-                            await refreshCredentials();
-                            return;
-                        }
+                    if (
+                        result.isErr() &&
+                        result.error !== "DIRECTORY_CHANGED"
+                    ) {
                         toast.error(result.error);
                         return;
                     }
 
-                    setDirectories((current) =>
-                        current.filter(
-                            (directory) => directory.ID !== directoryID,
-                        ),
-                    );
-                    setCredentials((current) =>
-                        current.filter(
-                            (credential) =>
-                                credential.directoryId !== directoryID,
-                        ),
-                    );
                     await refreshCredentials();
+                    if (result.isErr()) {
+                        toast.error(
+                            "This directory changed. Review it before deleting.",
+                        );
+                        return;
+                    }
                     setSelectedDirectoryID("all");
-                    toast.success("Directory and credentials deleted.");
+                    toast.success("Directory deleted.");
                 },
                 () => undefined,
                 "Delete directory",
             );
         },
-        [credentials, directories, mutateDirectory, refreshCredentials],
+        [directories, mutateDirectory, refreshCredentials, vaultIndex],
     );
 
     /**
@@ -1437,7 +1444,7 @@ const VaultView: React.FC<VaultViewProps> = ({
         setRestoredDraft(null);
         lastDraftId.current = Promise.resolve(null);
         setCredentialFormMode("create");
-        setOpenedRevision(null);
+        setOpened(null);
         setShowFormPassword(false);
         setRevealedCustomFieldIds({});
         reset({
@@ -1473,10 +1480,9 @@ const VaultView: React.FC<VaultViewProps> = ({
         setRestoredDraft(null);
         lastDraftId.current = Promise.resolve(null);
         setCredentialFormMode("edit");
-        setOpenedRevision({ ID, Version, Hash });
         setShowFormPassword(false);
         setRevealedCustomFieldIds({});
-        reset({
+        const form = {
             ID,
             Type: credential.Type,
             DirectoryID: credential.DirectoryID,
@@ -1500,13 +1506,16 @@ const VaultView: React.FC<VaultViewProps> = ({
             SSHKey: credential.SSHKey ?? null,
             Notes: credential.Notes,
             CustomFields: credential.CustomFields || [],
-        });
+        };
+        setOpened({ revision: { ID, Version, Hash }, form });
+        reset(form);
     };
 
     const closeCredentialForm = () => {
         setEditConflict(null);
         setCredentialFormMode(null);
-        setOpenedRevision(null);
+        setMissingDirectoryID(null);
+        setOpened(null);
         setShowFormPassword(false);
         reset();
         setRestoredDraft(null);
@@ -1528,21 +1537,26 @@ const VaultView: React.FC<VaultViewProps> = ({
         clearDraftAndClose();
     };
 
-    const handleFormSubmit = async (formData: CredentialFormSchemaType) => {
-        const updating = credentialFormMode === "edit";
+    const handleFormSubmit = async (
+        formData: CredentialFormSchemaType,
+        revision: Vault.CredentialRevision | null,
+    ) => {
         if (
             !credentialFormMode ||
-            editConflict ||
-            (updating && !openedRevision)
+            (credentialFormMode !== "create" && !opened)
         ) {
             return;
         }
 
+        const updating = revision !== null;
+        const mode = opened && !updating ? "copy" : credentialFormMode;
         const form: CredentialFormSchemaType = {
             ...formData,
+            ID: revision?.ID ?? null,
             Tags: formData.Tags ?? "",
-            CustomFields: formData.CustomFields.filter(
-                (field) => field.Name.trim() && field.Value.trim(),
+            CustomFields: Vault.customFieldsForSave(
+                formData.CustomFields,
+                opened?.form ?? null,
             ),
         };
 
@@ -1550,11 +1564,17 @@ const VaultView: React.FC<VaultViewProps> = ({
         setSaving(true);
         try {
             // The popup may close before the worker finishes saving.
-            const draftId = hasUnsavedChanges
-                ? await saveCredentialDraft()
-                : await lastDraftId.current;
+            const draftId =
+                hasUnsavedChanges || mode === "copy"
+                    ? await saveCredentialDraft(mode)
+                    : await lastDraftId.current;
             const response = await sendEncryptedEnvelopeToSW<
-                { ok: true } | { ok: false; error: string }
+                | { ok: true }
+                | {
+                      ok: false;
+                      error: string;
+                      review?: Vault.CredentialConflictReview;
+                  }
             >(
                 updating
                     ? MessageType.UpdateCredential
@@ -1562,30 +1582,32 @@ const VaultView: React.FC<VaultViewProps> = ({
                 {
                     vaultDbIndex: vaultIndex ?? null,
                     draftId,
-                    openedRevision,
+                    openedRevision: revision,
+                    asCopy: mode === "copy",
+                    original: updating
+                        ? originalFields(opened?.form, form)
+                        : undefined,
                     form,
                 },
             );
             const result = response.ok ? response.payload : response;
             if (result.ok) {
                 closeCredentialForm();
+            } else if ("review" in result && result.review) {
+                setEditConflict(result.review);
             } else if (result.error === "DIRECTORY_NOT_FOUND") {
-                setError(
-                    "DirectoryID",
-                    {
-                        message:
-                            "This directory no longer exists. Choose another directory or Root.",
-                    },
-                    { shouldFocus: true },
+                setEditConflict(null);
+                setDirectories((current) =>
+                    current.filter((entry) => entry.ID !== form.DirectoryID),
                 );
+                if (getValues("DirectoryID") === form.DirectoryID) {
+                    setMissingDirectoryID(form.DirectoryID);
+                    setFocus("DirectoryID");
+                }
                 void refreshCredentials();
                 return;
-            } else if (
-                result.error === "CREDENTIAL_CHANGED" ||
-                result.error === "CREDENTIAL_DELETED"
-            ) {
-                setEditConflict(result.error);
             } else {
+                setEditConflict(null);
                 toast.error("Could not save your changes.");
                 return;
             }
@@ -1598,11 +1620,22 @@ const VaultView: React.FC<VaultViewProps> = ({
                 setOpeningID(openedRevision.ID);
             }
         } catch {
+            setEditConflict(null);
             toast.error("Could not save your changes.");
         } finally {
             setSaving(false);
         }
     };
+
+    const submit = (revision: Vault.CredentialRevision | null) =>
+        handleSubmit(
+            (form) => handleFormSubmit(form, revision),
+            async () => {
+                if (editConflict && !revision)
+                    await saveCredentialDraft("copy");
+                setEditConflict(null);
+            },
+        );
 
     const handleTotpToggle = (enabled: boolean) => {
         if (!enabled) {
@@ -1742,6 +1775,17 @@ const VaultView: React.FC<VaultViewProps> = ({
                         sessionRevision(change.newValue)
                 ) {
                     controller.recordsChanged();
+                    const { Credentials }: SessionVault = change.newValue;
+                    setSelectedCredential((selected) => {
+                        if (!selected) return null;
+                        const current = Credentials.find(
+                            (item) => item.ID === selected.ID,
+                        );
+                        return Vault.credentialEditConflict(current, selected)
+                            ? null
+                            : selected;
+                    });
+                    void refreshCredentials();
                 }
             };
             chrome.storage.onChanged.addListener(onChange);
@@ -1971,13 +2015,6 @@ const VaultView: React.FC<VaultViewProps> = ({
             toast.error("Could not move the credential.");
             return;
         }
-        setSelectedCredential((current) =>
-            current?.ID === id
-                ? Object.assign(new VaultCredential(), current, {
-                      DirectoryID: directoryId,
-                  })
-                : current,
-        );
         toast.success("Credential moved.");
         await refreshCredentials();
     };
@@ -2754,7 +2791,11 @@ const VaultView: React.FC<VaultViewProps> = ({
                     </DialogHeader>
 
                     <form
-                        onSubmit={handleSubmit(handleFormSubmit)}
+                        onSubmit={submit(
+                            credentialFormMode === "copy"
+                                ? null
+                                : openedRevision,
+                        )}
                         className="flex min-h-0 flex-1 flex-col"
                     >
                         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
@@ -2818,9 +2859,9 @@ const VaultView: React.FC<VaultViewProps> = ({
                                     {isSSHKey ? (
                                         <SSHKeyEditor
                                             mode={
-                                                credentialFormMode === "edit"
-                                                    ? "edit"
-                                                    : "create"
+                                                credentialFormMode === "create"
+                                                    ? "create"
+                                                    : "edit"
                                             }
                                             value={watchedSSHKey ?? null}
                                             onChange={(value, { dirty }) =>
@@ -2865,25 +2906,18 @@ const VaultView: React.FC<VaultViewProps> = ({
                                         <Controller
                                             control={control}
                                             name="DirectoryID"
-                                            render={({ field, fieldState }) => (
+                                            render={({ field }) => (
                                                 <DirectoryPicker
                                                     ref={field.ref}
                                                     directories={directories}
-                                                    invalid={fieldState.invalid}
+                                                    missingDirectoryID={
+                                                        missingDirectoryID
+                                                    }
                                                     value={field.value}
                                                     onChange={field.onChange}
-                                                    missingLabel="Choose a directory"
                                                 />
                                             )}
                                         />
-                                        {errors.DirectoryID && (
-                                            <p
-                                                className="text-xs text-destructive"
-                                                role="alert"
-                                            >
-                                                {errors.DirectoryID.message}
-                                            </p>
-                                        )}
                                         <Button
                                             type="button"
                                             variant="outline"
@@ -3575,9 +3609,6 @@ const VaultView: React.FC<VaultViewProps> = ({
                             </div>
                         </div>
 
-                        {editConflict && (
-                            <CredentialEditWarning conflict={editConflict} />
-                        )}
                         <DialogFooter className="border-t border-border bg-background/50 px-5 py-3">
                             <div className="flex w-full items-center gap-2">
                                 <Button
@@ -3614,6 +3645,17 @@ const VaultView: React.FC<VaultViewProps> = ({
                             </div>
                         </DialogFooter>
                     </form>
+                    {editConflict && (
+                        <CredentialConflictDialog
+                            review={editConflict}
+                            saving={savingCredential}
+                            onCancel={() => setEditConflict(null)}
+                            onSave={(revision) => {
+                                if (!revision) setCredentialFormMode("copy");
+                                return submit(revision)();
+                            }}
+                        />
+                    )}
                 </DialogContent>
             </Dialog>
 

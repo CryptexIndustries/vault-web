@@ -133,7 +133,12 @@ beforeEach(() => {
     (
         globalThis as { IS_REACT_NATIVE_TEST_ENVIRONMENT?: boolean }
     ).IS_REACT_NATIVE_TEST_ENVIRONMENT = true;
-    mockPersist.mockReset();
+    mockPersist.mockReset().mockImplementation(async (_kind, mutate) => {
+        const mutation = await mutate(mockStore.get(unlockedVaultAtom));
+        if ("error" in mutation) return err(mutation.error);
+        mockStore.set(unlockedVaultAtom, mutation.vault);
+        return ok(mutation.result);
+    });
     mockGuard = { enabled: false };
 });
 
@@ -249,6 +254,7 @@ describe.each(editorCases)(
                     const mutation = await mutate(
                         mockStore.get(unlockedVaultAtom),
                     );
+                    if ("error" in mutation) return err(mutation.error);
                     deletedVault = mutation.vault;
                     return new Promise((resolve) => {
                         complete = () => resolve(ok(undefined));
@@ -392,11 +398,6 @@ describe.each(editorCases)(
             await act(async () => press("Delete server"));
             await act(async () => press("Delete server"));
             expect(mockBack).not.toHaveBeenCalled();
-            mockPersist.mockImplementation(async (_kind, mutate) => {
-                const mutation = await mutate(mockStore.get(unlockedVaultAtom));
-                mockStore.set(unlockedVaultAtom, mutation.vault);
-                return ok(undefined);
-            });
             await act(async () => press("Delete server"));
             await act(async () => press("Delete server"));
             expect(persistVaultMutation).toHaveBeenCalledTimes(2);
@@ -451,6 +452,7 @@ describe.each(editorCases)(
             let deletedVault!: Vault;
             mockPersist.mockImplementation(async (_kind, mutate) => {
                 const mutation = await mutate(mockStore.get(unlockedVaultAtom));
+                if ("error" in mutation) return err(mutation.error);
                 deletedVault = mutation.vault;
                 return new Promise((resolve) => {
                     complete = () => resolve(ok(undefined));
@@ -534,11 +536,6 @@ it("saves a TURN host named turn as typed", async () => {
     vault.LinkedDevices.TURNServers = [server];
     mockServerId = server.ID;
     mockStore.set(unlockedVaultAtom, vault);
-    mockPersist.mockImplementation(async (_kind, mutate) => {
-        const mutation = await mutate(mockStore.get(unlockedVaultAtom));
-        mockStore.set(unlockedVaultAtom, mutation.vault);
-        return ok(undefined);
-    });
     await act(async () => {
         renderer = create(
             createElement(

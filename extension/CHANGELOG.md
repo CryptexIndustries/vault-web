@@ -6,6 +6,7 @@ Each `extension-vX.Y.Z` release and the Extension tab of the changelog page show
 
 ### Added
 
+- If an item changes elsewhere, you can review the changed fields, keep both versions or confirm an overwrite. If the item was deleted, you can save your draft as a new item.
 - The extension now syncs saved changes automatically while the popup or vault tab is open. Select the connection status to turn "Sync automatically" on or off.
 - Search directories by name and pin up to two per vault in this browser.
 - Sort credentials by name in either direction.
@@ -15,14 +16,14 @@ Each `extension-vX.Y.Z` release and the Extension tab of the changelog page show
 
 ### Changed
 
+- When you delete a directory, its credentials appear in Root. Offline edits still sync.
 - "Sync all" updates every connected device. The old "Sync now" button only updated the first device in the list.
 
 ### Fixed
 
-- If another tab deletes the directory you chose, the extension keeps your edits and asks you to choose another directory or Root. Previously, a later sync could erase the credential.
+- If your selected directory disappears, you can choose another directory or Root without losing your edits.
 - The login form now highlights each invalid website address with a red border.
 - If you undo all your edits, reopening the popup no longer brings them back.
-- The extension blocks saves that would overwrite newer changes to a credential. When you reopen the popup, you can still see the warning and copy your edits.
 - The extension no longer reports a successful sync if the other device fails to save your changes.
 - Linking and syncing work with your own signaling and STUN servers when you have no TURN server.
 - A new passkey sign-in no longer disappears from the popup when an earlier one finishes at the same moment. This was rare.

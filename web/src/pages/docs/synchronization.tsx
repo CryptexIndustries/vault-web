@@ -206,8 +206,9 @@ export default function Synchronization() {
                             <tr>
                                 <td>Directory deleted</td>
                                 <td>
-                                    Its record is tombstoned and contained
-                                    credentials are scrubbed and tombstoned.
+                                    Only the directory is marked as deleted. Its
+                                    credentials appear in Root, called No
+                                    directory on mobile.
                                 </td>
                             </tr>
                         </tbody>

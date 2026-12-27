@@ -4,11 +4,10 @@ import {
     type CredentialEditConflict,
     type CredentialFormSchemaType,
     type CredentialRevision,
+    type Directory,
     Vault,
-    type VaultCredential,
-    createCredential,
-    credentialEditConflict,
-    updateCredentialFromForm,
+    applyCredentialEdit,
+    deleteDirectory,
 } from "@cryptex-industries/vault-core/vault-utils/vault";
 import {
     vaultWriteCoordinator,
@@ -28,6 +27,8 @@ import { markManagedBackupDirty } from "@/app_lib/managed-backup-hooks";
 
 export type VaultMutationError =
     | "VAULT_METADATA_MISSING"
+    | "DIRECTORY_NOT_FOUND"
+    | "DIRECTORY_CHANGED"
     | CredentialEditConflict
     | VaultSessionError
     | "VAULT_MUTATION_FAILED";
@@ -83,32 +84,15 @@ export async function persistVaultMutation<T>(
 export function persistCredential(
     form: CredentialFormSchemaType,
     opened: CredentialRevision | null,
+    asCopy = false,
 ) {
-    return persistVaultMutation<VaultCredential>(
-        "credential.upsert",
-        async (current) => {
-            const index = form.ID
-                ? current.Credentials.findIndex((item) => item.ID === form.ID)
-                : -1;
-            const existing = current.Credentials[index];
-            if (form.ID || opened) {
-                const conflict = credentialEditConflict(existing, opened);
-                if (conflict) return { error: conflict };
-            }
+    return persistVaultMutation("credential.upsert", (current) =>
+        applyCredentialEdit(current, form, opened, asCopy),
+    );
+}
 
-            const result = existing
-                ? await updateCredentialFromForm(existing, form)
-                : await createCredential(form);
-            const credentials = [...current.Credentials];
-            if (existing) credentials[index] = result;
-            else credentials.push(result);
-
-            return {
-                vault: Object.assign(new Vault(), current, {
-                    Credentials: credentials,
-                }),
-                result,
-            };
-        },
+export function persistDirectoryDeletion(confirmed: Directory) {
+    return persistVaultMutation("directory.delete", (current) =>
+        deleteDirectory(current, confirmed),
     );
 }

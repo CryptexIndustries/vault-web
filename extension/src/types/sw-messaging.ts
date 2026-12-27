@@ -1,5 +1,6 @@
 import type {
     CredentialURL,
+    Directory,
     CredentialURLMatchMode,
     ItemType,
     PasskeyData,
@@ -7,6 +8,7 @@ import type {
     Vault,
 } from "@cryptex-industries/vault-core/proto";
 import type {
+    CredentialConflictReview,
     CredentialDraftFormSchemaType,
     CredentialRevision,
 } from "@cryptex-industries/vault-core/vault-utils/vault";
@@ -114,7 +116,9 @@ export enum MessageType {
      * call this extension-only message to learn the secret nonce.
      */
     ClaimAutofillFrame = 27,
-    GetDirectories = 29,
+
+    /** Read directories and credential summaries together for the popup. */
+    GetVaultList = 29,
 
     /** Popup: read the sender-verified origin context for the active tab. */
     GetActivePageOrigin = 30,
@@ -128,7 +132,7 @@ export enum MessageType {
      */
     SyncSetLastSync = 32,
 
-    /** Restore the current vault's draft unless the item was deleted. */
+    /** Restore the current vault's draft, including edits to deleted items. */
     GetCredentialDraft = 33,
 
     /** Popup: stash/replace the in-flight credential form draft. */
@@ -164,7 +168,7 @@ export enum MessageType {
     /** Popup: rename a directory in the unlocked vault. */
     UpdateDirectory = 44,
 
-    /** Popup: delete a directory and every credential it contains. */
+    /** Delete the directory and keep its credentials in Root. */
     DeleteDirectory = 45,
 
     /**
@@ -332,8 +336,8 @@ export interface UpdateDirectoryRequest {
 }
 
 export interface DeleteDirectoryRequest {
-    id: string;
-    credentialIDs: string[];
+    directory: Directory;
+    vaultDbIndex: number;
 }
 
 export interface MoveCredentialRequest {
@@ -497,7 +501,7 @@ export type ConsumePasskeyAssertionResultResponse =
     | { ok: true; status: "fallback" }
     | { ok: false; error: string };
 
-export type CredentialDraftMode = "create" | "edit";
+export type CredentialDraftMode = "create" | "edit" | "copy";
 
 /**
  * Which option the SSH key form was on. Only "import" is recorded: the popup
@@ -510,6 +514,8 @@ export interface SaveCredentialDraftRequest {
     mode: CredentialDraftMode;
     /** Sync can change the item before the first autosave. */
     openedRevision: CredentialRevision | null;
+    /** Only fields edited locally need their original values on reopen. */
+    original?: Partial<CredentialDraftFormSchemaType>;
     form: CredentialDraftFormSchemaType;
     sshKeySource?: CredentialDraftSSHKeySource;
 }
@@ -521,7 +527,12 @@ export interface CredentialDraft extends SaveCredentialDraftRequest {
 
 export interface GetCredentialDraftResponse {
     ok: true;
-    draft: (CredentialDraft & { conflict: boolean }) | null;
+    draft:
+        | (CredentialDraft & {
+              conflict: CredentialConflictReview | null;
+              directoryMissing?: boolean;
+          })
+        | null;
 }
 
 /** A worker log entry as it crosses the JSON envelope. */

@@ -6,7 +6,10 @@ import { t } from "@lingui/core/macro";
 import { atom, createStore } from "jotai";
 import { focusAtom } from "jotai-optics";
 import { selectAtom } from "jotai/utils";
-import { Vault } from "@cryptex-industries/vault-core/vault-utils/vault";
+import {
+    credentialsForDisplay,
+    Vault,
+} from "@cryptex-industries/vault-core/vault-utils/vault";
 import type { VaultMetadata } from "@/app_lib/vault-utils/storage";
 import { isAutoLockDue } from "@/utils/session-timeout";
 
@@ -95,6 +98,10 @@ export const isVaultUnlockedAtom = selectAtom(
 
 export const vaultCredentialsAtom = focusAtom(unlockedVaultAtom, (baseAtom) =>
     baseAtom.prop("Credentials"),
+);
+
+export const displayCredentialsAtom = atom((get) =>
+    credentialsForDisplay(get(unlockedVaultAtom)),
 );
 
 export const linkedDevicesAtom = focusAtom(unlockedVaultAtom, (baseAtom) =>

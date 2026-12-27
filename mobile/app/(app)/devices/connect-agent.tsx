@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { ActivityIndicator, AppState, View } from "react-native";
 import { router } from "expo-router";
 import { useIsFocused } from "expo-router/react-navigation";
 import {
@@ -85,7 +85,8 @@ export default function ConnectAgentScreen() {
     const vault = useAtomValue(unlockedVaultAtom);
     const showSnackbar = useUnlockedSnackbar();
     const isFocused = useIsFocused();
-    const [permission, requestPermission] = useCameraPermissions();
+    const [permission, requestPermission, getPermission] =
+        useCameraPermissions();
     const [stage, setStage] = useState<Stage>("scan");
     const [pasteOpen, setPasteOpen] = useState(false);
     const [pasteDraft, setPasteDraft] = useState("");
@@ -141,14 +142,16 @@ export default function ConnectAgentScreen() {
     }, []);
 
     useEffect(() => {
-        if (
-            stage === "scan" &&
-            permission &&
-            !permission.granted &&
-            permission.canAskAgain
-        )
-            void requestPermission();
-    }, [permission, requestPermission, stage]);
+        // Asking again when access is already given would pause the app.
+        void getPermission().then(({ granted }) => {
+            if (!granted) void requestPermission();
+        });
+        // Picks up camera access given in the system settings.
+        const subscription = AppState.addEventListener("change", (state) => {
+            if (state === "active") void getPermission();
+        });
+        return () => subscription.remove();
+    }, [getPermission, requestPermission]);
 
     // The agent's first request can open the approval screen over this one
     // before the vault save ends. Replacing then would replace that screen
@@ -423,16 +426,12 @@ export default function ConnectAgentScreen() {
                             tone="error"
                             message={t`The agent is saved in your vault, but this phone couldn't start answering it. Try again. If you close, it starts the next time you unlock.`}
                         />
-                    ) : (
+                    ) : phase === "waiting" ? (
                         <InlineNotice
                             tone="loading"
-                            message={
-                                phase === "saving"
-                                    ? t`Saving the agent in your vault…`
-                                    : t`Waiting for the agent…`
-                            }
+                            message={t`Waiting for the agent…`}
                         />
-                    )}
+                    ) : null}
                 </View>
             </UnlockedTaskScreen>
         );
@@ -562,7 +561,7 @@ export default function ConnectAgentScreen() {
                         </View>
                     ) : null}
                 </View>
-                {permission && !permission.granted ? (
+                {permission?.status === "denied" ? (
                     <InlineNotice
                         tone="warning"
                         message={t`Camera access is off. Paste the code instead.`}

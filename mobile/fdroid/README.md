@@ -148,7 +148,7 @@ symlink another checkout's installed `node_modules`. Expo prebuild must run befo
 export JAVA_HOME=/absolute/path/to/pinned-temurin-17
 export ANDROID_HOME=/absolute/path/to/android-sdk
 export ANDROID_SDK_ROOT="$ANDROID_HOME"
-export CRYPTEX_GRADLE_COMMAND=/absolute/path/to/gradle-9.3.1/bin/gradle
+export CRYPTEX_GRADLE_COMMAND=/absolute/path/to/gradle-9.4.1/bin/gradle
 pnpm install --frozen-lockfile --ignore-scripts --filter mobile...
 node mobile/fdroid/build.mjs prebuild
 ```
@@ -294,6 +294,6 @@ The separate offline Gradle check exercises source substitution, external binary
 rejection, SDK pinning and dynamic-version rejection without downloading artifacts:
 
 ```sh
-CRYPTEX_GRADLE_COMMAND=/absolute/path/to/gradle-9.3.1/bin/gradle \
+CRYPTEX_GRADLE_COMMAND=/absolute/path/to/gradle-9.4.1/bin/gradle \
   node mobile/fdroid/check-dependency-policy.mjs
 ```

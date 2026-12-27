@@ -84,6 +84,7 @@ const openFullPageTab = () => {
 };
 
 const UNLOCKED_VAULT_METADATA_KEY = "UVM";
+const ACTIVE_VAULT_DB_INDEX_KEY = "AVI";
 
 type BgState = {
     unlocked: boolean;
@@ -102,9 +103,8 @@ const App = () => {
     });
     const [bgStateLoaded, setBgStateLoaded] = useState(false);
     const [bgStateFailed, setBgStateFailed] = useState(false);
-    // Counts lock events, so a state read that started before a lock can't
-    // report the vault as unlocked afterwards.
-    const lockEventCountRef = useRef(0);
+    // Ignore state reads started before a lock or vault switch.
+    const sessionChangeCountRef = useRef(0);
     const [serverPublicKey, setServerPublicKey] =
         useState<ServerPublicKey | null>(null);
     const [pendingSave, setPendingSave] = useState<PendingSavePrompt | null>(
@@ -159,7 +159,7 @@ const App = () => {
             return;
         }
 
-        const lockEventsBeforeRead = lockEventCountRef.current;
+        const changesBeforeRead = sessionChangeCountRef.current;
         const state = await sendEncryptedEnvelopeToSW<BgState>(
             MessageType.GetState,
             null,
@@ -178,7 +178,7 @@ const App = () => {
             setBgStateFailed(true);
             return;
         }
-        if (lockEventCountRef.current === lockEventsBeforeRead) {
+        if (sessionChangeCountRef.current === changesBeforeRead) {
             setBg({
                 unlocked: state.payload.unlocked,
                 metadata: state.payload.metadata,
@@ -198,18 +198,20 @@ const App = () => {
             changes: Record<string, chrome.storage.StorageChange>,
             areaName: string,
         ) => {
-            if (
-                areaName === "session" &&
-                UNLOCKED_VAULT_METADATA_KEY in changes &&
-                !changes[UNLOCKED_VAULT_METADATA_KEY].newValue
-            ) {
-                lockEventCountRef.current++;
-                setBg({ unlocked: false, metadata: null });
-            }
+            if (areaName !== "session") return;
+            const metadata = changes[UNLOCKED_VAULT_METADATA_KEY];
+            const index = changes[ACTIVE_VAULT_DB_INDEX_KEY];
+            const locked = metadata && !metadata.newValue;
+            const switched =
+                index?.oldValue != null && index.newValue !== index.oldValue;
+            if (!locked && !switched) return;
+            sessionChangeCountRef.current++;
+            setBg({ unlocked: false, metadata: null });
+            if (switched && !locked) void loadBackgroundState();
         };
         chrome.storage.onChanged.addListener(onStorageChanged);
         return () => chrome.storage.onChanged.removeListener(onStorageChanged);
-    }, []);
+    }, [loadBackgroundState]);
 
     useEffect(() => {
         if (!bg.unlocked) {
@@ -468,6 +470,8 @@ const App = () => {
             }
             return (
                 <VaultView
+                    key={bg.metadata.id}
+                    vaultIndex={bg.metadata.id}
                     lockVaultFn={handleLock}
                     openFullPageFn={
                         isFullPageView ? undefined : openFullPageTab

@@ -95,3 +95,24 @@ index 4e32c5af4bcbc12027ab054b2d33ea003506c9ca..34ebd6ca63d69e6be1b00434a1d3ba83
  
    if (sodiumEnabled) {
      // Add a dependency on libsodium
+diff --git a/cpp/argon2/HybridArgon2.cpp b/cpp/argon2/HybridArgon2.cpp
+index 2163d7b8baa6a9314c6f87f6238624f1c333eef8..58690dc53be9b935ff0c04331c50a49395425adf 100644
+--- a/cpp/argon2/HybridArgon2.cpp
++++ b/cpp/argon2/HybridArgon2.cpp
+@@ -1,2 +1,3 @@
+ #include <NitroModules/ArrayBuffer.hpp>
++#include <cstring>
+ #include <memory>
+@@ -77,3 +78,11 @@ HybridArgon2::hash(const std::string& algorithm, const std::shared_ptr<ArrayBuff
+ #if OPENSSL_VERSION_NUMBER >= 0x30200000L && !defined(OPENSSL_NO_ARGON2)
+-  auto nativeMessage = ToNativeArrayBuffer(message);
++  const auto size = message->size();
++  auto password = std::make_unique<uint8_t[]>(size);
++  auto nativeMessage = ArrayBuffer::wrap(password.get(), size, [data = password.get(), size]() {
++    secureZero(data, size);
++    delete[] data;
++  });
++  password.release();
++  if (size > 0)
++    std::memcpy(nativeMessage->data(), message->data(), size);
+   auto nativeNonce = ToNativeArrayBuffer(nonce);

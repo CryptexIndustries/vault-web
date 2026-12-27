@@ -1,10 +1,10 @@
 diff --git a/utils/build/createManifestForBuildAsync.js b/utils/build/createManifestForBuildAsync.js
-index c20930b4e5a368e23ec71aa18111ac10eec46ed8..3fce678105bbd6c0e80efc6848ba068ab2aa5f31 100644
+index 2eb3031e099fd8a1e6882afe9b7483a899264d4b..cf4f190a1628ca8b3ac3b1c63904511d1f5e3ff9 100644
 --- a/utils/build/createManifestForBuildAsync.js
 +++ b/utils/build/createManifestForBuildAsync.js
-@@ -11,6 +11,19 @@ const fs_1 = __importDefault(require("fs"));
- const path_1 = __importDefault(require("path"));
- const filterPlatformAssetScales_1 = require("./filterPlatformAssetScales");
+@@ -57,6 +57,19 @@ function _interop_require_default(obj) {
+     };
+ }
  async function createManifestForBuildAsync(platform, projectRoot, destinationDir, entryFileArg) {
 +    // Rebuilds replay only these public fields from a verified reference APK.
 +    const embeddedId = process.env.CRYPTEX_EMBEDDED_UPDATE_ID;
@@ -19,22 +19,22 @@ index c20930b4e5a368e23ec71aa18111ac10eec46ed8..3fce678105bbd6c0e80efc6848ba068a
 +            throw new Error('Embedded update replay requires a canonical UUID and valid integer commitTime in milliseconds together');
 +        }
 +    }
-     const entryFile = entryFileArg ||
-         process.env.ENTRY_FILE ||
-         (0, paths_1.resolveEntryPoint)(projectRoot, { platform }) ||
-@@ -37,8 +50,8 @@ async function createManifestForBuildAsync(platform, projectRoot, destinationDir
+     const entryFile = entryFileArg || process.env.ENTRY_FILE || (0, _paths().resolveEntryPoint)(projectRoot, {
+         platform
+     }) || 'index.js';
+@@ -79,8 +92,8 @@ async function createManifestForBuildAsync(platform, projectRoot, destinationDir
          server.end();
      }
      const manifest = {
--        id: crypto_1.default.randomUUID(),
+-        id: _crypto().default.randomUUID(),
 -        commitTime: new Date().getTime(),
-+        id: embeddedId ?? crypto_1.default.randomUUID(),
++        id: embeddedId ?? _crypto().default.randomUUID(),
 +        commitTime: embeddedCommitTime === undefined ? new Date().getTime() : Number(embeddedCommitTime),
-         assets: [],
+         assets: []
      };
-     assets.forEach(function (asset) {
+     assets.forEach(function(asset) {
 diff --git a/utils/src/createManifestForBuildAsync.ts b/utils/src/createManifestForBuildAsync.ts
-index 3fba73f1323a0cf442a6a7b0b10d68172c4ae294..52ecdf2eb7338c08656eb71c19a5c73cf13a43c3 100644
+index 4e86c74c4f4b2287f0590c9a845571bbcdc7f790..952779c353f9657afbab8fd79e177dbe9c805f3c 100644
 --- a/utils/src/createManifestForBuildAsync.ts
 +++ b/utils/src/createManifestForBuildAsync.ts
 @@ -18,6 +18,22 @@ export async function createManifestForBuildAsync(

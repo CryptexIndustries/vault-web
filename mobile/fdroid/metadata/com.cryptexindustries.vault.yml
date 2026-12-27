@@ -17,8 +17,8 @@ Repo: https://github.com/CryptexIndustries/vault-web.git
 Binaries: https://github.com/CryptexIndustries/vault-web/releases/download/mobile-v%v/cryptex-vault-fdroid-%c.apk
 
 Builds:
-  - versionName: 0.9.0
-    versionCode: 111
+  - versionName: 0.10.0
+    versionCode: 121
     commit: PUBLISH_RELEASE_COMMIT
     sudo:
       - apt-get update
@@ -54,7 +54,7 @@ Builds:
       - cd $$LightningCSS$$
       - cargo fetch --locked
     scanignore:
-      - node_modules/.pnpm/hermes-compiler@250829098.0.14/node_modules/hermes-compiler/hermesc/linux64-bin/hermesc
+      - node_modules/.pnpm/hermes-compiler@260318099.0.5/node_modules/hermes-compiler/hermesc/linux64-bin/hermesc
     build:
       - export CRYPTEX_BUILD_ARCH=armeabi-v7a
       - export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ANDROID_HOME=$$SDK$$ ANDROID_SDK_ROOT=$$SDK$$
@@ -62,8 +62,8 @@ Builds:
         build $$esbuild$$ $$LightningCSS$$ $$skia$$ $$GN$$
     ndk: 27.1.12297006
 
-  - versionName: 0.9.0
-    versionCode: 112
+  - versionName: 0.10.0
+    versionCode: 122
     commit: PUBLISH_RELEASE_COMMIT
     sudo:
       - apt-get update
@@ -99,7 +99,7 @@ Builds:
       - cd $$LightningCSS$$
       - cargo fetch --locked
     scanignore:
-      - node_modules/.pnpm/hermes-compiler@250829098.0.14/node_modules/hermes-compiler/hermesc/linux64-bin/hermesc
+      - node_modules/.pnpm/hermes-compiler@260318099.0.5/node_modules/hermes-compiler/hermesc/linux64-bin/hermesc
     build:
       - export CRYPTEX_BUILD_ARCH=arm64-v8a
       - export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ANDROID_HOME=$$SDK$$ ANDROID_SDK_ROOT=$$SDK$$
@@ -107,8 +107,8 @@ Builds:
         build $$esbuild$$ $$LightningCSS$$ $$skia$$ $$GN$$
     ndk: 27.1.12297006
 
-  - versionName: 0.9.0
-    versionCode: 113
+  - versionName: 0.10.0
+    versionCode: 123
     commit: PUBLISH_RELEASE_COMMIT
     sudo:
       - apt-get update
@@ -144,7 +144,7 @@ Builds:
       - cd $$LightningCSS$$
       - cargo fetch --locked
     scanignore:
-      - node_modules/.pnpm/hermes-compiler@250829098.0.14/node_modules/hermes-compiler/hermesc/linux64-bin/hermesc
+      - node_modules/.pnpm/hermes-compiler@260318099.0.5/node_modules/hermes-compiler/hermesc/linux64-bin/hermesc
     build:
       - export CRYPTEX_BUILD_ARCH=x86
       - export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ANDROID_HOME=$$SDK$$ ANDROID_SDK_ROOT=$$SDK$$
@@ -152,8 +152,8 @@ Builds:
         build $$esbuild$$ $$LightningCSS$$ $$skia$$ $$GN$$
     ndk: 27.1.12297006
 
-  - versionName: 0.9.0
-    versionCode: 114
+  - versionName: 0.10.0
+    versionCode: 124
     commit: PUBLISH_RELEASE_COMMIT
     sudo:
       - apt-get update
@@ -189,7 +189,7 @@ Builds:
       - cd $$LightningCSS$$
       - cargo fetch --locked
     scanignore:
-      - node_modules/.pnpm/hermes-compiler@250829098.0.14/node_modules/hermes-compiler/hermesc/linux64-bin/hermesc
+      - node_modules/.pnpm/hermes-compiler@260318099.0.5/node_modules/hermes-compiler/hermesc/linux64-bin/hermesc
     build:
       - export CRYPTEX_BUILD_ARCH=x86_64
       - export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ANDROID_HOME=$$SDK$$ ANDROID_SDK_ROOT=$$SDK$$
@@ -235,5 +235,5 @@ VercodeOperation:
   - 10 * %c + 3
   - 10 * %c + 4
 UpdateCheckData: mobile/app.json|"versionCode"\s*:\s*(\d+)|.|"version"\s*:\s*"([^"]+)"
-CurrentVersion: 0.9.0
-CurrentVersionCode: 114
+CurrentVersion: 0.10.0
+CurrentVersionCode: 124

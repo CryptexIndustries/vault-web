@@ -44,6 +44,32 @@ async function removeLocalDeviceRecords(ids: string[]) {
     }
 }
 
+export async function saveDeviceConfig(
+    config:
+        | DeviceConfigurationDraft
+        | Pick<DeviceConfigurationDraft, "ID" | "Name">,
+) {
+    const result = await persistVaultMutation(
+        "vault.configuration",
+        (current) => {
+            const next = Object.assign(new Vault(), current);
+            next.LinkedDevices = LinkedDevices.fromGeneric(
+                current.LinkedDevices,
+            );
+            const devices = next.LinkedDevices.Devices.filter(
+                (device) => device.ID === config.ID,
+            );
+            if (!devices.length)
+                throw new Error(t`Device is no longer linked.`);
+            for (const device of devices) Object.assign(device, config);
+            return { vault: next, result: undefined };
+        },
+    );
+    if (result.isErr()) {
+        throw new Error(t`Failed to save device configuration.`);
+    }
+}
+
 export function useDeviceActions() {
     const { controller, connectionStatuses, runSyncQueue } = useSyncRuntime();
     const [pendingId, setPendingId] = useState<string | null>(null);
@@ -51,45 +77,6 @@ export function useDeviceActions() {
     const utils = trpcReact.useUtils();
     const breakLinkMut = trpcReact.v1.device.breakLink.useMutation();
     const cloudEnabled = isCloudServicesEnabled();
-
-    const saveDeviceConfig = useCallback(
-        async (config: DeviceConfigurationDraft) => {
-            const result = await persistVaultMutation(
-                "vault.configuration",
-                (currentVault) => {
-                    const updatedVault = Object.assign(
-                        new Vault(),
-                        currentVault,
-                    );
-                    const updatedLinkedDevices = LinkedDevices.fromGeneric(
-                        currentVault.LinkedDevices,
-                    );
-                    if (
-                        !updatedLinkedDevices.Devices.some(
-                            (device) => device.ID === config.ID,
-                        )
-                    ) {
-                        throw new Error(t`Device is no longer linked.`);
-                    }
-                    updatedLinkedDevices.Devices =
-                        updatedLinkedDevices.Devices.map((device) =>
-                            device.ID !== config.ID
-                                ? device
-                                : Object.assign(
-                                      LinkedDevices.fromGenericDevice(device),
-                                      config,
-                                  ),
-                        );
-                    updatedVault.LinkedDevices = updatedLinkedDevices;
-                    return { vault: updatedVault, result: undefined };
-                },
-            );
-            if (result.isErr()) {
-                throw new Error(t`Failed to save device configuration.`);
-            }
-        },
-        [],
-    );
 
     const removeLocalDevices = useCallback(
         async (ids: string[]) => {

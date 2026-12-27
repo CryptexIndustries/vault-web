@@ -1,18 +1,19 @@
 appId: ${CRYPTEX_APP_ID}
 name: Connect with the chosen invitation and protect the linked vault
 ---
-- assertVisible: Invitation ready.*
+- assertVisible: Enter the 12 words
 - tapOn:
       id: link-verification-words
 - inputText: ${TRANSFER_PHRASE}
 - runFlow: hide-keyboard.yaml
 - scrollUntilVisible:
       element:
-          text: Connect to sending device
+          text: Connect
       direction: DOWN
-- tapOn: Connect to sending device
+- tapOn: Connect
 - extendedWaitUntil:
-      visible: Linked vault name
+      visible:
+          id: linked-vault-name
       timeout: 120000
 - tapOn:
       id: linked-vault-name

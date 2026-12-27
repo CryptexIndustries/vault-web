@@ -10,7 +10,11 @@ import {
     decryptResponseEnvelope,
     isEncryptedEnvelope,
 } from "./utils/session-utils";
-import { createPopupEnvelope, sendEnvelope } from "./utils/sw-envelope-client";
+import {
+    createPopupEnvelope,
+    sendEncryptedEnvelopeToSW,
+    sendEnvelope,
+} from "./utils/sw-envelope-client";
 import { syncLog } from "./utils/ext-logging";
 
 export type ServerPublicKey = {
@@ -22,31 +26,9 @@ export type ServerPublicKey = {
 export function createCachedSyncConfigLoader(
     loader: () => Promise<VaultUtilTypes.LinkedDevices>,
 ): () => Promise<VaultUtilTypes.LinkedDevices> {
-    let pending: Promise<VaultUtilTypes.LinkedDevices> | null = null;
-    let cached: VaultUtilTypes.LinkedDevices | null = null;
-
-    return () => {
-        if (cached) {
-            return Promise.resolve(cached);
-        }
-
-        pending ??= loader().then((config) => {
-            cached = config;
-            pending = null;
-            return config;
-        });
-
-        return pending;
-    };
+    let cached: Promise<VaultUtilTypes.LinkedDevices> | undefined;
+    return () => (cached ??= loader());
 }
-
-const emptySyncItems = (): VaultUtilTypes.SyncDataResponseMessage => ({
-    Credentials: [],
-    Directories: [],
-    ShareLinks: [],
-    ConnectedAgents: [],
-    BackupDestinations: [],
-});
 
 const getItems = async (
     serverPublicKey: ServerPublicKey,
@@ -72,50 +54,31 @@ const getItems = async (
                   backupDestinations?: VaultUtilTypes.BackupDestination[];
               }
         >(res, envelope.requestId);
-        if (!decryptedPayload.ok) {
-            syncLog.error(
-                "Failed to decrypt encrypted response (SyncGetItemCredentials)",
-                decryptedPayload.error,
-            );
-            return emptySyncItems();
+        const result = decryptedPayload.ok
+            ? decryptedPayload.payload
+            : decryptedPayload;
+        if (result.ok) {
+            return {
+                Credentials: result.credentials,
+                Directories: result.directories,
+                ShareLinks: result.shareLinks ?? [],
+                ConnectedAgents: connectedAgentsFromTransport(
+                    result.connectedAgents,
+                ),
+                BackupDestinations: result.backupDestinations ?? [],
+            };
         }
-
-        if (!decryptedPayload.payload.ok) {
-            syncLog.error(
-                "Failed to get credentials (SyncGetItemCredentials)",
-                decryptedPayload.payload.error,
-            );
-            return emptySyncItems();
-        }
-
-        return {
-            Credentials: decryptedPayload.payload.credentials,
-            Directories: decryptedPayload.payload.directories,
-            ShareLinks: decryptedPayload.payload.shareLinks ?? [],
-            ConnectedAgents: connectedAgentsFromTransport(
-                decryptedPayload.payload.connectedAgents,
-            ),
-            BackupDestinations:
-                decryptedPayload.payload.backupDestinations ?? [],
-        };
+        syncLog.error("Could not read sync records", result.error);
+    } else {
+        syncLog.error(
+            "Expected an encrypted SyncGetItems response",
+            res.payload,
+        );
     }
-
-    syncLog.error(
-        "Received a plaintext, but expected an encrypted envelope (SyncGetItemCredentials)",
-        res.payload,
-    );
-    return emptySyncItems();
+    throw new Error("Could not read the requested sync records.");
 };
 
-const getVersionVectors = async (
-    serverPublicKey: ServerPublicKey,
-): Promise<{
-    credentialVersionVectors: VaultUtilTypes.VersionVector[];
-    directoryVersionVectors: VaultUtilTypes.VersionVector[];
-    shareLinkVersionVectors: VaultUtilTypes.VersionVector[];
-    connectedAgentVersionVectors: VaultUtilTypes.VersionVector[];
-    backupDestinationVersionVectors: VaultUtilTypes.VersionVector[];
-}> => {
+const getVersionVectors = async (serverPublicKey: ServerPublicKey) => {
     const envelope = await createPopupEnvelope(
         MessageType.SyncGetVersionVectors,
         null,
@@ -135,97 +98,38 @@ const getVersionVectors = async (
                   backupDestinationVersionVectors?: VaultUtilTypes.VersionVector[];
               }
         >(res, envelope.requestId);
-        if (!decryptedPayload.ok) {
-            syncLog.error(
-                "Failed to decrypt encrypted response (SyncGetItemVersionVectors)",
-                decryptedPayload.error,
-            );
+        const result = decryptedPayload.ok
+            ? decryptedPayload.payload
+            : decryptedPayload;
+        if (result.ok) {
             return {
-                credentialVersionVectors: [],
-                directoryVersionVectors: [],
-                shareLinkVersionVectors: [],
-                connectedAgentVersionVectors: [],
-                backupDestinationVersionVectors: [],
+                ...result,
+                shareLinkVersionVectors: result.shareLinkVersionVectors ?? [],
+                connectedAgentVersionVectors:
+                    result.connectedAgentVersionVectors ?? [],
+                backupDestinationVersionVectors:
+                    result.backupDestinationVersionVectors ?? [],
             };
         }
-
-        if (!decryptedPayload.payload.ok) {
-            syncLog.error(
-                "Failed to get item version vectors (SyncGetItemVersionVectors)",
-                decryptedPayload.payload.error,
-            );
-            return {
-                credentialVersionVectors: [],
-                directoryVersionVectors: [],
-                shareLinkVersionVectors: [],
-                connectedAgentVersionVectors: [],
-                backupDestinationVersionVectors: [],
-            };
-        }
-
-        return {
-            ...decryptedPayload.payload,
-            shareLinkVersionVectors:
-                decryptedPayload.payload.shareLinkVersionVectors ?? [],
-            connectedAgentVersionVectors:
-                decryptedPayload.payload.connectedAgentVersionVectors ?? [],
-            backupDestinationVersionVectors:
-                decryptedPayload.payload.backupDestinationVersionVectors ?? [],
-        };
+        syncLog.error("Could not read sync versions", result.error);
+    } else {
+        syncLog.error(
+            "Expected an encrypted SyncGetVersionVectors response",
+            res.payload,
+        );
     }
-
-    syncLog.error(
-        "Received a plaintext, but expected an encrypted envelope (SyncGetItemVersionVectors)",
-        res.payload,
-    );
-    return {
-        credentialVersionVectors: [],
-        directoryVersionVectors: [],
-        shareLinkVersionVectors: [],
-        connectedAgentVersionVectors: [],
-        backupDestinationVersionVectors: [],
-    };
+    throw new Error("Could not read the vault for sync.");
 };
 
-export const getSynchronizationConfig = async (
-    serverPublicKey: ServerPublicKey,
-): Promise<VaultUtilTypes.LinkedDevices> => {
-    const envelope = await createPopupEnvelope(
-        MessageType.SyncGetConfiguration,
-        null,
-        serverPublicKey,
-    );
-
-    const res = await sendEnvelope(envelope);
-    if (isEncryptedEnvelope(res)) {
-        const decryptedPayload = await decryptResponseEnvelope<
-            | { ok: false; error: string }
-            | { ok: true; config: VaultUtilTypes.LinkedDevices }
-        >(res, envelope.requestId);
-        if (!decryptedPayload.ok) {
-            syncLog.error(
-                "Failed to decrypt encrypted response (SyncGetConfiguration)",
-                decryptedPayload.error,
-            );
-            return null as unknown as VaultUtilTypes.LinkedDevices;
-        }
-
-        if (!decryptedPayload.payload.ok) {
-            syncLog.error(
-                "Failed to get synchronization configuration (SyncGetConfiguration)",
-                decryptedPayload.payload.error,
-            );
-            return null as unknown as VaultUtilTypes.LinkedDevices;
-        }
-
-        return decryptedPayload.payload.config;
-    }
-
-    syncLog.error(
-        "Received a plaintext, but expected an encrypted envelope (SyncGetConfiguration)",
-        res.payload,
-    );
-    return null as unknown as VaultUtilTypes.LinkedDevices;
+const getSynchronizationConfig = async () => {
+    const response = await sendEncryptedEnvelopeToSW<
+        | { ok: false; error: string }
+        | { ok: true; config: VaultUtilTypes.LinkedDevices }
+    >(MessageType.SyncGetConfiguration, null);
+    const result = response.ok ? response.payload : response;
+    if (result.ok) return result.config;
+    syncLog.error("Could not read the sync configuration", result.error);
+    throw new Error("Could not read the sync configuration.");
 };
 
 const updateItems = async (
@@ -278,8 +182,7 @@ export const createVaultOperations = (
     },
 ): VaultOperations => {
     const loadConfig = createCachedSyncConfigLoader(
-        options?.loadConfig ??
-            (() => getSynchronizationConfig(serverPublicKey)),
+        options?.loadConfig ?? getSynchronizationConfig,
     );
 
     return {
@@ -303,9 +206,7 @@ export const createVaultOperations = (
             return (await getVersionVectors(serverPublicKey))
                 .backupDestinationVersionVectors;
         },
-        getItems: async (items: VaultUtilTypes.SyncItemReference[]) => {
-            return await getItems(serverPublicKey, items);
-        },
+        getItems: (items) => getItems(serverPublicKey, items),
         updateItems: async (
             directories,
             credentials,

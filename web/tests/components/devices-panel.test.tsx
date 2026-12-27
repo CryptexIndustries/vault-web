@@ -264,8 +264,11 @@ describe("device management UI", () => {
         await act(async () => button("Remove saved link").click());
         expect(controls.onUnlink).toHaveBeenCalledWith(local, true);
     });
-    it("groups server removal with unlinking and offers explicit cleanup after unlinking fails", async () => {
-        const local = officialPeer();
+    it("offers explicit cleanup after server unlink fails with custom signaling", async () => {
+        const local = Object.assign({}, peer, {
+            STUNServerIDs: [],
+            RegisteredWithOnlineServices: true,
+        });
         render(accountTopology(true), true, local);
         expect(button("Remove saved link from this vault")).toBeUndefined();
         const section = button("Unlink devices").closest("section");

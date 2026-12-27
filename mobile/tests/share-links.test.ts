@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, jest } from "@jest/globals";
-import { ok } from "neverthrow";
+import { err, ok } from "neverthrow";
 import { Vault } from "@cryptex-industries/vault-core/vault-utils/vault";
 import { createShareLinkRecord } from "@cryptex-industries/vault-core/vault-utils/share-records";
 import { createConnectedAgentRecord } from "@cryptex-industries/vault-core/vault-utils/connected-agents";
@@ -51,6 +51,7 @@ beforeEach(() => {
     jest.mocked(persistVaultMutation).mockImplementation(
         async (_kind, mutate) => {
             const result = await mutate(vaultStore.get(unlockedVaultAtom));
+            if ("error" in result) return err(result.error);
             vaultStore.set(unlockedVaultAtom, result.vault);
             return ok(result.result);
         },

@@ -1,9 +1,9 @@
 import { View } from "react-native";
 import { useLingui } from "@lingui/react/macro";
 import { ONLINE_SERVICES_SELECTION_ID } from "@cryptex-industries/vault-core/consts";
-import type {
+import {
     LinkedDevices,
-    LinkedDevice,
+    type LinkedDevice,
 } from "@cryptex-industries/vault-core/vault-utils/vault";
 import type { DeviceConfigurationDraft } from "./device-configuration-draft";
 import { Switch } from "@/components/ui/switch";
@@ -18,11 +18,13 @@ import { colors } from "@/theme";
 function ServerBlock({
     label,
     custom,
+    online = true,
     hosts,
     description,
 }: {
     label: string;
     custom: boolean;
+    online?: boolean;
     hosts: string;
     description: string;
 }) {
@@ -41,7 +43,11 @@ function ServerBlock({
                 {label}
             </Text>
             <Text style={{ fontSize: 13, fontWeight: "500" }}>
-                {custom ? t`Custom server` : "Online Services"}
+                {custom
+                    ? t`Custom server`
+                    : online
+                      ? "Online Services"
+                      : t`None`}
             </Text>
             {custom ? (
                 <Text
@@ -80,6 +86,7 @@ export function DeviceServerDetails({
     >;
 }) {
     const { t } = useLingui();
+    const online = LinkedDevices.isUsingOnlineServices(local);
     const hosts = (ids: string[], servers: { ID: string; Host: string }[]) =>
         ids
             .map(
@@ -118,6 +125,7 @@ export function DeviceServerDetails({
             <ServerBlock
                 // i18n-ignore: protocol name
                 label="STUN"
+                online={online}
                 custom={local.STUNServerIDs.length > 0}
                 hosts={hosts(local.STUNServerIDs, signalingConfig.STUNServers)}
                 description={t`Helps devices discover their public network address.`}
@@ -125,6 +133,7 @@ export function DeviceServerDetails({
             <ServerBlock
                 // i18n-ignore: protocol name
                 label="TURN"
+                online={online}
                 custom={local.TURNServerIDs.length > 0}
                 hosts={hosts(local.TURNServerIDs, signalingConfig.TURNServers)}
                 description={t`Can relay traffic when a direct connection is unavailable.`}
@@ -246,7 +255,7 @@ export function DeviceConnectionSettings({
                 />
             </View>
             {setting(t`Connect automatically`, "AutoConnect")}
-            {setting(t`Sync after connecting`, "AutoSync")}
+            {setting(t`Sync automatically`, "AutoSync")}
             {setting(t`Disconnect after inactivity`, "SyncTimeout")}
             <View style={{ marginVertical: 16 }}>
                 <Label style={{ fontSize: 11, lineHeight: 15 }}>

@@ -6,6 +6,7 @@ name: Recover an Online Services account with its Recovery Kit
       element:
           text: Account identifiers,.*
       direction: DOWN
+      centerElement: true
 - tapOn: Account identifiers,.*
 - copyTextFrom: "fixture-user-[0-9]+"
 - runFlow: close-sheet.yaml

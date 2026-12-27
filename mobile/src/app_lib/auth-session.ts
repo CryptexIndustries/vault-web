@@ -147,6 +147,7 @@ export function establishOnlineServicesSession(options: {
             const error = isDeviceKeyOutdatedError(cause)
                 ? new Error(
                       t`This copy of your vault can't sign in to Online Services anymore. Link it again from another device, or disconnect this device and recover your account.`,
+                      { cause },
                   )
                 : cause;
             if (isCurrent(epoch, vaultGeneration)) {

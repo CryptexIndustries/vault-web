@@ -49,8 +49,12 @@ import { colors } from "@/theme";
 
 const MAX_VISIBLE_TAGS = 3;
 
-const scrollToFocus = (enabled: boolean) => (event: GestureResponderEvent) =>
-    event.currentTarget.setNativeProps({ scrollsChildToFocus: enabled });
+const scrollToFocus =
+    (enabled: boolean) =>
+    ({ currentTarget }: GestureResponderEvent) => {
+        if (typeof currentTarget !== "number")
+            currentTarget.setNativeProps({ scrollsChildToFocus: enabled });
+    };
 
 // Android scrolls long-pressed text into view, which moves it under the finger.
 export const detailScrollProps = {

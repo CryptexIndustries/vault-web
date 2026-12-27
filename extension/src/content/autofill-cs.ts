@@ -29,6 +29,7 @@ import { uint8ToBase64Url } from "@cryptex-industries/vault-core/encoding";
 
 import {
     ACTIVE_PAGE_ORIGIN_QUERY,
+    CONTEXT_MENU_GENERATE,
     MessageType,
     type BeginPasskeyAssertionResponse,
     type ConsumePasskeyAssertionResultResponse,
@@ -51,6 +52,7 @@ import {
 import {
     detectGroups,
     getInlineFieldMode,
+    isVisible,
     selectGeneratedPasswordFields,
     selectInlineMenuField,
     selectOtpField,
@@ -87,14 +89,13 @@ setEnvelopeOriginOverride("autofill-cs");
 chrome.runtime.onMessage.addListener(
     (message: unknown, sender: chrome.runtime.MessageSender, sendResponse) => {
         const request = message as { kind?: unknown } | null;
-        if (
-            request?.kind !== ACTIVE_PAGE_ORIGIN_QUERY ||
-            sender.id !== chrome.runtime.id
-        ) {
-            return;
-        }
+        if (sender.id !== chrome.runtime.id) return;
 
-        sendResponse(getEffectiveOrigin());
+        if (request?.kind === ACTIVE_PAGE_ORIGIN_QUERY) {
+            sendResponse(getEffectiveOrigin());
+        } else if (request?.kind === CONTEXT_MENU_GENERATE) {
+            sendResponse(openGeneratorFromContextMenu());
+        }
     },
 );
 
@@ -167,7 +168,7 @@ let menuActiveGroup: FieldGroup | null = null;
 let menuActiveIcon: IconHandle | null = null;
 let generatorIframe: HTMLIFrameElement | null = null;
 let generatorPort: MessagePort | null = null;
-let generatorActiveIcon: IconHandle | null = null;
+let generatorField: HTMLInputElement | null = null;
 let menuHandshakeListener: ((event: MessageEvent) => void) | null = null;
 let generatorHandshakeListener: ((event: MessageEvent) => void) | null = null;
 let saveHandshakeListener: ((event: MessageEvent) => void) | null = null;
@@ -200,9 +201,7 @@ function shouldRun(): boolean {
 /* -------------------------------------------------------------------------- */
 
 function fieldHasOpenPanel(field: HTMLInputElement): boolean {
-    return (
-        menuActiveIcon?.field === field || generatorActiveIcon?.field === field
-    );
+    return menuActiveIcon?.field === field || generatorField === field;
 }
 
 function detachActiveIcon(field?: HTMLInputElement): void {
@@ -332,7 +331,7 @@ function closeMenu(): void {
 }
 
 function closeGenerator(): void {
-    const field = generatorActiveIcon?.field;
+    const field = generatorField;
     generatorMountToken += 1;
     if (generatorHandshakeListener) {
         window.removeEventListener("message", generatorHandshakeListener);
@@ -346,7 +345,7 @@ function closeGenerator(): void {
         generatorIframe.remove();
         generatorIframe = null;
     }
-    generatorActiveIcon = null;
+    generatorField = null;
     document.removeEventListener(
         "mousedown",
         onGeneratorDocumentMouseDown,
@@ -446,24 +445,23 @@ function onGeneratorDocumentKeyDown(event: KeyboardEvent): void {
     }
 }
 
-async function openGeneratorForField(icon: IconHandle): Promise<void> {
+async function openGeneratorForField(field: HTMLInputElement): Promise<void> {
     closeMenu();
-    if (generatorIframe && generatorActiveIcon?.field === icon.field) {
+    if (generatorIframe && generatorField === field) {
         closeGenerator();
         return;
     }
     closeGenerator();
     const token = generatorMountToken;
 
-    const group = trackedGroups.get(icon.groupId);
-    if (!group) return;
+    const icon = activeIcon?.field === field ? activeIcon : null;
 
     const bootstrap = await createAutofillFrameBootstrap("autofill-generator");
     if (
         !bootstrap ||
         token !== generatorMountToken ||
-        activeIcon !== icon ||
-        !icon.field.isConnected
+        (icon && activeIcon !== icon) ||
+        !field.isConnected
     ) {
         return;
     }
@@ -484,9 +482,9 @@ async function openGeneratorForField(icon: IconHandle): Promise<void> {
         "box-shadow: 0 12px 32px rgba(0,0,0,0.4)",
     ].join(";");
     document.documentElement.appendChild(iframe);
-    positionGeneratorNearField(iframe, icon.field);
+    positionGeneratorNearField(iframe, field);
     generatorIframe = iframe;
-    generatorActiveIcon = icon;
+    generatorField = field;
 
     generatorHandshakeListener = (event: MessageEvent) => {
         if (event.source !== iframe.contentWindow) return;
@@ -500,7 +498,7 @@ async function openGeneratorForField(icon: IconHandle): Promise<void> {
         const channel = new MessageChannel();
         generatorPort = channel.port1;
         channel.port1.onmessage = (ev) => {
-            void handleGeneratorMessage(ev.data, icon, group);
+            void handleGeneratorMessage(ev.data, field);
         };
         channel.port1.start();
         postBootstrapInit(iframe, bootstrap, channel.port2);
@@ -518,8 +516,7 @@ async function openGeneratorForField(icon: IconHandle): Promise<void> {
 
 async function handleGeneratorMessage(
     raw: unknown,
-    icon: IconHandle,
-    group: FieldGroup,
+    field: HTMLInputElement,
 ): Promise<void> {
     const data = raw as
         | { kind: "use"; password: string }
@@ -533,22 +530,25 @@ async function handleGeneratorMessage(
     }
 
     if (data.kind === "use" && typeof data.password === "string") {
-        fillGeneratedPassword(group, icon.field, data.password);
+        fillGeneratedPassword(field, data.password);
         closeGenerator();
     }
 }
 
 function fillGeneratedPassword(
-    group: FieldGroup,
     anchorField: HTMLInputElement,
     password: string,
 ): void {
-    const liveFields = group.fields.filter((f) => f.el.isConnected);
+    const group = [...trackedGroups.values()].find(({ fields }) =>
+        fields.some(({ el }) => el === anchorField),
+    );
+    const liveFields = group?.fields.filter((f) => f.el.isConnected) ?? [];
     const passwordFields = selectGeneratedPasswordFields(liveFields);
 
     for (const field of passwordFields) {
         setInputValue(field.el, password);
     }
+    if (!passwordFields.length) setInputValue(anchorField, password);
 
     anchorField.focus();
 }
@@ -1137,7 +1137,7 @@ window.addEventListener("message", (event: MessageEvent) => {
 
 async function handleIconClick(icon: IconHandle): Promise<void> {
     if (icon.mode === "generator") {
-        await openGeneratorForField(icon);
+        await openGeneratorForField(icon.field);
         return;
     }
     if (menuIframe && menuActiveIcon?.field === icon.field) {
@@ -1148,6 +1148,35 @@ async function handleIconClick(icon: IconHandle): Promise<void> {
     if (!group) return;
     closeGenerator();
     await openMenuForIcon(icon, group);
+}
+
+// Firefox sends no contextmenu event for Shift+right-click, and the keyboard
+// sends no mousedown, so the menu's field comes from whichever came last.
+let contextMenuTarget: EventTarget | null = null;
+for (const type of ["mousedown", "contextmenu"]) {
+    window.addEventListener(
+        type,
+        (event) => {
+            if (event.isTrusted) contextMenuTarget = event.composedPath()[0];
+        },
+        true,
+    );
+}
+
+/**
+ * Opens the generator beside the right-clicked field. Returns false when it
+ * can't open there, so the worker opens the popup instead.
+ */
+function openGeneratorFromContextMenu(): boolean {
+    if (!shouldRun()) return false;
+
+    const field = contextMenuTarget;
+    if (!(field instanceof HTMLInputElement) || field.type === "number") {
+        return false;
+    }
+    closeGenerator(); // An open one would toggle closed.
+    void openGeneratorForField(field);
+    return true;
 }
 
 async function fetchVaultLocked(): Promise<boolean | null> {
@@ -1355,8 +1384,10 @@ function repositionInlineUi(): void {
     if (menuIframe && menuActiveIcon?.field.isConnected) {
         positionMenuNearField(menuIframe, menuActiveIcon.field);
     }
-    if (generatorIframe && generatorActiveIcon?.field.isConnected) {
-        positionGeneratorNearField(generatorIframe, generatorActiveIcon.field);
+    // Nothing tracks a field that autofill doesn't detect.
+    if (generatorField && !isVisible(generatorField)) closeGenerator();
+    if (generatorIframe && generatorField?.isConnected) {
+        positionGeneratorNearField(generatorIframe, generatorField);
     }
 }
 

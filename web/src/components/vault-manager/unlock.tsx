@@ -115,7 +115,7 @@ function useUnlockController({
             },
         },
     });
-    const { handleSubmit, reset: resetForm, setFocus, getValues } = form;
+    const { handleSubmit, reset: resetForm, getValues } = form;
 
     const editForm = useForm<EditVaultFormSchemaType>({
         resolver: zodResolver(editVaultFormSchema),
@@ -256,9 +256,7 @@ function useUnlockController({
                 setSelectedVault(vaults[0]!.DBIndex?.toString() ?? "UNKNOWN");
             }
         }
-        setFocus("Secret");
-        // setSelectedVault/setFocus are stable for the lifetime of this hook;
-        // we only want to re-run vault initialization when the vault list changes.
+        // Depending on setSelectedVault would clear the password on every render.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [vaults]);
 
@@ -462,6 +460,7 @@ const SecretField: React.FC<{ ctrl: Controller; id: string }> = ({
             <FormInput
                 id={id}
                 type="password"
+                autoFocus
                 placeholder={
                     ctrl.useRecovery
                         ? "Optional when using recovery"

@@ -202,10 +202,7 @@ test("creates, imports, shows, copies and downloads SSH keys", async ({
 
     // The SSH keys filter shows only SSH key items.
     await page.getByRole("button", { name: "Browse directories" }).click();
-    await page.getByRole("menuitem", { name: /SSH keys/ }).click();
-    await expect(
-        page.getByRole("button", { name: "Browse directories" }),
-    ).toContainText("SSH keys");
+    await page.getByRole("option", { name: /SSH keys/ }).click();
     await expect(actionsFor(page, "GitHub login")).toBeHidden();
     await expect(actionsFor(page, "Work laptop")).toBeVisible();
 

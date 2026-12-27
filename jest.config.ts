@@ -1,6 +1,15 @@
+import { availableParallelism } from "node:os";
 import type { JestConfigWithTsJest } from "ts-jest";
 
+const cpus = availableParallelism();
+const watchMode = process.argv.some(
+    (arg, i, args) =>
+        /^--watch(?:All|-all)?(?:=true)?$/.test(arg) && args[i + 1] !== "false",
+);
+const defaultWorkers = watchMode ? Math.floor(cpus / 2) : cpus - 1;
+
 const jestConfig: JestConfigWithTsJest = {
+    maxWorkers: Math.min(8, Math.max(1, defaultWorkers)),
     testEnvironment: "jsdom",
     // Mobile has its own Jest configuration, aliases, and native mocks.
     testPathIgnorePatterns: ["/node_modules/", "/extension/e2e/", "/web/e2e/", "<rootDir>/mobile/"],

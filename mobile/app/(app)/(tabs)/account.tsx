@@ -853,7 +853,6 @@ export default function AccountScreen() {
                                         : undefined
                                 }
                                 refreshing={accountSummaryProps.refreshing}
-                                onMessage={accountSummaryProps.onMessage}
                                 onContinue={(tier, trial) =>
                                     void pay(tier, {
                                         trialEligible:
@@ -884,19 +883,21 @@ export default function AccountScreen() {
 
                 {bound && cloudOn && !hasSession ? (
                     <View style={{ marginTop: 12, gap: 12 }}>
-                        <InlineNotice
-                            tone={busy ? "loading" : "warning"}
-                            message={
-                                busy
-                                    ? t`Reconnecting to Online Services…`
-                                    : authStatus.status === "FAILED"
-                                      ? authStatus.statusDescription
-                                      : t`Online Services needs reconnection.`
-                            }
-                        />
+                        {!busy ? (
+                            <InlineNotice
+                                tone="warning"
+                                message={
+                                    authStatus.status === "FAILED"
+                                        ? authStatus.statusDescription
+                                        : t`Online Services needs reconnection.`
+                                }
+                            />
+                        ) : null}
                         <Button
                             variant="outline"
                             loading={busy}
+                            loadingLabel={t`Reconnecting to Online Services…`}
+                            textClassName="shrink text-center"
                             onPress={() => void handleRefresh()}
                         >
                             {t({

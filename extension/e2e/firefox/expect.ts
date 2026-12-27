@@ -100,6 +100,7 @@ export function expectFirefoxLocator(locator: FirefoxLocator) {
                     state.value !== null
                         ? state.value === ""
                         : normalize(state.text) === "",
+                toBeFocused: (state) => state.focused,
                 toBeInViewport: (state) => state.inViewport,
             };
         const stateAssertions = Object.fromEntries(

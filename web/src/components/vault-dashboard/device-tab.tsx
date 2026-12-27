@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { WebRTCStatus } from "@cryptex-industries/vault-core/synchronization-utils";
+import { LinkedDevices } from "@cryptex-industries/vault-core/vault-utils/vault";
 import { Button } from "@/components/ui/button";
 import {
     Tooltip,
@@ -341,6 +342,8 @@ export function DevicesPanel({
             (r) => r.localDevice?.ID === local.ID,
         );
         const custom = isCustomSignaling(local);
+        const online = LinkedDevices.isUsingOnlineServices(local);
+        const emptyServerLabel = online ? "Online Services" : "None";
         const connected =
             controls.statuses[local.ID]?.webRTCStatus ===
             WebRTCStatus.Connected;
@@ -368,7 +371,7 @@ export function DevicesPanel({
                         relationship was not found in the latest account data.
                     </p>
                 )}
-                {!custom && !map.topologyVerified && (
+                {online && !map.topologyVerified && (
                     <p className="text-xs text-muted-foreground">
                         Account relationship could not be verified.
                     </p>
@@ -431,7 +434,7 @@ export function DevicesPanel({
                                               )?.Host ??
                                               "Configuration unavailable",
                                       ).join(", ")
-                                    : "Online Services"
+                                    : emptyServerLabel
                             }
                         />
                         <Field
@@ -445,7 +448,7 @@ export function DevicesPanel({
                                               )?.Host ??
                                               "Configuration unavailable",
                                       ).join(", ")
-                                    : "Online Services"
+                                    : emptyServerLabel
                             }
                         />
                     </dl>
@@ -467,17 +470,20 @@ export function DevicesPanel({
         const relationship = map.relationships.find(
             (r) => r.localDevice?.ID === local.ID,
         );
-        const custom = isCustomSignaling(local);
+        const online = LinkedDevices.isUsingOnlineServices(local);
         const confirmedMissing =
-            !custom && map.topologyVerified && !!relationship?.missingOnServer;
+            online && map.topologyVerified && !relationship?.recordedOnServer;
         const canCleanup =
-            !custom && (confirmedMissing || failedUnlinks.has(local.ID));
+            online && (confirmedMissing || failedUnlinks.has(local.ID));
         const unlinkUnverified =
-            !custom &&
-            (!map.topologyVerified || !relationship?.recordedOnServer);
-        const unlinkDescription = custom
-            ? "Remove this direct sync link from this vault's Linked Devices list."
-            : "Remove this sync relationship from Online Services and its entry from this vault's Linked Devices list. Keep the device's account registration.";
+            confirmedMissing ||
+            (!isCustomSignaling(local) && !map.topologyVerified);
+        const unlinkDescription = online
+            ? "Remove this sync relationship from Online Services and its entry from this vault's Linked Devices list. Keep the device's account registration."
+            : "Remove this direct sync link from this vault's Linked Devices list.";
+        const unlinkLabel = online
+            ? "Unlink devices"
+            : "Unlink from this vault";
         return (
             <div key={local.ID} className="space-y-2">
                 {node && node.localDevices.length > 1 && (
@@ -503,9 +509,7 @@ export function DevicesPanel({
                                             description:
                                                 unlinkDescription +
                                                 " Vault contents already stored on either device will remain.",
-                                            label: custom
-                                                ? "Unlink from this vault"
-                                                : "Unlink devices",
+                                            label: unlinkLabel,
                                             action: async () => {
                                                 try {
                                                     await controls.onUnlink(
@@ -524,7 +528,7 @@ export function DevicesPanel({
                                                         },
                                                     );
                                                 } catch (error) {
-                                                    if (!custom) {
+                                                    if (online) {
                                                         setFailedUnlinks(
                                                             (previous) =>
                                                                 new Set(
@@ -539,9 +543,7 @@ export function DevicesPanel({
                                         })
                                     }
                                 >
-                                    {custom
-                                        ? "Unlink from this vault"
-                                        : "Unlink devices"}
+                                    {unlinkLabel}
                                 </Button>
                             </span>
                         </TooltipTrigger>

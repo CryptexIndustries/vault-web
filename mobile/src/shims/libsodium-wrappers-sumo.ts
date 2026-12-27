@@ -3,7 +3,7 @@
  * - Argon2id / scrypt / random: Quick Crypto (native OpenSSL)
  * - secretstream: sodium-javascript (pure JS, wire-compatible)
  */
-import { argon2Sync, randomBytes, scryptSync } from "react-native-quick-crypto";
+import { argon2, randomBytes, scryptSync } from "react-native-quick-crypto";
 // CommonJS pure-JS secretstream (sodium-native API shape)
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const sj = require("sodium-javascript") as {
@@ -49,15 +49,17 @@ export const ready = Promise.resolve();
 export const crypto_pwhash_ALG_ARGON2ID13 = 2;
 export const crypto_pwhash_SALTBYTES = 16;
 
-// Only the byte-input/output API used by vault-core is supported here.
-export function crypto_pwhash(
+// Each invitation uses 256 MiB. Run one derivation at a time on a native worker.
+let pendingHash = Promise.resolve();
+
+export async function crypto_pwhash(
     keyLength: number,
     password: Uint8Array,
     salt: Uint8Array,
     opsLimit: number,
     memLimit: number,
     algorithm: number,
-): Uint8Array {
+): Promise<Uint8Array> {
     if (
         algorithm !== crypto_pwhash_ALG_ARGON2ID13 ||
         salt.byteLength !== crypto_pwhash_SALTBYTES ||
@@ -68,19 +70,32 @@ export function crypto_pwhash(
     ) {
         throw new RangeError("Invalid Argon2id parameters");
     }
-    // Match libsodium: Argon2 v1.3, one lane, memory bytes rounded down to KiB.
-    // Quick Crypto validates the remaining Argon2 bounds before native allocation.
-    const result = argon2Sync("argon2id", {
-        message: password,
-        nonce: salt,
+    // Callers can wipe their inputs before a queued job starts.
+    const params = {
+        message: new Uint8Array(password),
+        nonce: new Uint8Array(salt),
         parallelism: 1,
         tagLength: keyLength,
         memory: Math.floor(memLimit / 1024),
         passes: opsLimit,
         version: 0x13,
-    });
-    // Keep Uint8Array semantics, including copying .slice(), without a key copy.
-    return new Uint8Array(result.buffer, result.byteOffset, result.byteLength);
+    };
+    const derive = () =>
+        new Promise<Uint8Array>((resolve, reject) => {
+            argon2("argon2id", params, (error, key) => {
+                if (error) return reject(error);
+                // Preserve Uint8Array.slice() semantics without copying the key.
+                resolve(
+                    new Uint8Array(key.buffer, key.byteOffset, key.byteLength),
+                );
+            });
+        });
+    const result = pendingHash.then(derive);
+    const clear = () => {
+        params.message.fill(0);
+    };
+    pendingHash = result.then(clear, clear);
+    return result;
 }
 
 export function crypto_pwhash_scryptsalsa208sha256_ll(

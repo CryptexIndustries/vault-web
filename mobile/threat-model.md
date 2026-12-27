@@ -701,8 +701,9 @@ Residual risks are MOB-T09 to MOB-T12. iOS, not Cryptex, decides which page or a
 
 #### MOB-T07: attacker-selected KDF costs
 
-- **Risk statement:** A crafted restored envelope can supply excessive Argon2id memory or operation counts. Unlock performs synchronous native derivation before ciphertext authentication, which can freeze or terminate the application.
-- **Required response:** Enforce minimum and device-appropriate maximum KDF parameters before persistence and before derivation. Cover legacy formats. Reject unsupported values without silently lowering an existing vault's cost and move permitted expensive work off the UI thread.
+- **Risk statement:** A crafted restored envelope can supply excessive Argon2id memory or operation counts. A single derivation can exhaust memory or delay subsequent unlocks.
+- **Existing controls:** The mobile app runs one Argon2id derivation at a time on a native background thread.
+- **Required response:** Enforce minimum and device-appropriate maximum KDF parameters before persistence and before derivation. Cover legacy formats. Reject unsupported values without silently lowering an existing vault's cost.
 - **Verification:** Boundary tests must reject negative, fractional, overflow, multi-gigabyte, and excessive-pass configurations before calling the KDF.
 - **Owner:** Milivoj Bošnjak (8l4cksmith).
 - **Source anchors:** `packages/vault-core/src/vault-utils/encryption.ts`, `packages/vault-core/src/vault-utils/envelope-encryption.ts`, `mobile/src/shims/libsodium-wrappers-sumo.ts`.

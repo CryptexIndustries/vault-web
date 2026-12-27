@@ -48,23 +48,21 @@ Memory-backed. Cleared on browser shutdown, `Lock`, system idle, or explicit
 | `SESSION_DEK:{n}`            | `session-dek-store.ts`               | Raw vault DEK (base64); `TRUSTED_CONTEXTS`                   |
 | `OS_SESSION`                 | `online-services-session-storage.ts` | JWT, expiry, deviceId, privateKeyJWK                         |
 | `PENDING_SAVE`               | `autofill-router.ts`                 | Captured login incl. password (5 min TTL)                    |
-| `DRAFT_SAVE`                 | `credential-draft-store.ts`          | In-flight credential form draft (mode, form data, stashedAt) |
+| `DRAFT_SAVE`                 | `credential-draft-store.ts`          | Credential drafts with original values for each edited field |
 | `SECURITY_BACKUP_JOB:{id}`   | `security-backup-job.ts`             | Non-secret status for a post-security-change backup job      |
 | `LATEST_SECURITY_BACKUP_JOB` | `security-backup-job.ts`             | Latest security backup job id                                |
 
 `UV` is the highest-sensitivity session key: all credential secrets while
 unlocked.
 
-`DRAFT_SAVE` is the in-flight credential form draft: SW-owned and session-scoped.
-While the popup's form is open and dirty, the popup stashes the current form
-values here 500 ms after the last change; on the next popup open the SW
-validates the draft against the live unlocked vault (stale edit drafts — the
-credential was deleted or its version changed while the popup was closed — are
-dropped) and re-presents the form pre-filled. The draft is cleared on
-successful save, explicit discard, vault lock / idle lock, and browser
-shutdown. The draft stores the form data exactly as typed and may be
-incomplete (e.g. password filled, name empty) - completeness is validated
-only at submit time.
+The popup saves a draft to `DRAFT_SAVE` 500 ms after the last edit and checks
+required fields on submit. For existing items, the draft keeps the opening
+revision and the original values of edited fields, including passwords.
+When the popup reopens, the worker can tell which fields changed elsewhere.
+If the item was deleted, the user can save the draft as a new item.
+
+Saving or discarding a draft clears it. Switching vaults, locking the vault
+or closing the browser clears all drafts.
 
 ## `chrome.storage.local`
 

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
-import { ok } from "neverthrow";
+import { err, ok } from "neverthrow";
 
 import {
     Directory,
@@ -172,6 +172,7 @@ describe("mergeReceivedVaultContents", () => {
         jest.mocked(persistVaultMutation).mockImplementation(
             async (_kind, mutate) => {
                 const mutation = await mutate(current);
+                if ("error" in mutation) return err(mutation.error);
                 persisted = mutation.vault;
                 return ok(mutation.result);
             },

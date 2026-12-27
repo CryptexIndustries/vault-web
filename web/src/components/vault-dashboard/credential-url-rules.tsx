@@ -22,6 +22,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 
 const MODE_LABELS: Record<CredentialURLMatchMode, string> = {
     [CredentialURLMatchMode.ExactHost]: "Exact host",
@@ -101,7 +102,10 @@ export function CredentialURLRulesEditor({
                             id="credential-primary-url"
                             placeholder="https://example.com"
                             {...register("URL")}
-                            className="pl-10"
+                            className={cn(
+                                "pl-10",
+                                errors.URL && "border-destructive",
+                            )}
                         />
                     </div>
                     <Controller
@@ -161,6 +165,9 @@ export function CredentialURLRulesEditor({
                                 id={`credential-additional-url-${index}`}
                                 placeholder="https://app.example.com"
                                 {...register(`AdditionalURLs.${index}.URL`)}
+                                className={cn(
+                                    fieldError && "border-destructive",
+                                )}
                             />
                             <Controller
                                 control={control}

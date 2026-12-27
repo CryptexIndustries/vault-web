@@ -2,6 +2,12 @@
 
 Each `relay-server-vX.Y.Z` release and the Relay tab of the changelog page show that version's section.
 
+## 0.1.1 - 2026-12-27
+
+### Changed
+
+- Rebuilt the relay with Go 1.26.12 and updated cryptography and system libraries.
+
 ## 0.1.0 - 2026-10-22
 
 ### Added

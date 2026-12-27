@@ -63,11 +63,26 @@ let mockConfirm: { promise: Promise<void>; resolve: () => void } = {
 };
 const mockSnackbar = jest.fn();
 const mockReplace = jest.fn();
+let mockAppStateChange: ((state: string) => void) | undefined;
+let mockCameraGranted = true;
+const mockRequestPermission = jest.fn(async () => ({
+    granted: mockCameraGranted,
+}));
 jest.mock("react-native", () => ({
     ActivityIndicator: "ActivityIndicator",
     View: "View",
     Platform: { OS: "android", constants: {} },
-    AppState: { currentState: "active" },
+    AppState: {
+        currentState: "active",
+        addEventListener(event: string, listener: typeof mockAppStateChange) {
+            if (event === "change") mockAppStateChange = listener;
+            return {
+                remove() {
+                    mockAppStateChange = undefined;
+                },
+            };
+        },
+    },
 }));
 jest.mock("expo-router", () => ({
     router: {
@@ -77,10 +92,25 @@ jest.mock("expo-router", () => ({
     },
 }));
 jest.mock("expo-router/react-navigation", () => ({ useIsFocused: () => true }));
-jest.mock("expo-camera", () => ({
-    CameraView: "CameraView",
-    useCameraPermissions: () => [{ granted: true }, jest.fn()],
-}));
+jest.mock("expo-camera", () => {
+    const { useCallback, useState } =
+        jest.requireActual<typeof import("react")>("react");
+    return {
+        CameraView: "CameraView",
+        useCameraPermissions() {
+            const [granted, setGranted] = useState(mockCameraGranted);
+            const getPermission = useCallback(async () => {
+                setGranted(mockCameraGranted);
+                return { granted: mockCameraGranted };
+            }, []);
+            return [
+                { granted, status: granted ? "granted" : "denied" },
+                mockRequestPermission,
+                getPermission,
+            ];
+        },
+    };
+});
 jest.mock("lucide-react-native", () => ({ QrCode: "QrCode" }));
 jest.mock("@/components/unlocked/unlocked-ui", () => ({
     UnlockedButton: "Button",
@@ -192,7 +222,7 @@ function held<T>() {
     const promise = new Promise<T>((r) => (resolve = r));
     return { promise, resolve };
 }
-async function setup() {
+async function mountScanner() {
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
     mockSnackbar.mockClear();
     mockReplace.mockClear();
@@ -256,6 +286,9 @@ async function setup() {
         );
     });
     await settle();
+}
+async function setup() {
+    await mountScanner();
     await act(async () =>
         renderer!.root
             .findByType("CameraView" as never)
@@ -271,11 +304,23 @@ async function setup() {
 afterEach(async () => {
     await act(async () => renderer?.unmount());
     renderer = undefined;
+    mockCameraGranted = true;
 });
 const button = (text: string) =>
     renderer!.root
         .findAllByType("Button" as never)
         .find((n) => n.props.children === text);
+
+it("resumes scanning after camera access is granted in Settings", async () => {
+    mockCameraGranted = false;
+    await mountScanner();
+    expect(renderer!.root.findAllByType("CameraView" as never)).toHaveLength(0);
+    await act(async () => mockAppStateChange?.("background"));
+    mockCameraGranted = true;
+    await act(async () => mockAppStateChange?.("active"));
+    expect(renderer!.root.findAllByType("CameraView" as never)).toHaveLength(1);
+    expect(mockRequestPermission).toHaveBeenCalledTimes(1);
+});
 
 describe("pairing finishes only once this phone serves the agent", () => {
     it("offers a retry when the agent cache write fails, and finishes once it succeeds", async () => {

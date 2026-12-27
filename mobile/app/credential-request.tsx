@@ -925,17 +925,19 @@ export default function CredentialRequestScreen() {
             request &&
             view === "editor" &&
             editorPurpose === "captured" &&
+            unlocked &&
             isAutofillSaveRequest(request) &&
-            saveCandidates.length > 1 &&
             editorCredentialId === undefined
         ) {
-            setView("save-choice");
+            if (saveCandidates.length > 1) setView("save-choice");
+            else setEditorCredentialId(saveCandidates[0]?.ID ?? null);
         }
     }, [
         editorCredentialId,
         editorPurpose,
         request,
-        saveCandidates.length,
+        saveCandidates,
+        unlocked,
         view,
     ]);
 

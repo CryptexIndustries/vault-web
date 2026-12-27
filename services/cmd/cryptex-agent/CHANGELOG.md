@@ -2,6 +2,12 @@
 
 Each `cryptex-agent-vX.Y.Z` release and the SSH agent tab of the changelog page show that version's section.
 
+## 0.2.1 - 2026-12-27
+
+### Changed
+
+- Updated the agent's cryptography and system libraries. The Linux packages now use Go 1.26.12.
+
 ## 0.2.0 - 2026-11-09
 
 ### Added

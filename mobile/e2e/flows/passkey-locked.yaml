@@ -17,8 +17,7 @@ name: Android passkey locked-vault assertion
 - tapOn: Lock vault
 - assertVisible: Unlock vault
 - openLink: http://localhost:43110/passkeys
-- assertVisible: Deterministic passkey fixture
-- tapOn: Use account A
+- runScript: { file: chrome.js, env: { STEP: Use account A } }
 - assertVisible: Unlock ${CRYPTEX_APP_NAME}
 - tapOn: Unlock ${CRYPTEX_APP_NAME}
 - assertVisible: Unlock vault
@@ -30,5 +29,5 @@ name: Android passkey locked-vault assertion
       id: unlock-vault
 - assertVisible: Fixture User A
 - tapOn: Fixture User A
-- assertVisible: Authenticated account A
+- runScript: { file: chrome.js, env: { STEP: Authenticated account A } }
 - pressKey: back

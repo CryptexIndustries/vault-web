@@ -96,7 +96,8 @@ name: Device and connection sheets, map legend and tab navigation
       id: device-link-information
 - assertVisible: Created
 - assertVisible: Relationship ID
-- assertVisible: e2e-sync-.*
+- copyTextFrom: e2e-sync-.*
+- evalScript: ${output.syncId = maestro.copiedText}
 - tapOn:
       id: device-unlink
 - assertVisible:

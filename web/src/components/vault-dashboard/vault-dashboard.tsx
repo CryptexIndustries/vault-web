@@ -14,13 +14,12 @@ import {
     Vault,
     VaultCredential,
     calculateTOTP,
-    createCredential,
+    type CredentialRevision,
+    credentialConflictReview,
     createDirectory,
     Directory,
-    deleteDirectory,
     deleteCredential,
     moveCredentialsToDirectory,
-    updateCredentialFromForm,
     updateDirectory,
 } from "@cryptex-industries/vault-core/vault-utils/vault";
 import type { CredentialFormSchemaType } from "@cryptex-industries/vault-core/vault-utils/vault";
@@ -36,7 +35,8 @@ import { PasswordGeneratorDialog } from "@/components/ui/password-generator";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import {
-    linkedDevicesAtom,
+    vaultGet,
+    vaultStore,
     onlineServicesAuthConnectionStatusAtom,
     onlineServicesAuthenticationStatus,
     onlineServicesDataAtom,
@@ -56,7 +56,11 @@ import {
     webrtcLog,
 } from "@/utils/logging";
 import { MISSING_VAULT_SECRET_ERROR } from "@/utils/vault-session";
-import { persistVaultMutation } from "@/utils/vault-mutations";
+import {
+    persistCredential,
+    persistDirectoryDeletion,
+    persistVaultMutation,
+} from "@/utils/vault-mutations";
 import {
     useVaultAutoLock,
     type VaultAutoLockReason,
@@ -79,7 +83,8 @@ import {
 } from "@/components/share/share-dialog";
 import { SharedLinksView } from "@/components/share/shared-links-view";
 import { useWebShareBackend } from "@/app_lib/share-links";
-import { CredentialsList, SSH_KEYS_FILTER } from "./credentials-list";
+import { CredentialsList } from "./credentials-list";
+import { SSH_KEYS_FILTER, resolveDirectoryFilter } from "./directory-bar";
 import {
     DeviceSidebar,
     DeviceConfigurationDialog,
@@ -101,6 +106,7 @@ import { useDeviceActions } from "./use-device-actions";
 import { trpcReact } from "@/utils/trpc";
 import type { DeviceControls } from "./device-controls";
 import {
+    canKeepDeviceConnection,
     shouldAutoReconnectAfterWebRTCStatus,
     useSyncConnectionController,
 } from "./sync-controller";
@@ -176,21 +182,12 @@ function buildDeviceConnectionStatuses(
 ) {
     return devices.reduce<Record<string, DeviceConnectionStatus>>(
         (statuses, device) => {
-            const previousStatus = previousStatuses[device.ID];
-            statuses[device.ID] = {
-                signalingServerStatus:
-                    previousStatus?.signalingServerStatus ??
-                    syncConnectionController.getSignalingStatus(
-                        device.SignalingServerID,
-                    ),
-                webRTCStatus:
-                    previousStatus?.webRTCStatus ??
-                    syncConnectionController.getWebRTCStatus(device.ID),
-                lastSync:
-                    getDeviceLastSyncDate(device) ??
-                    previousStatus?.lastSync ??
-                    null,
-            };
+            const live = getDeviceConnectionStatus(
+                device,
+                syncConnectionController,
+            );
+            live.lastSync ??= previousStatuses[device.ID]?.lastSync ?? null;
+            statuses[device.ID] = live;
             return statuses;
         },
         {},
@@ -198,9 +195,11 @@ function buildDeviceConnectionStatuses(
 }
 
 function useDeviceConnectionLifecycle(
-    devices: LinkedDevice[],
+    links: LinkedDevices,
     syncConnectionController: SyncConnectionController,
 ) {
+    const devices = links.Devices;
+    const { SignalingServers, STUNServers, TURNServers } = links;
     const [deviceConnectionStatuses, setDeviceConnectionStatuses] = useState<
         Record<string, DeviceConnectionStatus>
     >(() => buildDeviceConnectionStatuses(devices, syncConnectionController));
@@ -216,7 +215,7 @@ function useDeviceConnectionLifecycle(
     }, [devices, syncConnectionController]);
 
     useEffect(() => {
-        const timeoutIDs: ReturnType<typeof setTimeout>[] = [];
+        const timeoutIDs = new Map<string, ReturnType<typeof setTimeout>>();
         const signalingHandlerIDs: Array<{
             serverID: string;
             handlerID: string;
@@ -269,6 +268,17 @@ function useDeviceConnectionLifecycle(
                 }
             };
 
+            const scheduleDisconnect = () => {
+                if (!device.SyncTimeout) return;
+                const period = Math.abs(device.SyncTimeoutPeriod) * 1000;
+                timeoutIDs.set(
+                    device.ID,
+                    setTimeout(() => {
+                        void syncConnectionController.disconnectDevice(device);
+                    }, period),
+                );
+            };
+
             const syncWebRTCEventHandler = (event: WebRTCEventDataPayload) => {
                 webrtcLog.debug("Received sync WebRTC event", {
                     deviceId: device.ID,
@@ -313,31 +323,9 @@ function useDeviceConnectionLifecycle(
                         webRTCStatus: event.connectionState,
                     });
 
-                    if (
-                        device.SyncTimeout &&
-                        event.connectionState === WebRTCStatus.Connected
-                    ) {
-                        const period =
-                            Math.abs(device.SyncTimeoutPeriod) * 1000;
-                        webrtcLog.debug("Sync timeout scheduled", {
-                            deviceId: device.ID,
-                            deviceName: device.Name,
-                            timeoutMs: period,
-                        });
-                        const timeoutID = setTimeout(() => {
-                            void syncConnectionController.disconnectDevice(
-                                device,
-                            );
-                            webrtcLog.info(
-                                "Sync timeout expired, disconnecting device",
-                                {
-                                    deviceId: device.ID,
-                                    deviceName: device.Name,
-                                    timeoutMs: period,
-                                },
-                            );
-                        }, period);
-                        timeoutIDs.push(timeoutID);
+                    clearTimeout(timeoutIDs.get(device.ID));
+                    if (event.connectionState === WebRTCStatus.Connected) {
+                        scheduleDisconnect();
                     } else if (
                         shouldAutoReconnectAfterWebRTCStatus(
                             device,
@@ -378,7 +366,12 @@ function useDeviceConnectionLifecycle(
                 syncWebRTCEventHandler,
             );
 
-            if (device.AutoConnect) {
+            if (
+                syncConnectionController.getWebRTCStatus(device.ID) ===
+                WebRTCStatus.Connected
+            ) {
+                scheduleDisconnect();
+            } else if (device.AutoConnect) {
                 void syncConnectionController.connectDevice(device.ID);
             }
         });
@@ -401,15 +394,26 @@ function useDeviceConnectionLifecycle(
                 );
             });
 
+            // Adding a device replaces the list without closing the other connections.
+            const servers = { SignalingServers, STUNServers, TURNServers };
+            const nextLinks = vaultGet().LinkedDevices;
             devices.forEach((device) => {
                 syncConnectionController.removeSyncWebRTCHandler(device.ID);
-                void syncConnectionController.disconnectDevice(device);
+                if (!canKeepDeviceConnection(device, servers, nextLinks)) {
+                    void syncConnectionController.disconnectDevice(device);
+                }
             });
 
-            timeoutIDs.forEach(clearTimeout);
+            timeoutIDs.forEach((timer) => clearTimeout(timer));
             clearInterval(lastSyncRefreshIntervalID);
         };
-    }, [devices, syncConnectionController]);
+    }, [
+        devices,
+        SignalingServers,
+        STUNServers,
+        TURNServers,
+        syncConnectionController,
+    ]);
 
     return deviceConnectionStatuses;
 }
@@ -442,16 +446,14 @@ export function VaultDashboard({
     const unlockedVaultMetadata = useAtomValue(unlockedVaultMetadataAtom);
     const vaultAutoLockTimeoutMs = useAtomValue(vaultAutoLockTimeoutAtom);
     const vaultCredentials = useAtomValue(vaultCredentialsAtom);
-    const linkedDevices = useAtomValue(linkedDevicesAtom);
+    const linkedDevices = unlockedVault.LinkedDevices.Devices;
     const setUnlockedVaultMetadata = useSetAtom(unlockedVaultMetadataAtom);
     const setUnlockedVault = useSetAtom(unlockedVaultWriteOnlyAtom);
-    // const setLinkedDevices = useSetAtom(linkedDevicesAtom);
     const unlockedVaultName = unlockedVaultMetadata?.Name?.trim() || "Vault";
     const unlockedVaultDescription = unlockedVaultMetadata?.Description?.trim();
 
     const allCredentials = vaultCredentials.filter((c) => !c.Deleted);
     const cloudServicesEnabled = isCloudServicesEnabled();
-    // const devices = linkedDevices;
     const vaultSignalingConfig: VaultSignalingConfig = {
         stunServers: unlockedVault.LinkedDevices.STUNServers,
         turnServers: unlockedVault.LinkedDevices.TURNServers,
@@ -480,8 +482,11 @@ export function VaultDashboard({
     const [shareTarget, setShareTarget] = useState<ShareDialogTarget | null>(
         null,
     );
-    const [selectedDirectoryID, setSelectedDirectoryID] =
-        useState<string>("all");
+    const [directoryFilter, setSelectedDirectoryID] = useState("all");
+    const selectedDirectoryID = resolveDirectoryFilter(
+        directoryFilter,
+        unlockedVault.Directories,
+    );
     const [editingCredential, setEditingCredential] =
         useState<VaultCredential | null>(null);
     const [newItemType, setNewItemType] = useState<ItemType>(
@@ -577,12 +582,12 @@ export function VaultDashboard({
         analyzedAt: securityAnalysisAnalyzedAt,
         refresh: refreshSecurityAnalysis,
     } = useSecurityAnalysis(
-        vaultCredentials,
+        unlockedVault.Credentials,
         dashboardView === "security-report",
     );
 
     const deviceConnectionStatuses = useDeviceConnectionLifecycle(
-        linkedDevices,
+        unlockedVault.LinkedDevices,
         syncConnectionController,
     );
 
@@ -611,7 +616,7 @@ export function VaultDashboard({
     );
 
     const handleEditCredential = useCallback((credential: VaultCredential) => {
-        setEditingCredential(credential);
+        setEditingCredential(Object.assign(new VaultCredential(), credential));
         setIsEditDrawerOpen(true);
     }, []);
 
@@ -648,51 +653,33 @@ export function VaultDashboard({
     );
 
     const handleSaveCredential = useCallback(
-        async (form: CredentialFormSchemaType) => {
+        async (
+            form: CredentialFormSchemaType,
+            revision: CredentialRevision | null,
+        ) => {
             const toastId = toast.loading("Saving vault...");
 
-            const mutationResult = await persistVaultMutation(
-                "credential.upsert",
-                async (currentVault) => {
-                    const updatedVault = Object.assign(
-                        new Vault(),
-                        currentVault,
-                    );
-                    updatedVault.Credentials = [...currentVault.Credentials];
-
-                    const existingIndex = form.ID
-                        ? updatedVault.Credentials.findIndex(
-                              (credential) =>
-                                  credential.ID === form.ID &&
-                                  !credential.Deleted,
-                          )
-                        : -1;
-                    if (form.ID && existingIndex < 0) {
-                        throw new Error("Credential is no longer available");
-                    }
-                    const existingCredential =
-                        existingIndex >= 0
-                            ? updatedVault.Credentials[existingIndex]
-                            : undefined;
-                    const savedCredential = existingCredential
-                        ? await updateCredentialFromForm(
-                              existingCredential,
-                              form,
-                          )
-                        : await createCredential(form);
-
-                    if (existingIndex >= 0) {
-                        updatedVault.Credentials[existingIndex] =
-                            savedCredential;
-                    } else {
-                        updatedVault.Credentials.push(savedCredential);
-                    }
-
-                    return { vault: updatedVault, result: savedCredential };
-                },
+            const mutationResult = await persistCredential(
+                form,
+                revision,
+                !!editingCredential && !revision,
             );
-
             if (mutationResult.isErr()) {
+                if (
+                    editingCredential &&
+                    (mutationResult.error === "CREDENTIAL_CHANGED" ||
+                        mutationResult.error === "CREDENTIAL_DELETED")
+                ) {
+                    toast.dismiss(toastId);
+                    const current = vaultStore
+                        .get(vaultCredentialsAtom)
+                        .find((item) => item.ID === form.ID);
+                    return credentialConflictReview(editingCredential, current);
+                }
+                if (mutationResult.error === "DIRECTORY_NOT_FOUND") {
+                    toast.dismiss(toastId);
+                    return mutationResult.error;
+                }
                 if (mutationResult.error === "VAULT_DEK_NOT_FOUND") {
                     toast.error(
                         "Failed to save vault. Vault encryption secret is missing.",
@@ -726,7 +713,7 @@ export function VaultDashboard({
             });
             return true;
         },
-        [selectedCredential],
+        [editingCredential, selectedCredential],
     );
 
     const saveDirectoryChange = useCallback(
@@ -807,61 +794,32 @@ export function VaultDashboard({
     );
 
     const handleDeleteDirectory = useCallback(
-        async (directoryID: string) => {
+        (directoryID: string) => {
             const directory = unlockedVault.Directories.find(
                 (entry) => entry.ID === directoryID && !entry.Deleted,
             );
             if (!directory) return;
-            const count = allCredentials.filter(
-                (credential) => credential.DirectoryID === directoryID,
-            ).length;
             showWarningDialogFnRef.current?.(
-                `Delete “${directory.Name}” and ${count} credential${count === 1 ? "" : "s"}? This permanently deletes every credential in the directory.`,
+                `Delete "${directory.Name}"? Its credentials will appear in Root.`,
                 async () => {
-                    const mutationResult = await persistVaultMutation(
-                        "directory.delete",
-                        async (currentVault) => {
-                            const updatedVault = Object.assign(
-                                new Vault(),
-                                currentVault,
-                                {
-                                    Directories: currentVault.Directories.map(
-                                        (entry) =>
-                                            Object.assign(
-                                                new Directory(),
-                                                entry,
-                                            ),
-                                    ),
-                                    Credentials: currentVault.Credentials.map(
-                                        (currentCredential) =>
-                                            Object.assign(
-                                                new VaultCredential(),
-                                                currentCredential,
-                                            ),
-                                    ),
-                                },
-                            );
-                            await deleteDirectory(
-                                updatedVault.Directories,
-                                updatedVault.Credentials,
-                                directoryID,
-                            );
-                            return { vault: updatedVault, result: undefined };
-                        },
-                    );
+                    const mutationResult =
+                        await persistDirectoryDeletion(directory);
                     if (mutationResult.isErr()) {
-                        throw new Error(
-                            "Failed to save directory and credential deletion",
+                        toast.error(
+                            mutationResult.error === "DIRECTORY_CHANGED"
+                                ? "This directory changed. Review it before deleting."
+                                : "Failed to delete the directory.",
                         );
+                        return;
                     }
-                    toast.success("Directory and credentials deleted.");
+                    toast.success("Directory deleted.");
                     setSelectedDirectoryID("all");
                 },
                 () => undefined,
                 "Delete directory",
             );
         },
-        [allCredentials, unlockedVault.Directories],
+        [unlockedVault.Directories],
     );
 
     const handleMoveCredentials = useCallback(
@@ -869,6 +827,10 @@ export function VaultDashboard({
             const mutationResult = await persistVaultMutation(
                 "credentials.move",
                 async (currentVault) => {
+                    const found = currentVault.Credentials.some(
+                        (c) => !c.Deleted && credentialIDs.includes(c.ID),
+                    );
+                    if (!found) throw new Error("Credentials not found");
                     const updatedVault = Object.assign(
                         new Vault(),
                         currentVault,
@@ -894,7 +856,9 @@ export function VaultDashboard({
             if (mutationResult.isErr()) {
                 throw new Error("Failed to save credential move");
             }
-            toast.success("Credentials moved.");
+            toast.success(
+                `Credential${credentialIDs.length === 1 ? "" : "s"} moved.`,
+            );
         },
         [],
     );
@@ -1561,11 +1525,11 @@ export function VaultDashboard({
     ]);
 
     useEffect(() => {
-        const isTypingElement = (target: EventTarget | null) => {
+        const handlesKeyboardInput = (target: EventTarget | null) => {
             if (!(target instanceof HTMLElement)) return false;
             return Boolean(
                 target.closest(
-                    'input, textarea, select, [contenteditable="true"], [role="textbox"]',
+                    'input, textarea, select, [contenteditable="true"], [role="textbox"], [role="menu"]',
                 ),
             );
         };
@@ -1590,7 +1554,7 @@ export function VaultDashboard({
                 shareTarget !== null;
             if (hasBlockingOverlay) return;
 
-            if (isTypingElement(event.target)) return;
+            if (handlesKeyboardInput(event.target)) return;
 
             if (event.key === "?") {
                 event.preventDefault();
@@ -1600,6 +1564,13 @@ export function VaultDashboard({
             }
 
             if (isKeyboardShortcutsOpen) return;
+
+            // Holding Escape to close a dialog must not also clear the selection.
+            if (event.key === "Escape" && !event.repeat) {
+                handleCloseDetail();
+                clearPendingKeySequence();
+                return;
+            }
 
             if (event.key === "/") {
                 event.preventDefault();
@@ -1659,6 +1630,7 @@ export function VaultDashboard({
         clearPendingKeySequence,
         dashboardView,
         filteredCredentials.length,
+        handleCloseDetail,
         isAccountDialogOpen,
         isEditDrawerOpen,
         isKeyboardShortcutsOpen,
@@ -1832,6 +1804,7 @@ export function VaultDashboard({
                 ) : (
                     <>
                         <CredentialsList
+                            vaultIndex={unlockedVaultMetadata?.DBIndex}
                             credentials={credentials}
                             selectedId={selectedCredential?.ID || null}
                             onSelect={handleSelectCredential}
@@ -1841,6 +1814,8 @@ export function VaultDashboard({
                             onCopyPassword={handleCopyPassword}
                             onCopyTOTP={handleCopyTOTP}
                             onOpenUrl={handleOpenCredentialUrl}
+                            onEdit={handleEditCredential}
+                            onShare={handleShareCredential}
                             onDeleteCredential={handleDeleteCredential}
                             directories={unlockedVault.Directories}
                             credentialCounts={credentialCounts}

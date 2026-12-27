@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Linking, View } from "react-native";
-import { t as translate } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 
+import { InlineNotice } from "@/components/inline-notice";
 import {
     UnlockedButton as Button,
     UnlockedText as Text,
@@ -18,12 +18,10 @@ import { currentPriceList } from "../../../../web/src/lib/price-lists";
 import { MembershipBenefits } from "./membership-benefits";
 import { PaymentStatus } from "./payment-status";
 import { BillingIntervalSelector } from "./billing-interval-selector";
-import type { FeedbackAction } from "@/components/snackbar";
 
 export type MembershipUpgradeProps = {
     canUpgrade: boolean;
     refreshing: boolean;
-    onMessage: (message: string, recovery?: FeedbackAction) => void;
     onContinue: (tier: CheckoutTier, trial: boolean) => void;
     /** Signup: Continue sets up the account and kit before payment. */
     setup?: boolean;
@@ -35,7 +33,6 @@ export type MembershipUpgradeProps = {
 export function MembershipUpgrade({
     canUpgrade,
     refreshing,
-    onMessage,
     onContinue,
     setup = false,
     offerTrial,
@@ -51,6 +48,7 @@ export function MembershipUpgrade({
     const selectedPlan = plans?.find((plan) => plan.tier === tier);
     const [pricesUnavailable, setPricesUnavailable] = useState(false);
     const [reload, setReload] = useState(0);
+    const retryPrices = () => setReload((value) => value + 1);
     useEffect(() => {
         if (!storeBuild) return;
         let current = true;
@@ -61,24 +59,12 @@ export function MembershipUpgrade({
                 if (current) setPlans(value);
             })
             .catch(() => {
-                if (!current) return;
-                setPricesUnavailable(true);
-                onMessage(
-                    appStore
-                        ? translate`Could not load App Store prices. Please try again.`
-                        : translate`Could not load Google Play prices. Please try again.`,
-                    {
-                        label: translate`Retry prices`,
-                        onPress: () => {
-                            if (current) setReload((value) => value + 1);
-                        },
-                    },
-                );
+                if (current) setPricesUnavailable(true);
             });
         return () => {
             current = false;
         };
-    }, [storeBuild, appStore, onMessage, reload, trialEligible]);
+    }, [storeBuild, reload, trialEligible]);
     const savings = (
         Number(currentPriceList.monthly.price) * 12 -
         Number(currentPriceList.yearly.price)
@@ -139,6 +125,24 @@ export function MembershipUpgrade({
                 }
             />
             <View style={{ gap: 9 }}>
+                {pricesUnavailable ? (
+                    <InlineNotice
+                        tone="error"
+                        message={
+                            appStore
+                                ? t`Could not load App Store prices. Please try again.`
+                                : t`Could not load Google Play prices. Please try again.`
+                        }
+                        action={
+                            setup
+                                ? {
+                                      label: t`Retry prices`,
+                                      onPress: retryPrices,
+                                  }
+                                : undefined
+                        }
+                    />
+                ) : null}
                 <Button
                     disabled={
                         refreshing ||
@@ -147,7 +151,7 @@ export function MembershipUpgrade({
                     }
                     onPress={() =>
                         storeBuild && !setup && pricesUnavailable
-                            ? setReload((value) => value + 1)
+                            ? retryPrices()
                             : onContinue(tier, trial)
                     }
                 >

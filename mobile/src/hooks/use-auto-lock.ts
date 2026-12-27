@@ -67,7 +67,7 @@ export function useAutoLock(
 
     const minutesRef = useRef(getCachedAutoLockMinutes());
     const lastInteractionAtRef = useRef(getVaultLastInteractionAt());
-    const appStateRef = useRef<AppStateStatus>(AppState.currentState);
+    const appStateRef = useRef(AppState.currentState);
     const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const lockingRef = useRef(false);
     const mountedRef = useRef(true);

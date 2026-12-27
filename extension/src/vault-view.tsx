@@ -6,10 +6,17 @@ import {
     CredentialFormSchemaType,
     VaultCredential,
 } from "@cryptex-industries/vault-core/vault-utils/vault";
-import { credentialMatchesPageUrl } from "@cryptex-industries/vault-core/credential-url";
+import {
+    credentialMatchesPageUrl,
+    normalizeCredentialUrl,
+} from "@cryptex-industries/vault-core/credential-url";
 import { sshPublicKeyLine } from "@cryptex-industries/vault-core/vault-utils/ssh-key-info";
+import { CredentialConflictDialog } from "@/components/vault-dashboard/credential-conflict-dialog";
 import { CredentialDetail } from "@/components/vault-dashboard/credential-detail";
-import { CredentialSearch } from "@/components/vault-dashboard/credential-search";
+import {
+    CredentialSearch,
+    nameCollator,
+} from "@/components/vault-dashboard/credential-search";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
     Copy,
@@ -27,9 +34,8 @@ import {
     Link2,
     Key,
     FileKey,
-    Folder,
-    FolderRoot,
-    LayoutList,
+    ArrowDownAZ,
+    ArrowDownZA,
     Loader2,
     LockKeyhole,
     MoreHorizontal,
@@ -37,7 +43,6 @@ import {
     PlusCircle,
     RefreshCw,
     Search,
-    Settings2,
     Shield,
     Trash2,
     User,
@@ -57,13 +62,18 @@ import {
     ActivePageOrigin,
     CreateDirectoryRequest,
     CredentialDraft,
+    CredentialDraftMode,
+    CredentialDraftSSHKeySource,
     DeleteDirectoryRequest,
     GetActivePageOriginResponse,
     GetCredentialDraftResponse,
     LiteCredential,
     MessageType,
+    MoveCredentialRequest,
     SaveCredentialDraftRequest,
+    type SessionVault,
     SyncSetLastSyncRequest,
+    UNLOCKED_VAULT_KEY,
     UpdateDirectoryRequest,
 } from "./types/sw-messaging";
 import {
@@ -73,6 +83,8 @@ import {
 
 // Shadcn UI Components
 import { SyncConnectionController } from "@cryptex-industries/vault-core/synchronization";
+import { syncRecordRevision } from "@cryptex-industries/vault-core/sync-operations";
+import { connectedAgentsFromTransport } from "@cryptex-industries/vault-core/vault-utils/connected-agents";
 import { createVaultOperations } from "./vault-operations";
 import { Button } from "@/components/ui/button";
 import {
@@ -93,6 +105,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+    Popover,
+    PopoverContent,
+    PopoverTrigger,
+} from "@/components/ui/popover";
 import {
     Select,
     SelectContent,
@@ -115,17 +132,27 @@ import {
     WarningDialog,
     WarningDialogShowFn,
 } from "@/components/dialog/warning";
-import { CredentialConstants, TOTPConstants } from "@/utils/consts";
+import {
+    CredentialConstants,
+    TOTPConstants,
+    directoryPinsKey,
+} from "@/utils/consts";
 import { CredentialURLRulesEditor } from "@/components/vault-dashboard/credential-url-rules";
 import {
     DirectoryEditorDialog,
-    DirectoryManagerDialog,
     DirectoryPicker,
+    MoveToDirectoryDialog,
 } from "@/components/vault-dashboard/directory-dialogs";
+import {
+    DirectoryBar,
+    SSH_KEYS_FILTER,
+    resolveDirectoryFilter,
+} from "@/components/vault-dashboard/directory-bar";
 import { CredentialListIcon } from "./components/credential-list-icon";
 import {
     type CredentialListActions,
     PopupCredentialList,
+    PopupCredentialMenu,
 } from "./components/popup-credential-list";
 import { SSHKeyEditor } from "./components/ssh-key-editor";
 import { PopupPasswordGeneratorDialog } from "./components/popup-password-generator-dialog";
@@ -151,6 +178,7 @@ import {
 import { credentialMatchesSearch } from "./utils/credential-search";
 
 type VaultViewProps = {
+    vaultIndex: number | undefined;
     lockVaultFn: () => void;
     openFullPageFn?: () => void;
     serverPublicKey: {
@@ -160,12 +188,53 @@ type VaultViewProps = {
     onStaleKeyError: () => Promise<Result<void, string>>;
 };
 
-type CredentialFormMode = "create" | "edit" | null;
+const AUTO_SYNC_KEY = "syncAutomatically";
 
-let GlobalSyncConnectionController: SyncConnectionController | null = null;
+function sessionRevision(vault: SessionVault) {
+    return syncRecordRevision({
+        ...vault,
+        ConnectedAgents: connectedAgentsFromTransport(vault.ConnectedAgents),
+    });
+}
 
-/** Delay after the last dirty form change before the draft is stashed. */
 const DRAFT_DEBOUNCE_MS = 500;
+
+function originalFields(
+    opened: Vault.CredentialDraftFormSchemaType | undefined,
+    form: CredentialFormSchemaType,
+) {
+    if (!opened) return;
+    return Object.fromEntries(
+        Vault.changedCredentialFields(opened, form).map((field) => [
+            field,
+            opened[field] ?? null,
+        ]),
+    );
+}
+
+async function writeDraft(
+    type: MessageType.SaveCredentialDraft | MessageType.ClearCredentialDraft,
+    payload: object,
+) {
+    const res = await sendEncryptedEnvelopeToSW<
+        { ok: true } | { ok: false; error: string }
+    >(type, payload).catch((error: unknown) => ({ ok: false as const, error }));
+    const result = res.ok ? res.payload : res;
+    if (result.ok) return true;
+    if (type === MessageType.ClearCredentialDraft) {
+        uiLog.debug("Failed to clear credential draft", {
+            error: result.error,
+        });
+    } else {
+        uiLog.debug("Failed to save credential draft", {
+            error: result.error,
+        });
+        toast.error(
+            "Could not save your draft. Copy your edits before closing.",
+        );
+    }
+    return false;
+}
 
 const TagBox: React.FC<{
     value: string | undefined;
@@ -366,8 +435,8 @@ const formatStatusLabel = (status: string) =>
 const ConnectionStatusIndicator: React.FC<{
     signaling: SynchronizationUtils.SignalingStatus;
     webrtc: SynchronizationUtils.WebRTCStatus;
-}> = ({ signaling, webrtc }) => {
-    const [detailsOpen, setDetailsOpen] = useState(false);
+    automaticSync: boolean;
+}> = ({ signaling, webrtc, automaticSync }) => {
     const webrtcDisplay = getWebRTCDisplayStatus(webrtc);
     const signalingDisplay = getSignalingDisplayStatus(
         signaling,
@@ -391,17 +460,13 @@ const ConnectionStatusIndicator: React.FC<{
     };
 
     return (
-        <DropdownMenu
-            open={detailsOpen}
-            onOpenChange={setDetailsOpen}
-            modal={false}
-        >
-            <DropdownMenuTrigger asChild>
+        <Popover>
+            <PopoverTrigger asChild>
                 <Button
                     variant="ghost"
                     size="sm"
-                    className="h-6 px-2 py-0 hover:bg-muted/50"
-                    onMouseEnter={() => setDetailsOpen(true)}
+                    className="h-8 px-1 py-0 hover:bg-muted/50 [&_svg]:size-3"
+                    aria-label={`${overall.label}. Connection details`}
                 >
                     <span
                         className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${toneClasses[overall.tone]}`}
@@ -410,14 +475,14 @@ const ConnectionStatusIndicator: React.FC<{
                             className={`h-1.5 w-1.5 rounded-full ${dotClasses[overall.tone]}`}
                         />
                         {overall.label}
+                        <ChevronDown />
                     </span>
                 </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
+            </PopoverTrigger>
+            <PopoverContent
+                aria-label="Connection details"
                 align="end"
-                className="w-52 p-3"
-                onMouseEnter={() => setDetailsOpen(true)}
-                onMouseLeave={() => setDetailsOpen(false)}
+                className="w-60 p-3"
             >
                 <div className="space-y-2">
                     <div className="text-xs font-semibold text-foreground">
@@ -440,15 +505,50 @@ const ConnectionStatusIndicator: React.FC<{
                         </span>
                     </div>
                 </div>
-            </DropdownMenuContent>
-        </DropdownMenu>
+                <Separator className="my-3" />
+                <div className="flex items-center justify-between">
+                    <Label
+                        className="cursor-pointer text-xs"
+                        htmlFor="automatic-sync"
+                    >
+                        Sync automatically
+                    </Label>
+                    <Switch
+                        id="automatic-sync"
+                        checked={automaticSync}
+                        onCheckedChange={(enabled) => {
+                            void chrome.storage.local
+                                .set({ [AUTO_SYNC_KEY]: enabled })
+                                .catch(() =>
+                                    toast.error(
+                                        "Could not save your sync preference.",
+                                    ),
+                                );
+                        }}
+                    />
+                </div>
+            </PopoverContent>
+        </Popover>
     );
 };
 
 // Module-level so the worker logs it has fetched survive dialog reopening.
 const extensionLogSource = createExtensionLogSource();
 
+async function loadFullCredential(
+    id: string,
+): Promise<Result<VaultCredential, string>> {
+    const response = await sendEncryptedEnvelopeToSW<
+        { ok: true; credential: VaultCredential } | { ok: false; error: string }
+    >(MessageType.GetCredential, { id }).catch(() => null);
+    const result = response?.ok ? response.payload : response;
+    if (result?.ok && !result.credential.Deleted) return ok(result.credential);
+    vaultLog.error("Failed to load credential");
+    return err("FAILED_TO_REQUEST_CREDENTIAL");
+}
+
 const VaultView: React.FC<VaultViewProps> = ({
+    vaultIndex,
     lockVaultFn,
     openFullPageFn,
     serverPublicKey,
@@ -458,34 +558,49 @@ const VaultView: React.FC<VaultViewProps> = ({
     const [directories, setDirectories] = useState<VaultUtilTypes.Directory[]>(
         [],
     );
-    const [selectedDirectoryID, setSelectedDirectoryID] = useState<
-        "all" | string
-    >("all");
-    const [showSSHKeysOnly, setShowSSHKeysOnly] = useState(false);
+    const [directoriesLoaded, setDirectoriesLoaded] = useState(false);
+    const [directoryFilter, setSelectedDirectoryID] = useState("all");
+    const selectedDirectoryID = resolveDirectoryFilter(
+        directoryFilter,
+        directories,
+    );
+    const showSSHKeysOnly = selectedDirectoryID === SSH_KEYS_FILTER;
+    const [descending, setDescending] = useState(false);
+    const SortIcon = descending ? ArrowDownZA : ArrowDownAZ;
     const [credentialFormMode, setCredentialFormMode] =
-        useState<CredentialFormMode>(null);
-    const [editingCredential, setEditingCredential] =
-        useState<VaultCredential | null>(null);
+        useState<CredentialDraftMode | null>(null);
+    const [opened, setOpened] = useState<{
+        revision: Vault.CredentialRevision;
+        form: Vault.CredentialDraftFormSchemaType;
+    } | null>(null);
+    const openedRevision = opened?.revision ?? null;
+    const [editConflict, setEditConflict] =
+        useState<Vault.CredentialConflictReview | null>(null);
+    const [missingDirectoryID, setMissingDirectoryID] = useState<string | null>(
+        null,
+    );
     const [restoredDraft, setRestoredDraft] = useState<CredentialDraft | null>(
         null,
     );
-    const draftSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
-        null,
+    const lastDraftId = useRef<Promise<string | null>>(Promise.resolve(null));
+    const pendingDraftId = useRef<string | null>(null);
+    const draftSaveTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
+        undefined,
     );
     const [selectedCredential, setSelectedCredential] =
         useState<VaultCredential | null>(null);
 
     // Modal states
-    const [credentialModalOpen, setCredentialModalOpen] = useState(false);
-    // Live mirror of the form modal's open state so async draft work can
-    // check it without capturing a stale render-time value.
+    const credentialModalOpen = credentialFormMode !== null;
     const formModalOpenRef = useRef(credentialModalOpen);
     useEffect(() => {
         formModalOpenRef.current = credentialModalOpen;
-    });
+    }, [credentialModalOpen]);
     const [showPasswordGenerator, setShowPasswordGenerator] = useState(false);
     const [showBackupCenter, setShowBackupCenter] = useState(false);
     const [showVaultSecurity, setShowVaultSecurity] = useState(false);
+    const [moveTarget, setMoveTarget] = useState<LiteCredential | null>(null);
+    const [moveDialogOpen, setMoveDialogOpen] = useState(false);
     const [shareTarget, setShareTarget] = useState<ShareDialogTarget | null>(
         null,
     );
@@ -495,7 +610,7 @@ const VaultView: React.FC<VaultViewProps> = ({
     const share = useExtensionShareBackend();
     const shareReloadRef = useRef(share.reload);
     shareReloadRef.current = share.reload;
-    const shareCredentialNames = useMemo(
+    const credentialNames = useMemo(
         () =>
             new Map(
                 credentials.map((credential) => [
@@ -505,8 +620,13 @@ const VaultView: React.FC<VaultViewProps> = ({
             ),
         [credentials],
     );
+    useEffect(() => {
+        if (selectedCredential && !credentialNames.has(selectedCredential.ID)) {
+            setSelectedCredential(null);
+        }
+    }, [credentialNames, selectedCredential]);
+
     const [directoryEditorOpen, setDirectoryEditorOpen] = useState(false);
-    const [directoryManagerOpen, setDirectoryManagerOpen] = useState(false);
     const [editingDirectory, setEditingDirectory] =
         useState<Vault.Directory | null>(null);
     const [directoryEditorContext, setDirectoryEditorContext] = useState<
@@ -517,7 +637,11 @@ const VaultView: React.FC<VaultViewProps> = ({
     const [isCreating, setIsCreating] = useState(false);
     const [isUpdating, setIsUpdating] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
-    const [isRefreshing, setIsRefreshing] = useState(false);
+    const [refreshingList, setRefreshingList] = useState(false);
+    const [loadingEdit, setLoadingEdit] = useState(false);
+    const [openingID, setOpeningID] = useState<string | null>(null);
+    const loadingCredential = loadingEdit || openingID !== null;
+    const isRefreshing = refreshingList || loadingCredential;
     const [sshKeyEditorBusy, setSSHKeyEditorBusy] = useState(false);
 
     const [searchQuery, setSearchQuery] = useState("");
@@ -544,23 +668,26 @@ const VaultView: React.FC<VaultViewProps> = ({
             SynchronizationUtils.WebRTCStatus.Disconnected,
         );
     const [lastSync, setLastSync] = useState<Date | null>(null);
+    const connected =
+        webRTCStatus === SynchronizationUtils.WebRTCStatus.Connected;
+    const [syncing, setSyncing] = useState(false);
+    const [automaticSync, setAutomaticSync] = useState(true);
+    const syncControllerRef = useRef<SyncConnectionController | null>(null);
     const linkedDevicesRef = useRef<VaultUtilTypes.LinkedDevice[]>([]);
 
     const showLogInspectorFnRef = useRef<(() => void) | null>(null);
     const showWarningDialogFnRef = useRef<WarningDialogShowFn>(() => {
         // No-op
     });
-    const refreshCredentialsRef = useRef<
-        (() => Promise<Result<void, string>>) | null
-    >(null);
 
     // Form management
     const {
         handleSubmit,
         register,
         control,
-        formState: { errors, isSubmitting, isDirty },
+        formState: { errors, isSubmitting, isSubmitted, isDirty },
         reset,
+        setFocus,
         setValue,
         getValues,
         watch,
@@ -602,90 +729,124 @@ const VaultView: React.FC<VaultViewProps> = ({
     const isPasskeyOnly = watchedType === VaultUtilTypes.ItemType.Passkey;
     const isSSHKey = watchedType === VaultUtilTypes.ItemType.SSHKey;
 
-    // Debounced capture of the in-flight form into the SW draft stash:
-    // every form change restarts the timer, so the value lands in session
-    // storage 500 ms after the last change while the form is open/dirty.
-    // The watch callback subscribes without re-rendering this component.
-    useEffect(() => {
-        const clearDraftSaveTimer = () => {
-            if (draftSaveTimerRef.current) {
-                clearTimeout(draftSaveTimerRef.current);
-                draftSaveTimerRef.current = null;
-            }
-        };
-        clearDraftSaveTimer();
+    const saveCredentialDraft = useCallback(
+        (
+            mode: CredentialDraftMode,
+            sshKeySource?: CredentialDraftSSHKeySource,
+        ) => {
+            const form = sshKeySource
+                ? { ...getValues(), SSHKey: null }
+                : getValues();
+            const payload: SaveCredentialDraftRequest = {
+                mode,
+                openedRevision,
+                original: originalFields(opened?.form, form),
+                form,
+                sshKeySource,
+            };
+            const queuedDraftId = lastDraftId.current.then(
+                async (previousId) => {
+                    // Skip edits superseded or undone while a save was pending.
+                    if (lastDraftId.current !== queuedDraftId)
+                        return previousId;
+                    const draftId = crypto.randomUUID();
+                    pendingDraftId.current = draftId;
+                    const saved = await writeDraft(
+                        MessageType.SaveCredentialDraft,
+                        {
+                            ...payload,
+                            draftId,
+                            previousId,
+                            vaultDbIndex: vaultIndex,
+                        },
+                    );
+                    if (pendingDraftId.current === draftId)
+                        pendingDraftId.current = null;
+                    return saved ? draftId : previousId;
+                },
+            );
+            lastDraftId.current = queuedDraftId;
+            return queuedDraftId;
+        },
+        [opened, openedRevision, getValues, vaultIndex],
+    );
 
-        if (
-            !credentialModalOpen ||
-            credentialFormMode === null ||
-            !isDirty ||
-            isSubmitting ||
-            isCreating ||
-            isUpdating
-        ) {
+    const clearDraft = useCallback(() => {
+        // A failed save can leave the previous draft in storage.
+        void lastDraftId.current.then((draftId) => {
+            if (draftId)
+                void writeDraft(MessageType.ClearCredentialDraft, { draftId });
+        });
+        // The popup can close before the worker replies to an autosave.
+        const draftId = pendingDraftId.current;
+        if (!draftId) return;
+        void writeDraft(MessageType.ClearCredentialDraft, { draftId });
+        // Keep the ID so the next save replaces the draft if clearing failed.
+        lastDraftId.current = Promise.resolve(draftId);
+        pendingDraftId.current = null;
+    }, []);
+
+    // Undoing a change to the restored value still needs to update the draft.
+    const hasUnsavedChanges =
+        isDirty || restoredDraft !== null || credentialFormMode === "copy";
+    const savingCredential = isSubmitting || isCreating || isUpdating;
+    useEffect(() => {
+        if (!credentialFormMode || savingCredential) return;
+        if (!hasUnsavedChanges) {
+            clearDraft();
             return;
         }
 
         const scheduleDraftSave = () => {
-            clearDraftSaveTimer();
+            clearTimeout(draftSaveTimerRef.current);
             draftSaveTimerRef.current = setTimeout(() => {
-                void (async () => {
-                    const payload: SaveCredentialDraftRequest = {
-                        mode: credentialFormMode,
-                        form: getValues(),
-                    };
-                    if (credentialFormMode === "edit" && editingCredential) {
-                        payload.credentialId = editingCredential.ID;
-                    }
-                    const res = await sendEncryptedEnvelopeToSW<
-                        { ok: true } | { ok: false; error: string }
-                    >(MessageType.SaveCredentialDraft, payload);
-                    if (!res.ok) {
-                        uiLog.debug("Failed to stash credential draft", {
-                            error: res.error,
-                        });
-                        return;
-                    }
-                    if (!res.payload.ok) {
-                        uiLog.debug("Failed to stash credential draft", {
-                            error: res.payload.error,
-                        });
-                    }
-                })();
+                void saveCredentialDraft(credentialFormMode);
             }, DRAFT_DEBOUNCE_MS);
         };
-        scheduleDraftSave();
+        // A restored draft can change while a save is pending.
+        if (!restoredDraft || isSubmitted) scheduleDraftSave();
         const subscription = watch(scheduleDraftSave);
 
         return () => {
             subscription.unsubscribe();
-            clearDraftSaveTimer();
+            clearTimeout(draftSaveTimerRef.current);
         };
     }, [
         watch,
-        isDirty,
-        isSubmitting,
-        isCreating,
-        isUpdating,
+        hasUnsavedChanges,
+        restoredDraft,
+        isSubmitted,
+        savingCredential,
         credentialFormMode,
-        credentialModalOpen,
-        editingCredential,
-        getValues,
+        saveCredentialDraft,
+        clearDraft,
     ]);
     const currentSiteUrl = currentSiteContext?.url ?? null;
     const currentSiteHost = currentSiteContext?.host ?? null;
 
     const filteredCredentials = useMemo(
         () =>
-            credentials.filter(
-                (cred) =>
-                    (selectedDirectoryID === "all" ||
-                        cred.directoryId === selectedDirectoryID) &&
-                    (!showSSHKeysOnly ||
-                        cred.type === VaultUtilTypes.ItemType.SSHKey) &&
-                    credentialMatchesSearch(cred, searchQuery),
-            ),
-        [credentials, selectedDirectoryID, showSSHKeysOnly, searchQuery],
+            credentials
+                .filter(
+                    (cred) =>
+                        (selectedDirectoryID === "all" ||
+                            (showSSHKeysOnly
+                                ? cred.type === VaultUtilTypes.ItemType.SSHKey
+                                : cred.directoryId === selectedDirectoryID)) &&
+                        credentialMatchesSearch(cred, searchQuery),
+                )
+                .sort(
+                    (a, b) =>
+                        (descending ? -1 : 1) *
+                        nameCollator.compare(a.name, b.name),
+                ),
+        [
+            credentials,
+            selectedDirectoryID,
+            showSSHKeysOnly,
+            searchQuery,
+            descending,
+        ],
     );
 
     // SSH keys are never offered for a site.
@@ -709,45 +870,23 @@ const VaultView: React.FC<VaultViewProps> = ({
     );
 
     const sortedDirectories = useMemo(
-        () =>
-            Vault.sortDirectories(
-                directories.filter((directory) => !directory.Deleted),
-            ),
+        () => Vault.sortDirectories(directories),
         [directories],
     );
-    const { credentialCounts, sshKeyCount } = useMemo(() => {
-        const counts: Record<string, number> = { all: 0, root: 0 };
-        let sshKeys = 0;
+    const credentialCounts = useMemo(() => {
+        const counts: Record<string, number> = {
+            all: credentials.length,
+            root: 0,
+            [SSH_KEYS_FILTER]: 0,
+        };
         for (const credential of credentials) {
-            counts.all = (counts.all ?? 0) + 1;
             const key = credential.directoryId || "root";
             counts[key] = (counts[key] ?? 0) + 1;
-            if (credential.type === VaultUtilTypes.ItemType.SSHKey) sshKeys++;
+            if (credential.type === VaultUtilTypes.ItemType.SSHKey)
+                counts[SSH_KEYS_FILTER]++;
         }
-        return { credentialCounts: counts, sshKeyCount: sshKeys };
+        return counts;
     }, [credentials]);
-    const selectedDirectory = directories.find(
-        (directory) => directory.ID === selectedDirectoryID,
-    );
-    const selectedDirectoryLabel = showSSHKeysOnly
-        ? "SSH keys"
-        : selectedDirectoryID === "all"
-          ? "All credentials"
-          : selectedDirectoryID === ""
-            ? "Root"
-            : (selectedDirectory?.Name ?? "All credentials");
-    const selectedDirectoryCount = showSSHKeysOnly
-        ? sshKeyCount
-        : selectedDirectoryID === "all"
-          ? (credentialCounts.all ?? 0)
-          : selectedDirectoryID === ""
-            ? (credentialCounts.root ?? 0)
-            : (credentialCounts[selectedDirectoryID] ?? 0);
-
-    const selectDirectoryView = (directoryID: "all" | string) => {
-        setShowSSHKeysOnly(false);
-        setSelectedDirectoryID(directoryID);
-    };
 
     const requestActivePageOrigin = useCallback(async () => {
         // A toolbar click normally exposes Tab.url through activeTab. Keep this
@@ -884,70 +1023,35 @@ const VaultView: React.FC<VaultViewProps> = ({
         return `${Math.floor(diffInMinutes / 1440)}d ago`;
     };
 
-    // SW-stashed credential form draft: the SW owns the stash in session
-    // storage; these helpers only talk to it.
-    const clearCredentialDraftRemote = useCallback(async (): Promise<void> => {
-        const res = await sendEncryptedEnvelopeToSW<
-            { ok: true } | { ok: false; error: string }
-        >(MessageType.ClearCredentialDraft, null);
-        if (!res.ok) {
-            uiLog.debug("Failed to clear stashed credential draft", {
-                error: res.error,
-            });
-            return;
-        }
-        if (!res.payload.ok) {
-            uiLog.debug("Failed to clear stashed credential draft", {
-                error: res.payload.error,
-            });
-        }
-    }, []);
+    const clearDraftAndClose = () => {
+        clearDraft();
+        closeCredentialForm();
+    };
 
-    /**
-     * Chrome can close the popup when a file picker opens, so the popup's file
-     * buttons stash the form and continue in a full-page tab, which reopens it
-     * on "Use an existing key". The draft never holds the pasted key or the
-     * passphrase, so the files are chosen again in the tab.
-     */
+    // Chrome can close the popup when a file picker opens. Continue in a tab.
     const handOffSSHKeyImport = async (openFullPage: () => void) => {
-        if (draftSaveTimerRef.current) {
-            clearTimeout(draftSaveTimerRef.current);
-            draftSaveTimerRef.current = null;
-        }
-        const payload: SaveCredentialDraftRequest = {
-            mode: "create",
-            form: { ...getValues(), SSHKey: null },
-            sshKeySource: "import",
-        };
-        const res = await sendEncryptedEnvelopeToSW<
-            { ok: true } | { ok: false; error: string }
-        >(MessageType.SaveCredentialDraft, payload);
-        const error = !res.ok
-            ? res.error
-            : !res.payload.ok && res.payload.error;
-        if (error) {
-            uiLog.warn(
-                "Failed to stash the SSH key form before opening a tab",
-                {
-                    error,
-                },
-            );
-        }
+        clearTimeout(draftSaveTimerRef.current);
+        const previousId = await lastDraftId.current;
+        const draftId = await saveCredentialDraft("create", "import");
+        if (!draftId || draftId === previousId) return;
         openFullPage();
     };
 
-    /** Opens the form pre-filled from a stashed draft (popup re-presentation). */
     const applyDraft = useCallback(
-        (draft: CredentialDraft) => {
+        (draft: NonNullable<GetCredentialDraftResponse["draft"]>) => {
+            lastDraftId.current = Promise.resolve(draft.draftId);
             setCredentialFormMode(draft.mode);
-            setEditingCredential(
-                draft.mode === "edit" && draft.credentialId
-                    ? ({ ID: draft.credentialId } as VaultCredential)
+            setOpened(
+                draft.openedRevision
+                    ? {
+                          revision: draft.openedRevision,
+                          form: { ...draft.form, ...draft.original },
+                      }
                     : null,
             );
+            setEditConflict(draft.conflict);
             setShowFormPassword(false);
             setRevealedCustomFieldIds({});
-            setCredentialModalOpen(true);
             const { TOTP } = draft.form;
             reset({
                 ...draft.form,
@@ -959,229 +1063,13 @@ const VaultView: React.FC<VaultViewProps> = ({
                 },
             });
 
+            setMissingDirectoryID(
+                draft.directoryMissing ? draft.form.DirectoryID : null,
+            );
             setRestoredDraft(draft);
         },
         [reset],
     );
-
-    // Credential CRUD operations
-    const createCredential = async (formData: CredentialFormSchemaType) => {
-        if (!serverPublicKey) {
-            vaultLog.error(
-                "CREDENTIAL_CREATE_FAILED: No server public key available for encrypted messaging",
-            );
-            return err("NO_PUBLIC_KEY_AVAILABLE");
-        }
-
-        const successFn = () => {
-            setIsCreating(false);
-
-            // Refresh credentials list
-            refreshCredentials();
-            setCredentialModalOpen(false);
-            setCredentialFormMode(null);
-            reset();
-            // The stash was consumed by the save (also covers the STALE_KEY
-            // retry path, which re-runs successFn).
-            void clearCredentialDraftRemote();
-        };
-
-        setIsCreating(true);
-
-        const res = await _createCredential(formData);
-
-        if (res.isOk()) {
-            successFn();
-            return ok();
-        }
-
-        if (res.error === "STALE_KEY") {
-            const refreshKeyResult = await onStaleKeyError();
-            if (refreshKeyResult.isErr()) {
-                vaultLog.error(
-                    "Failed to create credential, tried to refresh public key but failed: " +
-                        refreshKeyResult.error,
-                );
-                return err("FAILED_TO_CREATE_CREDENTIAL_STALE_KEY");
-            }
-
-            const resRetry = await _createCredential(formData);
-            if (resRetry.isErr()) {
-                vaultLog.error(
-                    "Failed to create credential after retrying: " +
-                        resRetry.error,
-                );
-            } else {
-                successFn();
-                return ok();
-            }
-        } else {
-            vaultLog.error("Failed to create credential", res.error);
-        }
-
-        setIsCreating(false);
-
-        return err("FAILED_TO_CREATE_CREDENTIAL");
-    };
-
-    const _createCredential = async (formData: CredentialFormSchemaType) => {
-        if (!serverPublicKey) return err("NO_PUBLIC_KEY_AVAILABLE");
-
-        const envelope = await createPopupEnvelope(
-            MessageType.CreateCredential,
-            { form: formData },
-            serverPublicKey,
-        );
-
-        const res = await sendEnvelope(envelope);
-        if (isEncryptedEnvelope(res)) {
-            const decryptedPayload = await decryptResponseEnvelope<
-                | { ok: true; credential: LiteCredential }
-                | { ok: false; error: string }
-            >(res, envelope.requestId);
-            if (!decryptedPayload?.ok || !decryptedPayload?.payload) {
-                if (!decryptedPayload?.ok) {
-                    return err(
-                        "ENVELOPE_FAILED_DECRYPTION: " +
-                            decryptedPayload?.error,
-                    );
-                }
-                return err("ENVELOPE_PAYLOAD_NULL");
-            }
-
-            if (!decryptedPayload.payload.ok) {
-                return err(
-                    "CREDENTIAL_CREATE_FAILED: " +
-                        decryptedPayload.payload.error,
-                );
-            }
-
-            return ok();
-        }
-
-        if (!res.payload?.ok && res.payload?.code === "STALE_KEY") {
-            return err("STALE_KEY");
-        }
-
-        return err("UNKNOWN_NON_ENCRYPTED_ENVELOPE");
-    };
-
-    const updateCredential = async (
-        id: string,
-        formData: CredentialFormSchemaType,
-    ) => {
-        if (!serverPublicKey) {
-            vaultLog.error(
-                "CREDENTIAL_UPDATE_FAILED: No server public key available for encrypted messaging",
-            );
-            return err("NO_PUBLIC_KEY_AVAILABLE");
-        }
-
-        const successFn = async () => {
-            setIsUpdating(false);
-
-            // Refresh credentials list
-            await refreshCredentials();
-
-            // Reload selected credential to reflect new data in detail pane
-            if (selectedCredential?.ID === id) {
-                const reloaded = await loadFullCredential(id);
-                if (reloaded.isOk()) {
-                    setSelectedCredential(reloaded.value);
-                }
-            }
-
-            setCredentialModalOpen(false);
-            setCredentialFormMode(null);
-            setEditingCredential(null);
-            reset();
-            // The stash was consumed by the save (also covers the STALE_KEY
-            // retry path, which re-runs successFn).
-            void clearCredentialDraftRemote();
-        };
-
-        setIsUpdating(true);
-
-        const res = await _updateCredential(id, formData);
-
-        if (res.isOk()) {
-            await successFn();
-            return ok();
-        }
-
-        if (res.error === "STALE_KEY") {
-            const refreshKeyResult = await onStaleKeyError();
-            if (refreshKeyResult.isErr()) {
-                vaultLog.error(
-                    "Failed to update credential, tried to refresh public key but failed: " +
-                        refreshKeyResult.error,
-                );
-                return err("FAILED_TO_UPDATE_CREDENTIAL_STALE_KEY");
-            }
-
-            const resRetry = await _updateCredential(id, formData);
-            if (resRetry.isErr()) {
-                vaultLog.error(
-                    "Failed to update credential after retrying: " +
-                        resRetry.error,
-                );
-            } else {
-                await successFn();
-                return ok();
-            }
-        } else {
-            vaultLog.error("Failed to update credential: " + res.error);
-        }
-
-        setIsUpdating(false);
-
-        return err("FAILED_TO_UPDATE_CREDENTIAL");
-    };
-
-    const _updateCredential = async (
-        id: string,
-        formData: CredentialFormSchemaType,
-    ) => {
-        if (!serverPublicKey) return err("NO_PUBLIC_KEY_AVAILABLE");
-
-        const envelope = await createPopupEnvelope(
-            MessageType.UpdateCredential,
-            { id, form: formData },
-            serverPublicKey,
-        );
-
-        const res = await sendEnvelope(envelope);
-
-        if (isEncryptedEnvelope(res)) {
-            const decryptedPayload = await decryptResponseEnvelope<
-                { ok: true } | { ok: false; error: string }
-            >(res, envelope.requestId);
-            if (!decryptedPayload?.ok || !decryptedPayload?.payload) {
-                if (!decryptedPayload?.ok) {
-                    return err(
-                        "ENVELOPE_FAILED_DECRYPTION: " +
-                            decryptedPayload?.error,
-                    );
-                }
-                return err("ENVELOPE_PAYLOAD_NULL");
-            }
-
-            if (!decryptedPayload.payload.ok) {
-                return err(
-                    "CREDENTIAL_UPDATE_FAILED: " +
-                        decryptedPayload.payload.error,
-                );
-            }
-
-            return ok();
-        }
-
-        if (!res.payload?.ok && res.payload?.code === "STALE_KEY") {
-            return err("STALE_KEY");
-        }
-
-        return err("UNKNOWN_NON_ENCRYPTED_ENVELOPE");
-    };
 
     const deleteCredential = async (id: string) => {
         if (!serverPublicKey) {
@@ -1301,142 +1189,90 @@ const VaultView: React.FC<VaultViewProps> = ({
         return err("UNKNOWN_NON_ENCRYPTED_ENVELOPE");
     };
 
-    const refreshDirectories = useCallback(async () => {
-        if (!serverPublicKey) return;
-        const envelope = await createPopupEnvelope(
-            MessageType.GetDirectories,
-            null,
-            serverPublicKey,
-        );
-        const response = await sendEnvelope(envelope);
-        if (!isEncryptedEnvelope(response)) return;
-        const decrypted = await decryptResponseEnvelope<
-            | { ok: true; directories: VaultUtilTypes.Directory[] }
-            | { ok: false; error: string }
-        >(response, envelope.requestId);
-        if (decrypted.ok && decrypted.payload.ok) {
-            setDirectories(decrypted.payload.directories);
-        }
-    }, [serverPublicKey]);
-
-    const _refreshCredentials = useCallback(async () => {
-        if (!serverPublicKey) return err("NO_PUBLIC_KEY_AVAILABLE");
-
-        const envelope = await createPopupEnvelope(
-            MessageType.GetCredentials,
-            null,
-            serverPublicKey,
-        );
-
-        const res = await sendEnvelope(envelope);
-
-        if (isEncryptedEnvelope(res)) {
-            const decryptedPayload = await decryptResponseEnvelope<
+    const credentialRequest = useRef(0);
+    const refreshCredentials = useCallback(async () => {
+        const request = ++credentialRequest.current;
+        setRefreshingList(true);
+        try {
+            const response = await sendEncryptedEnvelopeToSW<
                 | {
                       ok: true;
                       credentials: LiteCredential[];
+                      directories: VaultUtilTypes.Directory[];
                   }
-                | {
-                      ok: false;
-                      error: string;
-                  }
-            >(res, envelope.requestId);
+                | { ok: false; error: string }
+            >(MessageType.GetVaultList, null);
+            if (request !== credentialRequest.current) return ok();
 
-            if (!decryptedPayload?.ok) {
+            const result = response.ok ? response.payload : response;
+            if (!result.ok) {
                 vaultLog.error(
-                    "Failed to decrypt encrypted response (GetCredentials)",
-                    decryptedPayload.error,
+                    "Failed to refresh credentials: " + result.error,
                 );
-                return err("ENVELOPE_FAILED_DECRYPTION");
+                return err("FAILED_TO_REFRESH_CREDENTIALS");
             }
-
-            if (!decryptedPayload.payload.ok) {
-                vaultLog.error(
-                    "Failed to get credentials (GetCredentials)",
-                    decryptedPayload.payload.error,
-                );
-                return err("FAILED_TO_GET_CREDENTIALS");
-            }
-
-            return ok(decryptedPayload.payload.credentials);
-        }
-
-        if (res.payload?.code === "STALE_KEY") {
-            return err("STALE_KEY");
-        }
-
-        return err("UNKNOWN_NON_ENCRYPTED_ENVELOPE");
-    }, [serverPublicKey]);
-
-    const refreshCredentials = useCallback(async () => {
-        if (!serverPublicKey) {
-            vaultLog.error(
-                "REFRESH_CREDENTIALS_FAILED: No server public key available for encrypted messaging",
-            );
-            return err("NO_PUBLIC_KEY_AVAILABLE");
-        }
-
-        setIsRefreshing(true);
-        const [res] = await Promise.all([
-            _refreshCredentials(),
-            refreshDirectories(),
-        ]);
-        if (res.isOk()) {
-            setCredentials(res.value);
-            setIsRefreshing(false);
+            setCredentials(result.credentials);
+            setDirectories(result.directories);
+            setDirectoriesLoaded(true);
             return ok();
+        } catch {
+            if (request !== credentialRequest.current) return ok();
+            vaultLog.error("Failed to refresh credentials");
+            return err("FAILED_TO_REFRESH_CREDENTIALS");
+        } finally {
+            if (request === credentialRequest.current) setRefreshingList(false);
         }
+    }, []);
 
-        if (res.error === "STALE_KEY") {
-            const refreshKeyResult = await onStaleKeyError();
-            if (refreshKeyResult.isErr()) {
-                vaultLog.error(
-                    "Failed to refresh credentials, tried to refresh public key but failed: " +
-                        refreshKeyResult.error,
-                );
-                return err("FAILED_TO_REFRESH_CREDENTIALS_STALE_KEY");
-            }
-
-            const resRetry = await _refreshCredentials();
-            if (resRetry.isErr()) {
-                vaultLog.error(
-                    "Failed to refresh credentials after retrying: " +
-                        resRetry.error,
-                );
-            } else {
-                setCredentials(resRetry.value);
-                await refreshDirectories();
-                setIsRefreshing(false);
-                return ok();
-            }
-        } else {
-            vaultLog.error("Failed to refresh credentials: " + res.error);
+    // A refresh can replace the list while a credential is opening.
+    useEffect(() => {
+        if (!openingID || refreshingList) return;
+        if (!credentialNames.has(openingID)) {
+            setOpeningID(null);
+            return;
         }
-
-        setIsRefreshing(false);
-
-        return err("FAILED_TO_REFRESH_CREDENTIALS");
-    }, [
-        serverPublicKey,
-        onStaleKeyError,
-        _refreshCredentials,
-        refreshDirectories,
-    ]);
+        const request = credentialRequest.current;
+        let cancelled = false;
+        void loadFullCredential(openingID).then((result) => {
+            if (cancelled || request !== credentialRequest.current) return;
+            setOpeningID(null);
+            setSelectedCredential(result.isOk() ? result.value : null);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [openingID, refreshingList, credentialNames]);
 
     useEffect(() => {
-        refreshCredentialsRef.current = refreshCredentials;
-    }, [refreshCredentials]);
+        if (vaultIndex == null) return;
+        const key = directoryPinsKey(vaultIndex);
+        const onStorage = async (event: StorageEvent) => {
+            if (event.key !== key) return;
+            const result = await refreshCredentials();
+            if (result.isErr()) {
+                setOpeningID(null);
+                setSelectedCredential(null);
+                toast.error(
+                    "Could not refresh credentials. Reopen the vault to try again.",
+                );
+            }
+        };
+        window.addEventListener("storage", onStorage);
+        return () => window.removeEventListener("storage", onStorage);
+    }, [vaultIndex, refreshCredentials]);
 
     const mutateDirectory = useCallback(
         async <T,>(
             type:
                 | MessageType.CreateDirectory
                 | MessageType.UpdateDirectory
-                | MessageType.DeleteDirectory,
+                | MessageType.DeleteDirectory
+                | MessageType.MoveCredential,
             payload:
                 | CreateDirectoryRequest
                 | UpdateDirectoryRequest
-                | DeleteDirectoryRequest,
+                | DeleteDirectoryRequest
+                | MoveCredentialRequest,
         ): Promise<Result<T, string>> => {
             const response = await sendEncryptedEnvelopeToSW<
                 ({ ok: true } & T) | { ok: false; error: string }
@@ -1473,13 +1309,12 @@ const VaultView: React.FC<VaultViewProps> = ({
             if (result.isErr()) throw new Error(result.error);
 
             setDirectories((current) => [...current, result.value.directory]);
-            await refreshDirectories();
-            setShowSSHKeysOnly(false);
+            await refreshCredentials();
             setSelectedDirectoryID(result.value.directory.ID);
             toast.success("Directory created.");
             return result.value.directory.ID;
         },
-        [mutateDirectory, refreshDirectories],
+        [mutateDirectory, refreshCredentials],
     );
 
     const handleRenameDirectory = useCallback(
@@ -1496,10 +1331,10 @@ const VaultView: React.FC<VaultViewProps> = ({
                         : directory,
                 ),
             );
-            await refreshDirectories();
+            await refreshCredentials();
             toast.success("Directory renamed.");
         },
-        [mutateDirectory, refreshDirectories],
+        [mutateDirectory, refreshCredentials],
     );
 
     const handleDeleteDirectory = useCallback(
@@ -1507,104 +1342,39 @@ const VaultView: React.FC<VaultViewProps> = ({
             const directory = directories.find(
                 (entry) => entry.ID === directoryID && !entry.Deleted,
             );
-            if (!directory) return;
+            if (!directory || vaultIndex == null) return;
 
-            const count = credentials.filter(
-                (credential) => credential.directoryId === directoryID,
-            ).length;
             showWarningDialogFnRef.current?.(
-                `Delete “${directory.Name}” and ${count} credential${count === 1 ? "" : "s"}? This permanently deletes every credential in the directory.`,
+                `Delete "${directory.Name}"? Its credentials will appear in Root.`,
                 async () => {
                     const result = await mutateDirectory(
                         MessageType.DeleteDirectory,
-                        { id: directoryID },
+                        { directory, vaultDbIndex: vaultIndex },
                     );
-                    if (result.isErr()) {
+                    if (
+                        result.isErr() &&
+                        result.error !== "DIRECTORY_CHANGED"
+                    ) {
                         toast.error(result.error);
                         return;
                     }
 
-                    setDirectories((current) =>
-                        current.filter(
-                            (directory) => directory.ID !== directoryID,
-                        ),
-                    );
-                    setCredentials((current) =>
-                        current.filter(
-                            (credential) =>
-                                credential.directoryId !== directoryID,
-                        ),
-                    );
                     await refreshCredentials();
-                    if (selectedCredential?.DirectoryID === directoryID) {
-                        setSelectedCredential(null);
+                    if (result.isErr()) {
+                        toast.error(
+                            "This directory changed. Review it before deleting.",
+                        );
+                        return;
                     }
                     setSelectedDirectoryID("all");
-                    toast.success("Directory and credentials deleted.");
+                    toast.success("Directory deleted.");
                 },
                 () => undefined,
                 "Delete directory",
             );
         },
-        [
-            credentials,
-            directories,
-            mutateDirectory,
-            refreshCredentials,
-            selectedCredential,
-        ],
+        [directories, mutateDirectory, refreshCredentials, vaultIndex],
     );
-
-    const _getSyncConfig = useCallback(async () => {
-        if (!serverPublicKey) return err("NO_PUBLIC_KEY_AVAILABLE");
-
-        const envelope = await createPopupEnvelope(
-            MessageType.SyncGetConfiguration,
-            null,
-            serverPublicKey,
-        );
-
-        const res = await sendEnvelope(envelope);
-
-        if (isEncryptedEnvelope(res)) {
-            const decryptedPayload = await decryptResponseEnvelope<
-                | {
-                      ok: true;
-                      config: VaultUtilTypes.LinkedDevices;
-                  }
-                | {
-                      ok: false;
-                      error: string;
-                  }
-            >(res, envelope.requestId);
-
-            if (!decryptedPayload?.ok) {
-                syncLog.error(
-                    "Failed to decrypt encrypted response (SyncGetConfiguration)",
-                    decryptedPayload.error,
-                );
-                return err("ENVELOPE_FAILED_DECRYPTION");
-            }
-
-            if (!decryptedPayload.payload.ok) {
-                syncLog.error(
-                    "Failed to get synchronization configuration (SyncGetConfiguration)",
-                    decryptedPayload.payload.error,
-                );
-                return err("FAILED_TO_GET_SYNCHRONIZATION_CONFIGURATION");
-            }
-
-            return ok({
-                devices: decryptedPayload.payload.config.Devices,
-            });
-        }
-
-        if (res.payload?.code === "STALE_KEY") {
-            return err("STALE_KEY");
-        }
-
-        return err("UNKNOWN_NON_ENCRYPTED_ENVELOPE");
-    }, [serverPublicKey]);
 
     /**
      * Persists a completed synchronization to the vault
@@ -1668,126 +1438,22 @@ const VaultView: React.FC<VaultViewProps> = ({
         [serverPublicKey, onStaleKeyError],
     );
 
-    const loadFullCredential = async (
-        id: string,
-    ): Promise<Result<VaultCredential, string>> => {
-        if (!serverPublicKey) {
-            vaultLog.error(
-                "LOAD_CREDENTIAL_FAILED: No server public key available for encrypted messaging",
-            );
-            return err("NO_PUBLIC_KEY_AVAILABLE");
-        }
-
-        const res = await _requestCredential(id);
-        if (res.isOk()) {
-            return ok(res.value);
-        }
-
-        if (res.error === "STALE_KEY") {
-            const refreshKeyResult = await onStaleKeyError();
-            if (refreshKeyResult.isErr()) {
-                vaultLog.error(
-                    "Failed to request credential, tried to refresh public key but failed: " +
-                        refreshKeyResult.error,
-                );
-                return err("FAILED_TO_REQUEST_CREDENTIAL_STALE_KEY");
-            }
-
-            const resRetry = await _requestCredential(id);
-            if (resRetry.isErr()) {
-                vaultLog.error(
-                    "Failed to request credential after retrying: " +
-                        resRetry.error,
-                );
-                return err("FAILED_TO_REQUEST_CREDENTIAL");
-            }
-            return ok(resRetry.value);
-        }
-
-        vaultLog.error("Failed to request credential: " + res.error);
-        return err("FAILED_TO_REQUEST_CREDENTIAL");
-    };
-
-    const selectCredential = async (id: string) => {
-        setIsRefreshing(true);
-        const res = await loadFullCredential(id);
-        setIsRefreshing(false);
-        if (res.isOk()) {
-            setSelectedCredential(res.value);
-            return ok();
-        }
-        return err(res.error);
-    };
-
-    const requestEditCredential = async (id: string) => {
-        setIsRefreshing(true);
-        const res = await loadFullCredential(id);
-        setIsRefreshing(false);
-        if (res.isOk()) {
-            openEditForm(res.value);
-            return ok();
-        }
-        return err(res.error);
-    };
-
-    const _requestCredential = async (id: string) => {
-        if (!serverPublicKey) return err("NO_PUBLIC_KEY_AVAILABLE");
-
-        const envelope = await createPopupEnvelope(
-            MessageType.GetCredential,
-            { id: id },
-            serverPublicKey,
-        );
-
-        const res = await sendEnvelope(envelope);
-
-        if (isEncryptedEnvelope(res)) {
-            const decryptedPayload = await decryptResponseEnvelope<
-                | { ok: true; credential: VaultCredential }
-                | { ok: false; error: string }
-            >(res, envelope.requestId);
-
-            if (!decryptedPayload?.ok || !decryptedPayload?.payload) {
-                if (!decryptedPayload?.ok) {
-                    return err(
-                        "ENVELOPE_FAILED_DECRYPTION: " +
-                            decryptedPayload?.error,
-                    );
-                }
-                return err("ENVELOPE_PAYLOAD_NULL");
-            }
-
-            if (!decryptedPayload.payload.ok) {
-                return err(
-                    "CREDENTIAL_REQUEST_FAILED: " +
-                        decryptedPayload.payload.error,
-                );
-            }
-
-            return ok(decryptedPayload.payload.credential);
-        }
-
-        if (!res.payload?.ok && res.payload?.code === "STALE_KEY") {
-            return err("STALE_KEY");
-        }
-
-        return err("UNKNOWN_NON_ENCRYPTED_ENVELOPE");
-    };
-
     const openCreateForm = (
         itemType: VaultUtilTypes.ItemType = VaultUtilTypes.ItemType.Credentials,
     ) => {
         setRestoredDraft(null);
+        lastDraftId.current = Promise.resolve(null);
         setCredentialFormMode("create");
-        setEditingCredential(null);
+        setOpened(null);
         setShowFormPassword(false);
         setRevealedCustomFieldIds({});
-        setCredentialModalOpen(true);
         reset({
             ID: null,
             Type: itemType,
             DirectoryID:
-                selectedDirectoryID === "all" ? "" : selectedDirectoryID,
+                selectedDirectoryID === "all" || showSSHKeysOnly
+                    ? ""
+                    : selectedDirectoryID,
             Name: "",
             Username: "",
             Password: "",
@@ -1803,17 +1469,21 @@ const VaultView: React.FC<VaultViewProps> = ({
         });
     };
 
-    const openEditForm = (credential: VaultCredential) => {
+    const requestEditCredential = async (id: string) => {
+        setLoadingEdit(true);
+        const result = await loadFullCredential(id);
+        setLoadingEdit(false);
+        if (result.isErr()) return;
+
+        const credential = result.value;
+        const { ID, Version, Hash } = credential;
         setRestoredDraft(null);
+        lastDraftId.current = Promise.resolve(null);
         setCredentialFormMode("edit");
-        setEditingCredential(credential);
         setShowFormPassword(false);
         setRevealedCustomFieldIds({});
-        setCredentialModalOpen(true);
-
-        // Populate form with existing data
-        reset({
-            ID: credential.ID,
+        const form = {
+            ID,
             Type: credential.Type,
             DirectoryID: credential.DirectoryID,
             Name: credential.Name,
@@ -1836,60 +1506,136 @@ const VaultView: React.FC<VaultViewProps> = ({
             SSHKey: credential.SSHKey ?? null,
             Notes: credential.Notes,
             CustomFields: credential.CustomFields || [],
-        });
+        };
+        setOpened({ revision: { ID, Version, Hash }, form });
+        reset(form);
     };
 
     const closeCredentialForm = () => {
+        setEditConflict(null);
         setCredentialFormMode(null);
-        setEditingCredential(null);
+        setMissingDirectoryID(null);
+        setOpened(null);
         setShowFormPassword(false);
-        setCredentialModalOpen(false);
         reset();
-        const hadRestoredDraft = restoredDraft !== null;
         setRestoredDraft(null);
-        // A draft that was re-presented on popup open and closed without
-        // saving is declined: discard the SW stash so it is not re-presented
-        // on the next popup open. Fresh (non-restored) forms are unaffected:
-        // their explicit discard/save clears handle their own stash entries.
-        if (hadRestoredDraft) {
-            void clearCredentialDraftRemote();
-        }
     };
 
     const requestCloseCredentialForm = () => {
-        if (isSubmitting || isCreating || isUpdating) return;
+        if (savingCredential) return;
 
-        if (isDirty || restoredDraft != null) {
+        if (hasUnsavedChanges) {
             showWarningDialogFnRef.current?.(
                 "You have unsaved changes.",
-                () => {
-                    void clearCredentialDraftRemote();
-                    closeCredentialForm();
-                },
+                clearDraftAndClose,
                 null,
                 "Discard changes",
             );
             return;
         }
 
-        closeCredentialForm();
+        clearDraftAndClose();
     };
 
-    const handleFormSubmit = async (formData: CredentialFormSchemaType) => {
-        const normalized: CredentialFormSchemaType = {
+    const handleFormSubmit = async (
+        formData: CredentialFormSchemaType,
+        revision: Vault.CredentialRevision | null,
+    ) => {
+        if (
+            !credentialFormMode ||
+            (credentialFormMode !== "create" && !opened)
+        ) {
+            return;
+        }
+
+        const updating = revision !== null;
+        const mode = opened && !updating ? "copy" : credentialFormMode;
+        const form: CredentialFormSchemaType = {
             ...formData,
+            ID: revision?.ID ?? null,
             Tags: formData.Tags ?? "",
-            CustomFields: (formData.CustomFields ?? []).filter(
-                (field) => field.Name.trim() && field.Value.trim(),
+            CustomFields: Vault.customFieldsForSave(
+                formData.CustomFields,
+                opened?.form ?? null,
             ),
         };
 
-        if (credentialFormMode === "create") {
-            await createCredential(normalized);
-        } else if (credentialFormMode === "edit" && editingCredential) {
-            await updateCredential(editingCredential.ID, normalized);
+        const setSaving = updating ? setIsUpdating : setIsCreating;
+        setSaving(true);
+        try {
+            // The popup may close before the worker finishes saving.
+            const draftId =
+                hasUnsavedChanges || mode === "copy"
+                    ? await saveCredentialDraft(mode)
+                    : await lastDraftId.current;
+            const response = await sendEncryptedEnvelopeToSW<
+                | { ok: true }
+                | {
+                      ok: false;
+                      error: string;
+                      review?: Vault.CredentialConflictReview;
+                  }
+            >(
+                updating
+                    ? MessageType.UpdateCredential
+                    : MessageType.CreateCredential,
+                {
+                    vaultDbIndex: vaultIndex ?? null,
+                    draftId,
+                    openedRevision: revision,
+                    asCopy: mode === "copy",
+                    original: updating
+                        ? originalFields(opened?.form, form)
+                        : undefined,
+                    form,
+                },
+            );
+            const result = response.ok ? response.payload : response;
+            if (result.ok) {
+                closeCredentialForm();
+            } else if ("review" in result && result.review) {
+                setEditConflict(result.review);
+            } else if (result.error === "DIRECTORY_NOT_FOUND") {
+                setEditConflict(null);
+                setDirectories((current) =>
+                    current.filter((entry) => entry.ID !== form.DirectoryID),
+                );
+                if (getValues("DirectoryID") === form.DirectoryID) {
+                    setMissingDirectoryID(form.DirectoryID);
+                    setFocus("DirectoryID");
+                }
+                void refreshCredentials();
+                return;
+            } else {
+                setEditConflict(null);
+                toast.error("Could not save your changes.");
+                return;
+            }
+
+            await refreshCredentials();
+            if (
+                openedRevision &&
+                selectedCredential?.ID === openedRevision.ID
+            ) {
+                setOpeningID(openedRevision.ID);
+            }
+        } catch {
+            setEditConflict(null);
+            toast.error("Could not save your changes.");
+        } finally {
+            setSaving(false);
         }
     };
+
+    const submit = (revision: Vault.CredentialRevision | null) =>
+        handleSubmit(
+            (form) => handleFormSubmit(form, revision),
+            async () => {
+                if (editConflict && !revision)
+                    await saveCredentialDraft("copy");
+                setEditConflict(null);
+            },
+        );
 
     const handleTotpToggle = (enabled: boolean) => {
         if (!enabled) {
@@ -1934,40 +1680,49 @@ const VaultView: React.FC<VaultViewProps> = ({
     };
 
     const handleConnectOrSync = async () => {
-        const controller = GlobalSyncConnectionController;
-        const device = linkedDevicesRef.current[0];
-        if (!controller || !device) return;
-
-        if (
-            controller.getWebRTCStatus(device.ID) ===
-            SynchronizationUtils.WebRTCStatus.Connected
-        ) {
-            controller.transmitSyncHello(device.ID);
-        } else {
-            try {
-                await controller.connectDevice(device.ID);
-            } catch {
-                toast.error(
-                    "Could not connect. Keep the other vault open and try again.",
+        const controller = syncControllerRef.current;
+        const devices = linkedDevicesRef.current;
+        if (!controller || !devices.length || syncing) return;
+        const connectedIds = devices
+            .map((device) => device.ID)
+            .filter(
+                (id) =>
+                    controller.getWebRTCStatus(id) ===
+                    SynchronizationUtils.WebRTCStatus.Connected,
+            );
+        setSyncing(true);
+        try {
+            if (!connectedIds.length) {
+                await Promise.all(
+                    devices.map((device) =>
+                        controller.connectDevice(device.ID),
+                    ),
                 );
+                return;
             }
+            const results = await controller.syncConnected(connectedIds, {
+                all: true,
+            });
+            if (!results.size) return;
+            if (connectedIds.every((id) => results.get(id))) {
+                toast.success("Synced all connected devices.");
+            } else {
+                toast.error("Could not confirm sync with all devices.");
+            }
+        } catch {
+            toast.error(
+                "Could not sync. Keep the other vaults open and try again.",
+            );
+        } finally {
+            setSyncing(false);
         }
     };
 
     useEffect(() => {
-        refreshCredentials();
-
-        // Clean up and close up the sync connection controller
-        return () => {
-            if (GlobalSyncConnectionController)
-                GlobalSyncConnectionController.teardown();
-        };
+        void refreshCredentials();
     }, [refreshCredentials]);
 
-    // Re-present an in-flight credential form draft left behind when the
-    // popup was closed mid-edit (SW-stashed; validated against the live
-    // vault before it reaches us). Skipped if the user already opened a
-    // form while the fetch was in flight.
+    // The user may open another form while the worker looks up the draft.
     useEffect(() => {
         let cancelled = false;
         void (async () => {
@@ -1987,39 +1742,65 @@ const VaultView: React.FC<VaultViewProps> = ({
     }, [applyDraft]);
 
     useEffect(() => {
-        // Clean up and close up the sync connection controller before we refresh it's instance w/ the new server public key
-        if (GlobalSyncConnectionController) {
-            GlobalSyncConnectionController.teardown();
-            GlobalSyncConnectionController = null;
-        }
-
         if (serverPublicKey) {
-            GlobalSyncConnectionController = new SyncConnectionController(
-                createVaultOperations(serverPublicKey, async () => {
-                    await refreshCredentialsRef.current?.();
-                    // Synced share records arrive with the same update.
-                    await shareReloadRef.current?.();
-                }),
+            const operations = createVaultOperations(
+                serverPublicKey,
+                async () => {
+                    if (controller !== syncControllerRef.current) return;
+                    await refreshCredentials();
+                    if (controller === syncControllerRef.current) {
+                        await shareReloadRef.current?.();
+                    }
+                },
             );
-            GlobalSyncConnectionController.init();
-
-            // Initiate the connection to the linked devices
-            (async () => {
-                const syncConfig = await _getSyncConfig();
-                if (syncConfig.isErr()) {
-                    syncLog.error(
-                        "Failed to get synchronization configuration",
-                        syncConfig.error,
-                    );
-                    return;
+            const controller = new SyncConnectionController(operations);
+            syncControllerRef.current = controller;
+            controller.init();
+            const onChange = (
+                changes: Record<string, chrome.storage.StorageChange>,
+                area: string,
+            ) => {
+                if (area === "local" && AUTO_SYNC_KEY in changes) {
+                    const enabled = changes[AUTO_SYNC_KEY].newValue !== false;
+                    setAutomaticSync(enabled);
+                    controller.automaticSync = enabled;
+                    if (enabled) controller.recordsChanged();
                 }
+                const change = changes[UNLOCKED_VAULT_KEY];
+                if (
+                    area === "session" &&
+                    change?.oldValue &&
+                    change.newValue &&
+                    sessionRevision(change.oldValue) !==
+                        sessionRevision(change.newValue)
+                ) {
+                    controller.recordsChanged();
+                    const { Credentials }: SessionVault = change.newValue;
+                    setSelectedCredential((selected) => {
+                        if (!selected) return null;
+                        const current = Credentials.find(
+                            (item) => item.ID === selected.ID,
+                        );
+                        return Vault.credentialEditConflict(current, selected)
+                            ? null
+                            : selected;
+                    });
+                    void refreshCredentials();
+                }
+            };
+            chrome.storage.onChanged.addListener(onChange);
 
-                const { devices } = syncConfig.value;
+            (async () => {
+                const settings = await chrome.storage.local.get(AUTO_SYNC_KEY);
+                if (controller !== syncControllerRef.current) return;
+                controller.automaticSync = settings[AUTO_SYNC_KEY] !== false;
+                setAutomaticSync(controller.automaticSync);
 
+                const { Devices: devices } =
+                    await operations.getSynchronizationConfig();
+                if (controller !== syncControllerRef.current) return;
                 linkedDevicesRef.current = devices;
 
-                // Seed the "Last sync" label from the most recent persisted
-                // synchronization across all linked devices.
                 const lastSyncTimestamps = devices
                     .map((device) => device.LastSync)
                     .filter((value): value is string => Boolean(value))
@@ -2031,85 +1812,56 @@ const VaultView: React.FC<VaultViewProps> = ({
                 if (devices.length > 0) {
                     const primaryDevice = devices[0];
                     setSignalingStatus(
-                        GlobalSyncConnectionController.getSignalingStatus(
+                        controller.getSignalingStatus(
                             primaryDevice.SignalingServerID,
                         ),
                     );
                     setWebRTCStatus(
-                        GlobalSyncConnectionController.getWebRTCStatus(
-                            primaryDevice.ID,
-                        ),
+                        controller.getWebRTCStatus(primaryDevice.ID),
                     );
                 }
 
                 for (const device of devices) {
-                    GlobalSyncConnectionController.registerSyncSignalingHandler(
+                    if (controller !== syncControllerRef.current) return;
+                    controller.registerSyncSignalingHandler(
                         device.SignalingServerID,
                         (event) => {
-                            if (
-                                event.data.connectionState ===
-                                SynchronizationUtils.SignalingStatus.Connected
-                            ) {
-                                setSignalingStatus(
-                                    SynchronizationUtils.SignalingStatus
-                                        .Connected,
-                                );
-                            } else if (
-                                event.data.connectionState ===
-                                SynchronizationUtils.SignalingStatus
-                                    .Disconnected
-                            ) {
-                                setSignalingStatus(
-                                    SynchronizationUtils.SignalingStatus
-                                        .Disconnected,
-                                );
-                            } else if (
-                                event.data.connectionState ===
-                                SynchronizationUtils.SignalingStatus.Connecting
-                            ) {
-                                setSignalingStatus(
-                                    SynchronizationUtils.SignalingStatus
-                                        .Connecting,
-                                );
-                            } else if (
-                                event.data.connectionState ===
-                                SynchronizationUtils.SignalingStatus.Unavailable
-                            ) {
-                                setSignalingStatus(
-                                    SynchronizationUtils.SignalingStatus
-                                        .Unavailable,
-                                );
-                            } else if (
-                                event.data.connectionState ===
-                                SynchronizationUtils.SignalingStatus.Failed
-                            ) {
-                                setSignalingStatus(
-                                    SynchronizationUtils.SignalingStatus.Failed,
-                                );
-                            }
+                            if (controller !== syncControllerRef.current)
+                                return;
+                            setSignalingStatus(event.data.connectionState);
                         },
                     );
 
-                    GlobalSyncConnectionController.registerSyncWebRTCHandler(
+                    controller.registerSyncWebRTCHandler(
                         device.ID,
                         async (event) => {
+                            if (controller !== syncControllerRef.current)
+                                return;
                             if (
                                 event.type ===
                                 SynchronizationUtils
                                     .SyncConnectionControllerEventType
                                     .ConnectionStatus
                             ) {
-                                setWebRTCStatus(event.connectionState);
+                                const anyConnected = devices.some(
+                                    ({ ID }) =>
+                                        controller.getWebRTCStatus(ID) ===
+                                        SynchronizationUtils.WebRTCStatus
+                                            .Connected,
+                                );
+                                setWebRTCStatus(
+                                    anyConnected
+                                        ? SynchronizationUtils.WebRTCStatus
+                                              .Connected
+                                        : event.connectionState,
+                                );
 
                                 if (
                                     shouldAutoReconnectAfterWebRTCStatus(
                                         event.connectionState,
                                     )
                                 ) {
-                                    // Trigger a reconnection attempt
-                                    await GlobalSyncConnectionController?.connectDevice(
-                                        device.ID,
-                                    );
+                                    await controller.connectDevice(device.ID);
                                 }
                             }
 
@@ -2135,11 +1887,6 @@ const VaultView: React.FC<VaultViewProps> = ({
                                     SynchronizationUtils.WebRTCMessageEventType
                                         .Error
                                 ) {
-                                    setWebRTCStatus(
-                                        SynchronizationUtils.WebRTCStatus
-                                            .Failed,
-                                    );
-
                                     syncLog.warn(
                                         "Synchronization with a linked device failed",
                                         { deviceId: device.ID },
@@ -2149,19 +1896,27 @@ const VaultView: React.FC<VaultViewProps> = ({
                         },
                     );
 
-                    // TODO: figure out what to do with the VaultDataUpdate event... That crap was supposed to be used exclusively for triggering a UI update and not for updating global vault state
-
-                    await GlobalSyncConnectionController.connectDevice(
-                        device.ID,
-                    );
+                    await controller.connectDevice(device.ID);
                 }
-            })();
+            })().catch((error) =>
+                syncLog.warn("Could not connect linked devices", { error }),
+            );
+
+            return () => {
+                chrome.storage.onChanged.removeListener(onChange);
+                // Teardown reports a disconnect. Ignore it so we don't reconnect.
+                syncControllerRef.current = null;
+                linkedDevicesRef.current = [];
+                controller.teardown();
+            };
         }
-    }, [_getSyncConfig, recordDeviceLastSync, serverPublicKey]);
+    }, [recordDeviceLastSync, refreshCredentials, serverPublicKey]);
 
     const handleQuickCopy = async (
         credential: LiteCredential,
         field: "username" | "password" | "totp",
+        /** A menu copy isn't tied to the active site. */
+        fromMenu = false,
     ) => {
         const copyKey = `${credential.id}:${field}`;
         setQuickCopyKey(copyKey);
@@ -2196,28 +1951,30 @@ const VaultView: React.FC<VaultViewProps> = ({
                 }
             }
 
-            // Revalidate after any secret fetch/TOTP calculation and
-            // immediately before the clipboard write. A redirect while this
-            // async action is running must not copy the previous site's data.
-            const liveContext = await requestActivePageOrigin();
-            if (
-                !currentSiteContext ||
-                !liveContext ||
-                liveContext.tabId !== currentSiteContext.tabId ||
-                !credentialMatchesPageUrl(
-                    {
-                        URL: credential.url,
-                        URLMatchMode: credential.urlMatchMode,
-                        AdditionalURLs: credential.additionalUrls,
-                    },
-                    liveContext.url,
-                )
-            ) {
-                setCurrentSiteContext(liveContext);
-                toast.error(
-                    "The active site changed. Review its matching credential.",
-                );
-                return;
+            if (!fromMenu) {
+                // Revalidate after any secret fetch/TOTP calculation and
+                // immediately before the clipboard write. A redirect while this
+                // async action is running must not copy the previous site's data.
+                const liveContext = await requestActivePageOrigin();
+                if (
+                    !currentSiteContext ||
+                    !liveContext ||
+                    liveContext.tabId !== currentSiteContext.tabId ||
+                    !credentialMatchesPageUrl(
+                        {
+                            URL: credential.url,
+                            URLMatchMode: credential.urlMatchMode,
+                            AdditionalURLs: credential.additionalUrls,
+                        },
+                        liveContext.url,
+                    )
+                ) {
+                    setCurrentSiteContext(liveContext);
+                    toast.error(
+                        "The active site changed. Review its matching credential.",
+                    );
+                    return;
+                }
             }
 
             if (!value) {
@@ -2248,9 +2005,32 @@ const VaultView: React.FC<VaultViewProps> = ({
         }
     };
 
+    const moveCredential = async (id: string, directoryId: string) => {
+        const result = await mutateDirectory(MessageType.MoveCredential, {
+            id,
+            directoryId,
+        }).catch((error: unknown) => err(String(error)));
+        if (result.isErr()) {
+            vaultLog.error("Failed to move credential: " + result.error);
+            toast.error("Could not move the credential.");
+            return;
+        }
+        toast.success("Credential moved.");
+        await refreshCredentials();
+    };
+
+    const requestShareCredential = async (id: string) => {
+        const result = await loadFullCredential(id);
+        if (result.isErr()) {
+            toast.error("Could not load this credential");
+            return;
+        }
+        setShareTarget({ kind: "credential", credential: result.value });
+    };
+
     const handleOpenUrl = (url: string) => {
-        if (!url) return;
-        const fullUrl = url.startsWith("http") ? url : `https://${url}`;
+        const fullUrl = normalizeCredentialUrl(url);
+        if (!fullUrl) return;
         window.open(fullUrl, "_blank", "noopener,noreferrer");
     };
 
@@ -2266,13 +2046,19 @@ const VaultView: React.FC<VaultViewProps> = ({
     useLayoutEffect(() => {
         credentialListHandlersRef.current = {
             select: (id) => {
-                if (isRefreshing) return;
-                void selectCredential(id);
+                if (!loadingCredential) setOpeningID(id);
             },
             edit: (id) => void requestEditCredential(id),
             remove: requestDeleteCredential,
             copySSHPublicKey: (id) => void handleCopySSHPublicKey(id),
-            copyUsername: (username) => void copyToClipboard(username),
+            copyField: (credential, field) =>
+                void handleQuickCopy(credential, field, true),
+            openUrl: handleOpenUrl,
+            move: (credential) => {
+                setMoveTarget(credential);
+                setMoveDialogOpen(true);
+            },
+            share: (id) => void requestShareCredential(id),
         };
     });
     const credentialListActions = useMemo<CredentialListActions>(
@@ -2283,8 +2069,12 @@ const VaultView: React.FC<VaultViewProps> = ({
                 credentialListHandlersRef.current?.remove(id, name),
             copySSHPublicKey: (id) =>
                 credentialListHandlersRef.current?.copySSHPublicKey(id),
-            copyUsername: (username) =>
-                credentialListHandlersRef.current?.copyUsername(username),
+            copyField: (credential, field) =>
+                credentialListHandlersRef.current?.copyField(credential, field),
+            openUrl: (url) => credentialListHandlersRef.current?.openUrl(url),
+            move: (credential) =>
+                credentialListHandlersRef.current?.move(credential),
+            share: (id) => credentialListHandlersRef.current?.share(id),
         }),
         [],
     );
@@ -2326,8 +2116,7 @@ const VaultView: React.FC<VaultViewProps> = ({
 
     return (
         <div className="flex h-full flex-col">
-            {/* Brand, primary actions, and search share one compact top bar. */}
-            <header className="flex items-center gap-3 border-b border-border bg-gradient-to-r from-background via-background to-primary/[0.05] px-3 py-2">
+            <header className="flex items-center gap-3 px-3 pt-3">
                 <div className="flex shrink-0 items-center gap-2.5 pr-1">
                     <span className="whitespace-nowrap text-sm font-semibold tracking-wide text-foreground">
                         Cryptex <span className="text-primary">Vault</span>
@@ -2339,7 +2128,8 @@ const VaultView: React.FC<VaultViewProps> = ({
                         <CredentialSearch
                             value={searchQuery}
                             onChange={setSearchQuery}
-                            className="[&_input]:h-8 [&_input]:border-border/80 [&_input]:bg-secondary/60 [&_input]:shadow-inner [&_input]:focus:border-primary/60 [&_input]:focus:ring-primary/20"
+                            resultCount={filteredCredentials.length}
+                            className="[&_input]:h-9 [&_input]:border-border/80 [&_input]:bg-secondary/60 [&_input]:shadow-inner [&_input]:focus:border-primary/60 [&_input]:focus:ring-primary/20"
                         />
                     </div>
                     {/* Split add button: the main part adds a login, the
@@ -2350,8 +2140,8 @@ const VaultView: React.FC<VaultViewProps> = ({
                                 <TooltipTrigger asChild>
                                     <Button
                                         type="button"
-                                        size="icon"
-                                        className="h-8 w-8 rounded-r-none"
+                                        size="sm"
+                                        className="h-9 gap-1.5 rounded-r-none px-3"
                                         onClick={() => openCreateForm()}
                                         disabled={
                                             isCreating ||
@@ -2362,6 +2152,7 @@ const VaultView: React.FC<VaultViewProps> = ({
                                         aria-label="Add credential"
                                     >
                                         <Plus className="h-4 w-4" />
+                                        Add
                                     </Button>
                                 </TooltipTrigger>
                                 <TooltipContent>Add credential</TooltipContent>
@@ -2372,7 +2163,7 @@ const VaultView: React.FC<VaultViewProps> = ({
                                 <Button
                                     type="button"
                                     size="icon"
-                                    className="h-8 w-5 rounded-l-none border-l border-primary-foreground/25"
+                                    className="h-9 w-7 rounded-l-none border-l border-primary-foreground/25"
                                     disabled={
                                         isCreating ||
                                         isUpdating ||
@@ -2418,6 +2209,7 @@ const VaultView: React.FC<VaultViewProps> = ({
                     <ConnectionStatusIndicator
                         signaling={signalingStatus}
                         webrtc={webRTCStatus}
+                        automaticSync={automaticSync}
                     />
                     {lastSync ? (
                         <span className="whitespace-nowrap text-[11px] text-muted-foreground">
@@ -2435,6 +2227,7 @@ const VaultView: React.FC<VaultViewProps> = ({
                                     className="h-8 w-8 text-muted-foreground hover:bg-primary/10 hover:text-primary"
                                     onClick={() => void handleConnectOrSync()}
                                     disabled={
+                                        syncing ||
                                         isCreating ||
                                         isUpdating ||
                                         isDeleting ||
@@ -2444,21 +2237,21 @@ const VaultView: React.FC<VaultViewProps> = ({
                                                 .Connecting
                                     }
                                     aria-label={
-                                        webRTCStatus ===
-                                        SynchronizationUtils.WebRTCStatus
-                                            .Connected
-                                            ? "Sync now"
-                                            : "Connect"
+                                        connected ? "Sync all" : "Connect"
                                     }
                                 >
-                                    <RefreshCw className="h-4 w-4" />
+                                    <RefreshCw
+                                        className={cn(
+                                            "h-4 w-4",
+                                            syncing && "animate-spin",
+                                        )}
+                                    />
                                 </Button>
                             </TooltipTrigger>
                             <TooltipContent>
-                                {webRTCStatus ===
-                                SynchronizationUtils.WebRTCStatus.Connected
-                                    ? "Sync now"
-                                    : "Connect to your other device. Keep its vault open and unlocked."}
+                                {connected
+                                    ? "Sync all"
+                                    : "Keep the vault open and unlocked on your other devices to connect."}
                             </TooltipContent>
                         </Tooltip>
                     </TooltipProvider>
@@ -2650,138 +2443,34 @@ const VaultView: React.FC<VaultViewProps> = ({
                 </div>
             </header>
 
-            {/* Body: split pane */}
-            <div className="flex min-h-0 flex-1">
-                {/* Left pane: directory + credential list */}
-                <aside className="flex w-[320px] flex-shrink-0 flex-col border-r border-border bg-background">
-                    <div className="border-b border-border p-2">
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    className="w-full justify-between gap-2 bg-card"
-                                    aria-label="Browse directories"
-                                >
-                                    <span className="flex min-w-0 items-center gap-2">
-                                        {showSSHKeysOnly ? (
-                                            <FileKey className="h-4 w-4 shrink-0" />
-                                        ) : selectedDirectoryID === "all" ? (
-                                            <LayoutList className="h-4 w-4 shrink-0" />
-                                        ) : selectedDirectoryID === "" ? (
-                                            <FolderRoot className="h-4 w-4 shrink-0" />
-                                        ) : (
-                                            <Folder className="h-4 w-4 shrink-0" />
-                                        )}
-                                        <span className="truncate">
-                                            {selectedDirectoryLabel}
-                                        </span>
-                                    </span>
-                                    <span className="ml-auto flex shrink-0 items-center gap-1.5 text-muted-foreground">
-                                        <span className="text-xs">
-                                            {selectedDirectoryCount}
-                                        </span>
-                                        <ChevronDown className="h-3.5 w-3.5" />
-                                    </span>
-                                </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent
-                                align="start"
-                                className="w-64"
-                                onCloseAutoFocus={(event) =>
-                                    event.preventDefault()
-                                }
-                            >
-                                <DropdownMenuItem
-                                    className={cn(
-                                        selectedDirectoryID === "all" &&
-                                            !showSSHKeysOnly &&
-                                            "bg-accent",
-                                    )}
-                                    onSelect={() => selectDirectoryView("all")}
-                                >
-                                    <LayoutList className="mr-2 h-4 w-4" />
-                                    <span className="flex-1">
-                                        All credentials
-                                    </span>
-                                    <span className="text-xs text-muted-foreground">
-                                        {credentialCounts.all ?? 0}
-                                    </span>
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                    className={cn(
-                                        showSSHKeysOnly && "bg-accent",
-                                    )}
-                                    onSelect={() => {
-                                        setSelectedDirectoryID("all");
-                                        setShowSSHKeysOnly(true);
-                                    }}
-                                >
-                                    <FileKey className="mr-2 h-4 w-4" />
-                                    <span className="flex-1">SSH keys</span>
-                                    <span className="text-xs text-muted-foreground">
-                                        {sshKeyCount}
-                                    </span>
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                    className={cn(
-                                        selectedDirectoryID === "" &&
-                                            !showSSHKeysOnly &&
-                                            "bg-accent",
-                                    )}
-                                    onSelect={() => selectDirectoryView("")}
-                                >
-                                    <FolderRoot className="mr-2 h-4 w-4" />
-                                    <span className="flex-1">Root</span>
-                                    <span className="text-xs text-muted-foreground">
-                                        {credentialCounts.root ?? 0}
-                                    </span>
-                                </DropdownMenuItem>
-                                {sortedDirectories.length > 0 ? (
-                                    <DropdownMenuSeparator />
-                                ) : null}
-                                {sortedDirectories.map((directory) => (
-                                    <DropdownMenuItem
-                                        key={directory.ID}
-                                        className={cn(
-                                            selectedDirectoryID ===
-                                                directory.ID &&
-                                                !showSSHKeysOnly &&
-                                                "bg-accent",
-                                        )}
-                                        onSelect={() =>
-                                            selectDirectoryView(directory.ID)
-                                        }
-                                    >
-                                        <Folder className="mr-2 h-4 w-4" />
-                                        <span className="flex-1 truncate">
-                                            {directory.Name}
-                                        </span>
-                                        <span className="text-xs text-muted-foreground">
-                                            {credentialCounts[directory.ID] ??
-                                                0}
-                                        </span>
-                                    </DropdownMenuItem>
-                                ))}
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem
-                                    onSelect={() => openDirectoryEditor(null)}
-                                >
-                                    <Plus className="mr-2 h-4 w-4" />
-                                    New directory
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                    onSelect={() =>
-                                        setDirectoryManagerOpen(true)
-                                    }
-                                >
-                                    <Settings2 className="mr-2 h-4 w-4" />
-                                    Manage directories
-                                </DropdownMenuItem>
-                            </DropdownMenuContent>
-                        </DropdownMenu>
-                    </div>
+            <div className="flex items-center justify-between gap-3 border-b bg-gradient-to-t from-muted/30 to-transparent px-3 [container-type:inline-size] [&>div]:h-11">
+                <DirectoryBar
+                    vaultIndex={directoriesLoaded ? vaultIndex : undefined}
+                    directories={sortedDirectories}
+                    credentialCounts={credentialCounts}
+                    selectedDirectoryID={selectedDirectoryID}
+                    onSelect={setSelectedDirectoryID}
+                    onEdit={openDirectoryEditor}
+                    onDelete={handleDeleteDirectory}
+                />
+                <Button
+                    size="sm"
+                    variant="ghost"
+                    className="gap-1.5 px-2 text-muted-foreground"
+                    aria-label={
+                        descending
+                            ? "Sort by name A to Z"
+                            : "Sort by name Z to A"
+                    }
+                    onClick={() => setDescending(!descending)}
+                >
+                    <SortIcon />
+                    Name
+                </Button>
+            </div>
 
+            <div className="flex min-h-0 flex-1">
+                <aside className="flex w-[320px] flex-shrink-0 flex-col border-r border-border bg-background">
                     {/* Chromium repaints the list on every scroll unless it has
                         its own opaque background. */}
                     <div
@@ -2812,159 +2501,175 @@ const VaultView: React.FC<VaultViewProps> = ({
                                 <div className="space-y-1 pr-0.5">
                                     {currentSiteCredentials.map(
                                         (credential) => (
-                                            <div
+                                            <PopupCredentialMenu
                                                 key={credential.id}
-                                                className={cn(
-                                                    "flex items-center gap-1 rounded-lg border bg-card p-1.5 transition-colors",
-                                                    selectedCredential?.ID ===
-                                                        credential.id
-                                                        ? "border-primary/60"
-                                                        : "border-border/80 hover:border-primary/40",
-                                                )}
+                                                credential={credential}
+                                                canMove={
+                                                    sortedDirectories.length > 0
+                                                }
+                                                actions={credentialListActions}
                                             >
-                                                <button
-                                                    type="button"
-                                                    className="flex min-w-0 flex-1 items-center gap-3 rounded-md px-1 py-1 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                                                    onClick={() => {
-                                                        if (isRefreshing)
-                                                            return;
-                                                        void selectCredential(
-                                                            credential.id,
-                                                        );
-                                                    }}
-                                                    disabled={isRefreshing}
-                                                    aria-label={`Open ${credential.name}`}
+                                                <div
+                                                    className={cn(
+                                                        "flex items-center gap-1 rounded-lg border bg-card p-1.5 transition-colors",
+                                                        selectedCredential?.ID ===
+                                                            credential.id
+                                                            ? "border-primary/60"
+                                                            : "border-border/80 hover:border-primary/40 data-[state=open]:border-primary/40",
+                                                    )}
                                                 >
-                                                    <CredentialListIcon
-                                                        type={credential.type}
-                                                        hasPasskey={Boolean(
-                                                            credential.passkey,
-                                                        )}
-                                                    />
-                                                    <span className="min-w-0 flex-1">
-                                                        <span className="block truncate text-sm font-medium leading-tight text-foreground">
-                                                            {credential.name}
-                                                        </span>
-                                                        <span className="mt-1 block truncate text-xs leading-tight text-muted-foreground">
-                                                            {credential.type ===
-                                                            VaultUtilTypes
-                                                                .ItemType
-                                                                .Passkey
-                                                                ? credential
-                                                                      .passkey
-                                                                      ?.UserDisplayName ||
-                                                                  credential
-                                                                      .passkey
-                                                                      ?.UserName ||
-                                                                  "Passkey"
-                                                                : credential.username ||
-                                                                  "No username"}
-                                                        </span>
-                                                    </span>
-                                                </button>
-
-                                                <TooltipProvider
-                                                    delayDuration={250}
-                                                >
-                                                    <div className="flex flex-shrink-0 items-center gap-0.5">
-                                                        {(
-                                                            [
-                                                                {
-                                                                    field: "username",
-                                                                    label: "Copy username",
-                                                                    icon: User,
-                                                                    visible:
-                                                                        Boolean(
-                                                                            credential.username,
-                                                                        ),
-                                                                },
-                                                                {
-                                                                    field: "password",
-                                                                    label: "Copy password",
-                                                                    icon: Key,
-                                                                    visible:
-                                                                        credential.type !==
-                                                                        VaultUtilTypes
-                                                                            .ItemType
-                                                                            .Passkey,
-                                                                },
-                                                                {
-                                                                    field: "totp",
-                                                                    label: "Copy TOTP code",
-                                                                    icon: Shield,
-                                                                    visible:
-                                                                        Boolean(
-                                                                            credential.hasTOTP,
-                                                                        ),
-                                                                },
-                                                            ] as const
-                                                        )
-                                                            .filter(
-                                                                (action) =>
-                                                                    action.visible,
+                                                    <button
+                                                        type="button"
+                                                        className="flex min-w-0 flex-1 items-center gap-3 rounded-md px-1 py-1 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                                                        onClick={() =>
+                                                            setOpeningID(
+                                                                credential.id,
                                                             )
-                                                            .map((action) => {
-                                                                const Icon =
-                                                                    action.icon;
-                                                                const copyKey = `${credential.id}:${action.field}`;
-                                                                const isCopying =
-                                                                    quickCopyKey ===
-                                                                    copyKey;
+                                                        }
+                                                        disabled={
+                                                            loadingCredential
+                                                        }
+                                                        aria-label={`Open ${credential.name}`}
+                                                    >
+                                                        <CredentialListIcon
+                                                            type={
+                                                                credential.type
+                                                            }
+                                                            hasPasskey={Boolean(
+                                                                credential.passkey,
+                                                            )}
+                                                        />
+                                                        <span className="min-w-0 flex-1">
+                                                            <span className="block truncate text-sm font-medium leading-tight text-foreground">
+                                                                {
+                                                                    credential.name
+                                                                }
+                                                            </span>
+                                                            <span className="mt-1 block truncate text-xs leading-tight text-muted-foreground">
+                                                                {credential.type ===
+                                                                VaultUtilTypes
+                                                                    .ItemType
+                                                                    .Passkey
+                                                                    ? credential
+                                                                          .passkey
+                                                                          ?.UserDisplayName ||
+                                                                      credential
+                                                                          .passkey
+                                                                          ?.UserName ||
+                                                                      "Passkey"
+                                                                    : credential.username ||
+                                                                      "No username"}
+                                                            </span>
+                                                        </span>
+                                                    </button>
 
-                                                                return (
-                                                                    <Tooltip
-                                                                        key={
-                                                                            action.field
-                                                                        }
-                                                                    >
-                                                                        <TooltipTrigger
-                                                                            asChild
-                                                                        >
-                                                                            <Button
-                                                                                type="button"
-                                                                                variant="ghost"
-                                                                                size="icon"
-                                                                                className={cn(
-                                                                                    "h-7 w-7 text-muted-foreground hover:bg-primary/10 hover:text-primary",
-                                                                                    action.field ===
-                                                                                        "totp" &&
-                                                                                        "w-10 px-1 text-[9px] font-semibold text-primary",
-                                                                                )}
-                                                                                onClick={() =>
-                                                                                    void handleQuickCopy(
-                                                                                        credential,
-                                                                                        action.field,
-                                                                                    )
-                                                                                }
-                                                                                disabled={
-                                                                                    quickCopyKey !==
-                                                                                    null
-                                                                                }
-                                                                                aria-label={
-                                                                                    action.label
+                                                    <TooltipProvider
+                                                        delayDuration={250}
+                                                    >
+                                                        <div className="flex flex-shrink-0 items-center gap-0.5">
+                                                            {(
+                                                                [
+                                                                    {
+                                                                        field: "username",
+                                                                        label: "Copy username",
+                                                                        icon: User,
+                                                                        visible:
+                                                                            Boolean(
+                                                                                credential.username,
+                                                                            ),
+                                                                    },
+                                                                    {
+                                                                        field: "password",
+                                                                        label: "Copy password",
+                                                                        icon: Key,
+                                                                        visible:
+                                                                            credential.type !==
+                                                                            VaultUtilTypes
+                                                                                .ItemType
+                                                                                .Passkey,
+                                                                    },
+                                                                    {
+                                                                        field: "totp",
+                                                                        label: "Copy TOTP code",
+                                                                        icon: Shield,
+                                                                        visible:
+                                                                            Boolean(
+                                                                                credential.hasTOTP,
+                                                                            ),
+                                                                    },
+                                                                ] as const
+                                                            )
+                                                                .filter(
+                                                                    (action) =>
+                                                                        action.visible,
+                                                                )
+                                                                .map(
+                                                                    (
+                                                                        action,
+                                                                    ) => {
+                                                                        const Icon =
+                                                                            action.icon;
+                                                                        const copyKey = `${credential.id}:${action.field}`;
+                                                                        const isCopying =
+                                                                            quickCopyKey ===
+                                                                            copyKey;
+
+                                                                        return (
+                                                                            <Tooltip
+                                                                                key={
+                                                                                    action.field
                                                                                 }
                                                                             >
-                                                                                {isCopying ? (
-                                                                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                                                                ) : action.field ===
-                                                                                  "totp" ? (
-                                                                                    "TOTP"
-                                                                                ) : (
-                                                                                    <Icon className="h-3.5 w-3.5" />
-                                                                                )}
-                                                                            </Button>
-                                                                        </TooltipTrigger>
-                                                                        <TooltipContent>
-                                                                            {
-                                                                                action.label
-                                                                            }
-                                                                        </TooltipContent>
-                                                                    </Tooltip>
-                                                                );
-                                                            })}
-                                                    </div>
-                                                </TooltipProvider>
-                                            </div>
+                                                                                <TooltipTrigger
+                                                                                    asChild
+                                                                                >
+                                                                                    <Button
+                                                                                        type="button"
+                                                                                        variant="ghost"
+                                                                                        size="icon"
+                                                                                        className={cn(
+                                                                                            "h-7 w-7 text-muted-foreground hover:bg-primary/10 hover:text-primary",
+                                                                                            action.field ===
+                                                                                                "totp" &&
+                                                                                                "w-10 px-1 text-[9px] font-semibold text-primary",
+                                                                                        )}
+                                                                                        onClick={() =>
+                                                                                            void handleQuickCopy(
+                                                                                                credential,
+                                                                                                action.field,
+                                                                                            )
+                                                                                        }
+                                                                                        disabled={
+                                                                                            quickCopyKey !==
+                                                                                            null
+                                                                                        }
+                                                                                        aria-label={
+                                                                                            action.label
+                                                                                        }
+                                                                                    >
+                                                                                        {isCopying ? (
+                                                                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                                                        ) : action.field ===
+                                                                                          "totp" ? (
+                                                                                            "TOTP"
+                                                                                        ) : (
+                                                                                            <Icon className="h-3.5 w-3.5" />
+                                                                                        )}
+                                                                                    </Button>
+                                                                                </TooltipTrigger>
+                                                                                <TooltipContent>
+                                                                                    {
+                                                                                        action.label
+                                                                                    }
+                                                                                </TooltipContent>
+                                                                            </Tooltip>
+                                                                        );
+                                                                    },
+                                                                )}
+                                                        </div>
+                                                    </TooltipProvider>
+                                                </div>
+                                            </PopupCredentialMenu>
                                         ),
                                     )}
                                 </div>
@@ -2990,7 +2695,7 @@ const VaultView: React.FC<VaultViewProps> = ({
                             <PopupCredentialList
                                 credentials={filteredCredentials}
                                 selectedId={selectedCredential?.ID}
-                                isDeleting={isDeleting}
+                                canMove={sortedDirectories.length > 0}
                                 actions={credentialListActions}
                                 scrollParent={listScrollParent}
                             />
@@ -3004,7 +2709,7 @@ const VaultView: React.FC<VaultViewProps> = ({
                         <CredentialDetail
                             credential={selectedCredential}
                             isMobile
-                            onEdit={(c) => openEditForm(c)}
+                            onEdit={(c) => void requestEditCredential(c.ID)}
                             onOpenUrl={handleOpenUrl}
                             onDeleteCredential={handleDeleteSelected}
                             onShare={(credential) =>
@@ -3014,7 +2719,7 @@ const VaultView: React.FC<VaultViewProps> = ({
                                 })
                             }
                             directoryName={
-                                directories.find(
+                                sortedDirectories.find(
                                     (directory) =>
                                         directory.ID ===
                                         selectedCredential.DirectoryID,
@@ -3086,11 +2791,15 @@ const VaultView: React.FC<VaultViewProps> = ({
                     </DialogHeader>
 
                     <form
-                        onSubmit={handleSubmit(handleFormSubmit)}
+                        onSubmit={submit(
+                            credentialFormMode === "copy"
+                                ? null
+                                : openedRevision,
+                        )}
                         className="flex min-h-0 flex-1 flex-col"
                     >
                         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-                            {restoredDraft && (
+                            {restoredDraft && !editConflict && (
                                 <div className="mb-4 flex items-center justify-between gap-2 rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-xs text-primary">
                                     <span>Restored your unsaved draft</span>
                                     <Button
@@ -3098,9 +2807,8 @@ const VaultView: React.FC<VaultViewProps> = ({
                                         variant="ghost"
                                         size="sm"
                                         className="h-6 gap-1 px-2 text-[10px] text-primary hover:bg-primary/10 hover:text-primary"
-                                        onClick={() => {
-                                            closeCredentialForm();
-                                        }}
+                                        onClick={clearDraftAndClose}
+                                        disabled={savingCredential}
                                     >
                                         <X className="h-3 w-3" />
                                         Discard
@@ -3151,9 +2859,9 @@ const VaultView: React.FC<VaultViewProps> = ({
                                     {isSSHKey ? (
                                         <SSHKeyEditor
                                             mode={
-                                                credentialFormMode === "edit"
-                                                    ? "edit"
-                                                    : "create"
+                                                credentialFormMode === "create"
+                                                    ? "create"
+                                                    : "edit"
                                             }
                                             value={watchedSSHKey ?? null}
                                             onChange={(value, { dirty }) =>
@@ -3200,7 +2908,11 @@ const VaultView: React.FC<VaultViewProps> = ({
                                             name="DirectoryID"
                                             render={({ field }) => (
                                                 <DirectoryPicker
+                                                    ref={field.ref}
                                                     directories={directories}
+                                                    missingDirectoryID={
+                                                        missingDirectoryID
+                                                    }
                                                     value={field.value}
                                                     onChange={field.onChange}
                                                 />
@@ -3904,9 +3616,7 @@ const VaultView: React.FC<VaultViewProps> = ({
                                     variant="outline"
                                     className="h-8 flex-1 text-xs"
                                     onClick={requestCloseCredentialForm}
-                                    disabled={
-                                        isCreating || isUpdating || isSubmitting
-                                    }
+                                    disabled={savingCredential}
                                 >
                                     Cancel
                                 </Button>
@@ -3914,32 +3624,38 @@ const VaultView: React.FC<VaultViewProps> = ({
                                     type="submit"
                                     className="h-8 flex-1 text-xs"
                                     disabled={
-                                        isSubmitting ||
-                                        isCreating ||
-                                        isUpdating ||
+                                        savingCredential ||
+                                        !!editConflict ||
                                         sshKeyEditorBusy
                                     }
                                 >
-                                    {(isSubmitting ||
-                                        isCreating ||
-                                        isUpdating) && (
+                                    {savingCredential && (
                                         <Loader2 className="mr-2 h-3 w-3 animate-spin" />
                                     )}
                                     {isCreating
                                         ? "Creating..."
-                                        : isUpdating
+                                        : savingCredential
                                           ? "Saving..."
-                                          : isSubmitting
-                                            ? "Saving..."
-                                            : credentialFormMode === "create"
-                                              ? isSSHKey
-                                                  ? "Create SSH key"
-                                                  : "Create Credential"
-                                              : "Save Changes"}
+                                          : credentialFormMode === "create"
+                                            ? isSSHKey
+                                                ? "Create SSH key"
+                                                : "Create Credential"
+                                            : "Save Changes"}
                                 </Button>
                             </div>
                         </DialogFooter>
                     </form>
+                    {editConflict && (
+                        <CredentialConflictDialog
+                            review={editConflict}
+                            saving={savingCredential}
+                            onCancel={() => setEditConflict(null)}
+                            onSave={(revision) => {
+                                if (!revision) setCredentialFormMode("copy");
+                                return submit(revision)();
+                            }}
+                        />
+                    )}
                 </DialogContent>
             </Dialog>
 
@@ -3961,7 +3677,7 @@ const VaultView: React.FC<VaultViewProps> = ({
                 >
                     <SharedLinksView
                         records={share.shareLinks}
-                        credentialNames={shareCredentialNames}
+                        credentialNames={credentialNames}
                         backend={share.backend}
                         onBack={() => setShowSharedLinks(false)}
                         onShareSecret={() => setShareTarget({ kind: "text" })}
@@ -3975,7 +3691,7 @@ const VaultView: React.FC<VaultViewProps> = ({
                         }
                         onOpenItem={(credentialId) => {
                             setShowSharedLinks(false);
-                            void selectCredential(credentialId);
+                            setOpeningID(credentialId);
                         }}
                     />
                 </div>
@@ -4015,15 +3731,22 @@ const VaultView: React.FC<VaultViewProps> = ({
                 onRename={handleRenameDirectory}
             />
 
-            <DirectoryManagerDialog
-                open={directoryManagerOpen}
-                onOpenChange={setDirectoryManagerOpen}
-                directories={directories}
-                credentialCounts={credentialCounts}
-                onDelete={handleDeleteDirectory}
-                onEditDirectory={openDirectoryEditor}
-                onCreateDirectory={() => openDirectoryEditor(null)}
-            />
+            {moveTarget ? (
+                <MoveToDirectoryDialog
+                    open={moveDialogOpen}
+                    onOpenChange={setMoveDialogOpen}
+                    subject={`"${moveTarget.name}"`}
+                    directories={sortedDirectories}
+                    currentDirectoryID={
+                        credentials.find(({ id }) => id === moveTarget.id)
+                            ?.directoryId
+                    }
+                    onMove={(directoryID) => {
+                        setMoveDialogOpen(false);
+                        void moveCredential(moveTarget.id, directoryID);
+                    }}
+                />
+            ) : null}
 
             <WarningDialog showFnRef={showWarningDialogFnRef} />
         </div>

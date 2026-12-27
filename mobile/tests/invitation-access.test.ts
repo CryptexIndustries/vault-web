@@ -1,56 +1,26 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import {
-    invitationAccessError,
+    invitationAccessIssue,
     removePendingInvitationDevice,
 } from "@/utils/invitation-access";
 
-const allowed = { root: true, canLink: true, canPromoteDevices: true };
+const allowed = { root: true, canLink: true };
 
 describe("invitation account access", () => {
-    it("allows custom connections without account or root access", () => {
-        expect(
-            invitationAccessError({
-                usesOnlineServices: false,
-                hasSession: false,
-                makeRoot: false,
-            }),
-        ).toBeNull();
-    });
-
     it.each([
-        { hasSession: false, permissions: allowed },
-        { hasSession: true, permissions: undefined },
-        { hasSession: true, permissions: { ...allowed, root: false } },
-        { hasSession: true, permissions: { ...allowed, canLink: false } },
-    ])("rejects an unverified or ineligible account: %j", (access) => {
-        expect(
-            invitationAccessError({
-                usesOnlineServices: true,
-                makeRoot: false,
-                ...access,
-            }),
-        ).not.toBeNull();
-    });
-
-    it("requires promotion access only when granting root", () => {
-        const access = {
-            usesOnlineServices: true,
-            hasSession: true,
-            permissions: { ...allowed, canPromoteDevices: false },
-        };
-        expect(
-            invitationAccessError({ ...access, makeRoot: false }),
-        ).toBeNull();
-        expect(
-            invitationAccessError({ ...access, makeRoot: true }),
-        ).not.toBeNull();
-        expect(
-            invitationAccessError({
-                ...access,
-                permissions: allowed,
-                makeRoot: true,
-            }),
-        ).toBeNull();
+        [{ hasSession: false, permissions: allowed }, "signed-out"],
+        [{ hasSession: true, permissions: undefined }, "signed-out"],
+        [
+            { hasSession: true, permissions: { ...allowed, root: false } },
+            "not-root",
+        ],
+        [
+            { hasSession: true, permissions: { ...allowed, canLink: false } },
+            "unavailable",
+        ],
+        [{ hasSession: true, permissions: allowed }, null],
+    ])("checks the account: %j", (access, issue) => {
+        expect(invitationAccessIssue(access)).toBe(issue);
     });
 });
 

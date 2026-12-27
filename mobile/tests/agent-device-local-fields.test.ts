@@ -1,6 +1,9 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import * as VaultUtilTypes from "@cryptex-industries/vault-core/proto";
-import { Vault } from "@cryptex-industries/vault-core/vault-utils/vault";
+import {
+    decodeReceivedVault,
+    Vault,
+} from "@cryptex-industries/vault-core/vault-utils/vault";
 
 const mockReencrypt = jest.fn(async (bytes: Uint8Array) => ({ bytes }));
 
@@ -34,8 +37,6 @@ jest.mock("@cryptex-industries/vault-core/proto", () => {
 
 const { serializeVault } =
     require("@/app_lib/vault-utils/storage") as typeof import("@/app_lib/vault-utils/storage");
-const { decodeReceivedVault } =
-    require("@/utils/received-vault") as typeof import("@/utils/received-vault");
 const { unknownRelayMessage } =
     require("@/agent/relay-wording") as typeof import("@/agent/relay-wording");
 
@@ -72,7 +73,7 @@ describe("device-local vault fields", () => {
         const bytes = VaultUtilTypes.Vault.encode(
             vaultWithDeviceLocalFields(),
         ).finish();
-        const received = decodeReceivedVault(bytes);
+        const received = decodeReceivedVault(bytes, null);
         expect(received.AgentApprover).toBeUndefined();
         expect(received.ShareSettings).toBeUndefined();
     });

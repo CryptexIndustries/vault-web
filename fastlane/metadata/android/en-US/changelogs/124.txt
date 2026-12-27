@@ -1,0 +1,12 @@
+New
+- Review changes to an item you're editing and choose which version to keep, or keep both.
+
+Changed
+- The app suggests verification words as you link a device.
+- Deleting a directory keeps its credentials under "No directory".
+- Connected devices can sync automatically through your phone.
+
+Fixed
+- "Sync all" updates every connected device in one tap.
+- You can retry a managed backup restore without starting over.
+- Plaintext JSON exports now exclude deleted credentials.

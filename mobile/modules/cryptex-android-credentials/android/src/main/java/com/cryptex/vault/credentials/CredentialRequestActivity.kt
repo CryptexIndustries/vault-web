@@ -164,8 +164,8 @@ class CredentialRequestActivity : Activity() {
     CredentialRequestBridge.launchHandle = handle
     appTookOver = false
     val mainTask = getSystemService(ActivityManager::class.java).appTasks.firstOrNull { task ->
-      task.taskInfo.baseActivity == launch.component ||
-        task.taskInfo.baseIntent.component == launch.component
+      val info = task.taskInfo ?: return@firstOrNull false
+      info.baseActivity == launch.component || info.baseIntent.component == launch.component
     }
     startActivity(launch)
     // A repeated handoff can show MainActivity's saved frame while Android

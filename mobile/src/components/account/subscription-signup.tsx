@@ -211,7 +211,6 @@ function SubscriptionSignupSheet({
                                 : (tier, trial) =>
                                       void createAccount(tier, trial)
                         }
-                        onMessage={showFeedback}
                     />
                 </>
             )}

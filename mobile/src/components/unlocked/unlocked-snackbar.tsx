@@ -1,21 +1,23 @@
-import { dismissSnackbar, showSnackbar } from "@/components/snackbar";
+import {
+    dismissSnackbar,
+    showBackgroundSnackbar,
+    showSnackbar,
+} from "@/components/snackbar";
 import { isVaultUnlockedAtom, vaultStore } from "@/utils/atoms";
 import { vaultLockStateAtom } from "@/utils/vault-lock";
 
 // A result that arrives after the vault locks must not show over the lock screen.
-const show = (message: string) => {
+const show = (message: string, { background = false } = {}) => {
     if (
         vaultStore.get(isVaultUnlockedAtom) &&
         vaultStore.get(vaultLockStateAtom) === "idle"
-    )
-        showSnackbar(message);
+    ) {
+        if (background) showBackgroundSnackbar(message);
+        else showSnackbar(message);
+    }
 };
 const clear = () => dismissSnackbar();
 
-/**
- * Shows a short notice in the app's snackbar. It lives above the screens, so
- * a notice survives navigating, e.g. "Connected" on the agent page.
- */
 export function useUnlockedSnackbar() {
     return show;
 }

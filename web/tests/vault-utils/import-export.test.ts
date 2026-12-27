@@ -90,19 +90,30 @@ const baseCredential = (overrides: Record<string, unknown> = {}) => ({
 });
 
 describe("vault import and export", () => {
-    it("exports the current Cryptex structure without deleted directories", () => {
+    it("omits deleted directories and credentials from JSON exports", () => {
         const vault = Object.assign(new Vault(), {
             Directories: [
                 { ID: "live", Name: "Live", Deleted: false },
                 { ID: "gone", Name: "Gone", Deleted: true },
             ],
-            Credentials: [baseCredential()],
+            Credentials: [
+                baseCredential({ DirectoryID: "gone" }),
+                baseCredential({
+                    ID: "deleted",
+                    Deleted: true,
+                    Password: "deleted-password",
+                }),
+            ],
         });
 
-        const exported = JSON.parse(vaultToJSONString(vault));
+        const json = vaultToJSONString(vault);
+        const exported = JSON.parse(json);
         expect(exported.Directories).toHaveLength(1);
         expect(exported.Directories[0].Name).toBe("Live");
+        expect(exported.Credentials).toHaveLength(1);
         expect(exported.Credentials[0].Password).toBe(" secret ");
+        expect(exported.Credentials[0].DirectoryID).toBe("");
+        expect(json).not.toContain("deleted-password");
     });
 
     it("lists every supported import source", () => {

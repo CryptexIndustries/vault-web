@@ -6,7 +6,12 @@ import {
     useState,
     type RefObject,
 } from "react";
-import { Platform, Pressable, View, type TextInput } from "react-native";
+import {
+    Platform,
+    Pressable,
+    View,
+    type TextInputInstance,
+} from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { useSetAtom } from "jotai";
 import { useLingui } from "@lingui/react/macro";
@@ -166,25 +171,18 @@ export function UnlockTab({
     const [revealRecovery, setRevealRecovery] = useState<string | null>(null);
     const [recoveryAck, setRecoveryAck] = useState(false);
     const [protectionPhraseAck, setProtectionPhraseAck] = useState(false);
-    const passphraseRef = useRef<TextInput>(null);
-    const additionalKeyProtectionRef = useRef<TextInput>(null);
-    const recoveryRef = useRef<TextInput>(null);
-    const managedNameRef = useRef<TextInput>(null);
-    const newPasswordRef = useRef<TextInput>(null);
-    const confirmPasswordRef = useRef<TextInput>(null);
-    const biometricAttemptRef = useRef(0);
-
-    useEffect(
-        () => () => {
-            biometricAttemptRef.current += 1;
-        },
-        [],
-    );
+    const passphraseRef = useRef<TextInputInstance>(null);
+    const additionalKeyProtectionRef = useRef<TextInputInstance>(null);
+    const recoveryRef = useRef<TextInputInstance>(null);
+    const managedNameRef = useRef<TextInputInstance>(null);
+    const newPasswordRef = useRef<TextInputInstance>(null);
+    const confirmPasswordRef = useRef<TextInputInstance>(null);
+    const unlockAttemptRef = useRef(0);
 
     const setFieldError = (
         field: keyof typeof fieldErrors,
         message: string,
-        ref?: RefObject<TextInput | null>,
+        ref?: RefObject<TextInputInstance | null>,
     ) => {
         setFieldErrors((current) => ({ ...current, [field]: message }));
         if (ref) requestAnimationFrame(() => ref.current?.focus());
@@ -208,6 +206,10 @@ export function UnlockTab({
         useCallback(() => {
             void refresh();
             void isBiometricAvailable().then(setBiometricOk);
+            return () => {
+                unlockAttemptRef.current += 1;
+                setLoading(false);
+            };
         }, [refresh]),
     );
 
@@ -229,7 +231,6 @@ export function UnlockTab({
     }, [restoredVaultId, selectVault]);
 
     useEffect(() => {
-        biometricAttemptRef.current += 1;
         let current = true;
         if (selectedId == null) {
             return;
@@ -353,7 +354,7 @@ export function UnlockTab({
 
     const handleUnlock = async () => {
         // A hardware keyboard can still reach the dimmed form.
-        if (damaged) return;
+        if (damaged || loading) return;
         if (!selected) {
             onFeedback(t`Select a vault.`);
             return;
@@ -391,10 +392,10 @@ export function UnlockTab({
             return;
         }
 
+        const generation = getVaultSessionGeneration();
+        const attempt = ++unlockAttemptRef.current;
         setLoading(true);
-        await new Promise((r) => setTimeout(r, 50));
-
-        const result = await selected.decryptVault(
+        const decryption = selected.decryptVault(
             useRecovery ? "" : passphrase,
             selected.Blob?.Algorithm ?? EncryptionAlgorithm.XChaCha20Poly1305,
             selected.Blob?.KeyDerivationFunc ?? KeyDerivationFunction.Argon2ID,
@@ -420,7 +421,18 @@ export function UnlockTab({
             },
         );
 
+        const result = await decryption.catch(async () => {
+            // A failed save can leave an unsaved upgrade in the selected vault.
+            if (unlockAttemptRef.current === attempt) await refresh();
+            return null;
+        });
+        if (unlockAttemptRef.current !== attempt) return;
         setLoading(false);
+        if (generation !== getVaultSessionGeneration()) return;
+        if (!result) {
+            onFeedback(t`Could not unlock this vault. Try again.`);
+            return;
+        }
         if (result.isErr()) {
             if (useRecovery) {
                 setFieldError(
@@ -595,9 +607,9 @@ export function UnlockTab({
     const handleBiometric = async (automatic = false) => {
         if (!selected?.DBIndex || !selected.Blob) return;
         const generation = getVaultSessionGeneration();
-        const attempt = ++biometricAttemptRef.current;
+        const attempt = ++unlockAttemptRef.current;
         const isCurrentAttempt = () =>
-            biometricAttemptRef.current === attempt &&
+            unlockAttemptRef.current === attempt &&
             getVaultSessionGeneration() === generation;
         setLoading(true);
         try {
@@ -661,7 +673,7 @@ export function UnlockTab({
         } catch {
             if (isCurrentAttempt()) onFeedback(t`Biometric unlock failed.`);
         } finally {
-            if (biometricAttemptRef.current === attempt) setLoading(false);
+            if (unlockAttemptRef.current === attempt) setLoading(false);
         }
     };
 
@@ -944,6 +956,7 @@ export function UnlockTab({
                 {!webauthnVault || !useRecovery ? (
                     <VaultEntryTextButton
                         className="mt-1.5"
+                        disabled={loading}
                         accessibilityLabel={
                             useRecovery
                                 ? t`Use password instead`
@@ -1007,7 +1020,7 @@ export function UnlockTab({
                                 disabled={loading}
                                 onPress={() => {
                                     if (loading) return;
-                                    biometricAttemptRef.current += 1;
+                                    unlockAttemptRef.current += 1;
                                     const nextSelectedId = item.DBIndex ?? null;
                                     if (nextSelectedId !== selectedId) {
                                         setAutoUnlock(true);

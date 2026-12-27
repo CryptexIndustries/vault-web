@@ -1,6 +1,14 @@
 import { err, ok, type Result } from "neverthrow";
 
-import type { Vault } from "@cryptex-industries/vault-core/vault-utils/vault";
+import {
+    type CredentialEditConflict,
+    type CredentialFormSchemaType,
+    type CredentialRevision,
+    type Directory,
+    Vault,
+    applyCredentialEdit,
+    deleteDirectory,
+} from "@cryptex-industries/vault-core/vault-utils/vault";
 import {
     vaultWriteCoordinator,
     type VaultWriteKind,
@@ -19,12 +27,19 @@ import { markManagedBackupDirty } from "@/app_lib/managed-backup-hooks";
 
 export type VaultMutationError =
     | "VAULT_METADATA_MISSING"
+    | "DIRECTORY_NOT_FOUND"
+    | "DIRECTORY_CHANGED"
+    | CredentialEditConflict
     | VaultSessionError
     | "VAULT_MUTATION_FAILED";
 
+type VaultUpdate<T> =
+    | { vault: Vault; result: T }
+    | { error: VaultMutationError };
+
 export type VaultMutation<T> = (
     currentVault: Vault,
-) => Promise<{ vault: Vault; result: T }> | { vault: Vault; result: T };
+) => Promise<VaultUpdate<T>> | VaultUpdate<T>;
 
 /**
  * The web application's unlocked-vault mutation persistence boundary.
@@ -42,12 +57,14 @@ export async function persistVaultMutation<T>(
         if (!metadata) return err("VAULT_METADATA_MISSING");
 
         const currentVault = vaultStore.get(unlockedVaultAtom);
-        let mutation: { vault: Vault; result: T };
+        let mutation: VaultUpdate<T>;
         try {
             mutation = await mutate(currentVault);
         } catch {
             return err("VAULT_MUTATION_FAILED");
         }
+
+        if ("error" in mutation) return err(mutation.error);
 
         const saveResult = await saveVaultWithSessionDEK(
             metadata,
@@ -62,4 +79,20 @@ export async function persistVaultMutation<T>(
         markBackupDestinationsDirty();
         return ok(mutation.result);
     });
+}
+
+export function persistCredential(
+    form: CredentialFormSchemaType,
+    opened: CredentialRevision | null,
+    asCopy = false,
+) {
+    return persistVaultMutation("credential.upsert", (current) =>
+        applyCredentialEdit(current, form, opened, asCopy),
+    );
+}
+
+export function persistDirectoryDeletion(confirmed: Directory) {
+    return persistVaultMutation("directory.delete", (current) =>
+        deleteDirectory(current, confirmed),
+    );
 }

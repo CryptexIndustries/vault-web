@@ -7,7 +7,7 @@ name: Online Services fixture lifecycle
 - tapOn: Managed backups,.*
 - tapOn:
       id: managed-backups-switch
-- assertVisible: Managed encrypted backups enabled.
+- assertVisible: Backing up every change
 - tapOn: Back up now
 - assertVisible: Encrypted backup uploaded.
 # A full account refuses uploads until a backup is deleted.
@@ -25,7 +25,6 @@ name: Online Services fixture lifecycle
 - tapOn: Free up space
 - tapOn: .*Root device.*
 - assertVisible: Encrypted snapshot
-# A snackbar would sit behind the sheet, so the error has to show inside it.
 - runScript:
       file: fail-next.js
       env:
@@ -33,7 +32,9 @@ name: Online Services fixture lifecycle
           MESSAGE: Backup storage is unavailable.
           CODE: INTERNAL_SERVER_ERROR
 - tapOn: Download backup
+- assertVisible: Download failed
 - assertVisible: Backup storage is unavailable.
+- assertVisible: Retry download
 - assertVisible: Encrypted snapshot
 - tapOn: Delete backup
 - assertVisible: Permanently delete this encrypted backup?

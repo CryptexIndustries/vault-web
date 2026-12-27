@@ -1,0 +1,28 @@
+diff --git a/ios/Fabric/RNCSafeAreaProviderComponentView.mm b/ios/Fabric/RNCSafeAreaProviderComponentView.mm
+index b17786d6acb33c18d61db1fd6df441a62950c027..739b97f9ccf93703407671616a8def50609da4c4 100644
+--- a/ios/Fabric/RNCSafeAreaProviderComponentView.mm
++++ b/ios/Fabric/RNCSafeAreaProviderComponentView.mm
+@@ -94,7 +94,8 @@ using namespace facebook::react;
+     return;
+   }
+ 
+-  UIEdgeInsets safeAreaInsets = self.safeAreaInsets;
++  // iPadOS window controls sit inside the plain safe area; this region keeps content below them.
++  UIEdgeInsets safeAreaInsets = RNCSafeAreaInsetsWithCornerAdaptation(self, RNCSafeAreaCornerAdaptationVertical);
+ #if TARGET_OS_IPHONE
+   RNCSafeAreaCornerInputs cornerInputs = RNCSafeAreaCornerInputsMake(self, safeAreaInsets);
+   if (measureCorners || !RNCSafeAreaCornerInputsEqual(cornerInputs, _cornerInputs)) {
+diff --git a/ios/Fabric/RNCSafeAreaViewComponentView.mm b/ios/Fabric/RNCSafeAreaViewComponentView.mm
+index 1f90a4396c7d2637309f1d479f517bb1a7d9ec8c..40e5be74c2b003ca5da97f01ac6af74c634d6d75 100644
+--- a/ios/Fabric/RNCSafeAreaViewComponentView.mm
++++ b/ios/Fabric/RNCSafeAreaViewComponentView.mm
+@@ -139,7 +139,8 @@ void updateStateImmediately(const State &state, Callback &&callback)
+ #if TARGET_OS_IPHONE
+ - (UIEdgeInsets)providerSafeAreaInsetsMeasuringCorners:(BOOL)measureCorners
+ {
+-  UIEdgeInsets safeAreaInsets = _providerView.safeAreaInsets;
++  UIEdgeInsets safeAreaInsets =
++      RNCSafeAreaInsetsWithCornerAdaptation(_providerView, RNCSafeAreaCornerAdaptationVertical);
+   RNCSafeAreaCornerAdaptation cornerAdaptation = [self cornerAdaptation];
+   if (cornerAdaptation == RNCSafeAreaCornerAdaptationNone) {
+     return safeAreaInsets;

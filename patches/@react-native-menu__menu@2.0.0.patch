@@ -1,0 +1,11 @@
+diff --git a/ios/MenuViewManager.mm b/ios/MenuViewManager.mm
+index 3d149b3e7426b8f7c999603ddf1e15e12331c33a..29af3d32679092dfa960ff0c497a21f6f1e54bd6 100644
+--- a/ios/MenuViewManager.mm
++++ b/ios/MenuViewManager.mm
+@@ -1,6 +1,5 @@
+ #import <React/RCTViewManager.h>
+ #import <React/RCTUIManager.h>
+-#import "RCTBridge.h"
+ 
+ #ifdef RCT_NEW_ARCH_ENABLED
+ // NEW ARCH

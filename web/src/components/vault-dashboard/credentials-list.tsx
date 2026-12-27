@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import {
     Search,
     Plus,
@@ -6,35 +7,24 @@ import {
     Inbox,
     Globe,
     Clock,
-    MoreHorizontal,
-    Copy,
-    Trash2,
+    CalendarPlus,
     ChevronDown,
-    Folder,
-    FolderRoot,
-    LayoutList,
-    Settings2,
+    FolderInput,
     Fingerprint,
-    ArrowUpDown,
-    LoaderCircle,
+    ArrowDownAZ,
+    ArrowDownZA,
     FileKey,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from "@/components/ui/select";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
-    DropdownMenuSeparator,
+    DropdownMenuRadioGroup,
+    DropdownMenuRadioItem,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -43,23 +33,24 @@ import {
     VaultCredential,
 } from "@cryptex-industries/vault-core/vault-utils/vault";
 import { cn } from "@/lib/utils";
-import { normalizeCredentialUrl } from "@/utils/credential-url";
 import { ItemType } from "@cryptex-industries/vault-core/proto";
 import {
     CredentialSearch,
+    nameCollator,
     credentialMatchesSearch,
     parseTags,
 } from "@/components/vault-dashboard/credential-search";
+import { ContextMenuButton } from "@/components/ui/context-menu";
+import { CredentialMenu } from "@/components/vault-dashboard/credential-menu";
 import {
     DirectoryEditorDialog,
-    DirectoryManagerDialog,
+    MoveToDirectoryDialog,
 } from "@/components/vault-dashboard/directory-dialogs";
+import { DirectoryBar, SSH_KEYS_FILTER } from "./directory-bar";
 import { getSSHKeyInfo } from "@/utils/ssh-key";
 
-/** Directory selector value that lists SSH key items from every directory. */
-export const SSH_KEYS_FILTER = "ssh-keys";
-
 interface CredentialsListProps {
+    vaultIndex: number | undefined;
     credentials: VaultCredential[];
     selectedId: string | null;
     onSelect: (credential: VaultCredential) => void;
@@ -69,6 +60,8 @@ interface CredentialsListProps {
     onCopyPassword: (credential: VaultCredential) => void;
     onCopyTOTP: (credential: VaultCredential) => void;
     onOpenUrl: (url: string) => void;
+    onEdit: (credential: VaultCredential) => void;
+    onShare: (credential: VaultCredential) => void;
     onDeleteCredential: (credential: VaultCredential) => void;
     onFilteredCredentialsChange?: (credentials: VaultCredential[]) => void;
     searchFocusRequestToken?: number;
@@ -81,7 +74,7 @@ interface CredentialsListProps {
         directoryID: string,
         name: string,
     ) => Promise<void> | void;
-    onDeleteDirectory: (directoryID: string) => Promise<void> | void;
+    onDeleteDirectory: (directoryID: string) => void;
     onMoveCredentials: (
         credentialIDs: string[],
         directoryID: string,
@@ -90,29 +83,18 @@ interface CredentialsListProps {
 
 const MAX_VISIBLE_TAGS = 2;
 const SORT_STORAGE_KEY = "cryptex-vault-credentials-sort";
-const SORT_SETTLE_DELAY_MS = 180;
 const SORT_OPTIONS = [
-    { value: "name-asc", label: "Name A–Z" },
-    { value: "name-desc", label: "Name Z–A" },
-    { value: "modified-desc", label: "Recently updated" },
-    { value: "created-desc", label: "Newest created" },
+    { value: "name-asc", label: "Name A to Z", icon: ArrowDownAZ },
+    { value: "name-desc", label: "Name Z to A", icon: ArrowDownZA },
+    { value: "modified-desc", label: "Recently updated", icon: Clock },
+    { value: "created-desc", label: "Newest created", icon: CalendarPlus },
 ] as const;
-type CredentialSort = (typeof SORT_OPTIONS)[number]["value"];
-
-// Local storage is untrusted. Only a known option may enter sort state.
-function parseStoredSort(value: unknown): CredentialSort | null {
-    return SORT_OPTIONS.find((option) => option.value === value)?.value ?? null;
-}
-
-const nameCollator = new Intl.Collator(undefined, {
-    numeric: true,
-    sensitivity: "base",
-});
+type SortOption = (typeof SORT_OPTIONS)[number];
 
 function compareCredentials(
     a: VaultCredential,
     b: VaultCredential,
-    sort: CredentialSort,
+    sort: SortOption["value"],
 ): number {
     if (sort === "name-asc" || sort === "name-desc") {
         const byName = nameCollator.compare(a.Name, b.Name);
@@ -152,12 +134,8 @@ function VaultEmptyState({ sshKeys }: { sshKeys: boolean }) {
                 </p>
                 <p className="mx-auto mt-2 max-w-xs text-sm leading-6 text-muted-foreground">
                     {sshKeys
-                        ? "Open the arrow next to"
-                        : "You can add a new credential by clicking the"}{" "}
-                    <span className="font-medium text-foreground">
-                        {sshKeys ? "Add New" : "+ Add New"}
-                    </span>{" "}
-                    {sshKeys ? "and choose SSH key." : "button."}
+                        ? "Open the menu next to + and choose SSH key."
+                        : "Select + to add a credential."}
                 </p>
             </div>
         </div>
@@ -194,6 +172,7 @@ function formatDate(timestamp: number): string {
 }
 
 export function CredentialsList({
+    vaultIndex,
     credentials,
     selectedId,
     onSelect,
@@ -203,6 +182,8 @@ export function CredentialsList({
     onCopyPassword,
     onCopyTOTP,
     onOpenUrl,
+    onEdit,
+    onShare,
     onDeleteCredential,
     onFilteredCredentialsChange,
     searchFocusRequestToken = 0,
@@ -216,14 +197,21 @@ export function CredentialsList({
     onMoveCredentials,
 }: CredentialsListProps) {
     const [searchQuery, setSearchQuery] = useState("");
-    const [selectedSort, setSelectedSort] =
-        useState<CredentialSort>("name-asc");
-    const [appliedSort, setAppliedSort] = useState<CredentialSort>("name-asc");
+    const [currentSort, setCurrentSort] = useState<SortOption>(SORT_OPTIONS[0]);
     const [selectedIDs, setSelectedIDs] = useState<Set<string>>(new Set());
     const [directoryEditorOpen, setDirectoryEditorOpen] = useState(false);
-    const [directoryManagerOpen, setDirectoryManagerOpen] = useState(false);
     const [editingDirectory, setEditingDirectory] = useState<Directory | null>(
         null,
+    );
+    const [moveDialogOpen, setMoveDialogOpen] = useState(false);
+    const [moveTarget, setMoveTarget] = useState({
+        ids: new Set<string>(),
+        subject: "",
+    });
+    const moveSources = new Set(
+        credentials
+            .filter(({ ID }) => moveTarget.ids.has(ID))
+            .map(({ DirectoryID }) => DirectoryID),
     );
     const virtuosoRef = useRef<VirtuosoHandle | null>(null);
 
@@ -233,43 +221,26 @@ export function CredentialsList({
                 .filter((credential) =>
                     credentialMatchesSearch(credential, searchQuery),
                 )
-                .sort((a, b) => compareCredentials(a, b, appliedSort)),
-        [credentials, searchQuery, appliedSort],
+                .sort((a, b) => compareCredentials(a, b, currentSort.value)),
+        [credentials, searchQuery, currentSort],
     );
 
-    const isSorting = selectedSort !== appliedSort;
-    const sortIndex = SORT_OPTIONS.findIndex(
-        (option) => option.value === selectedSort,
-    );
-    const currentSort = SORT_OPTIONS[sortIndex]!;
-    const nextSort = SORT_OPTIONS[(sortIndex + 1) % SORT_OPTIONS.length]!;
+    const hasSelection = selectedIDs.size > 0;
 
     useEffect(() => {
         try {
-            const saved = parseStoredSort(
-                window.localStorage.getItem(SORT_STORAGE_KEY),
-            );
-            if (saved === null) return;
-            setSelectedSort(saved);
-            setAppliedSort(saved);
+            const saved = window.localStorage.getItem(SORT_STORAGE_KEY);
+            const option = SORT_OPTIONS.find(({ value }) => value === saved);
+            if (option) setCurrentSort(option);
         } catch {
             // Browser storage may be unavailable.
         }
     }, []);
 
-    useEffect(() => {
-        if (selectedSort === appliedSort) return;
-        const timeout = window.setTimeout(
-            () => setAppliedSort(selectedSort),
-            SORT_SETTLE_DELAY_MS,
-        );
-        return () => window.clearTimeout(timeout);
-    }, [selectedSort, appliedSort]);
-
-    const cycleSort = () => {
-        setSelectedSort(nextSort.value);
+    const changeSort = (sort: SortOption) => {
+        setCurrentSort(sort);
         try {
-            window.localStorage.setItem(SORT_STORAGE_KEY, nextSort.value);
+            window.localStorage.setItem(SORT_STORAGE_KEY, sort.value);
         } catch {
             // Sorting still works for this session if storage is unavailable.
         }
@@ -297,6 +268,17 @@ export function CredentialsList({
         setSelectedIDs(new Set());
     }, [selectedDirectoryID]);
 
+    useEffect(() => {
+        setSelectedIDs((previous) => {
+            if (!previous.size) return previous;
+            const remaining = new Set<string>();
+            for (const { ID } of credentials) {
+                if (previous.has(ID)) remaining.add(ID);
+            }
+            return remaining.size === previous.size ? previous : remaining;
+        });
+    }, [credentials]);
+
     const toggleCredentialChecked = (credentialID: string) => {
         setSelectedIDs((previous) => {
             const next = new Set(previous);
@@ -313,7 +295,7 @@ export function CredentialsList({
         if (!selectedId) return;
 
         const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key !== " ") return;
+            if (event.key !== " " && event.key !== "l") return;
             if (
                 event.defaultPrevented ||
                 event.ctrlKey ||
@@ -325,12 +307,27 @@ export function CredentialsList({
             if (!(event.target instanceof HTMLElement)) return;
             if (
                 event.target.closest(
-                    'input, textarea, select, [contenteditable="true"], [role="textbox"], button, [role="menuitem"], [role="option"], [role="dialog"]',
+                    'input, textarea, select, [contenteditable="true"], [role="textbox"], [role="menu"], [role="option"], [role="dialog"], [role="alertdialog"]',
                 )
             ) {
                 return;
             }
 
+            if (event.key === "l") {
+                const index = filteredCredentials.findIndex(
+                    (credential) => credential.ID === selectedId,
+                );
+                if (index < 0 || event.repeat) return;
+                event.preventDefault();
+                const menuButton = document.querySelector<HTMLElement>(
+                    `[data-credential-id="${CSS.escape(selectedId)}"] [aria-haspopup="menu"]`,
+                );
+                if (menuButton) menuButton.click();
+                else virtuosoRef.current?.scrollIntoView({ index });
+                return;
+            }
+
+            if (event.target.closest("button")) return;
             event.preventDefault();
             setSelectedIDs((previous) => {
                 const next = new Set(previous);
@@ -345,28 +342,39 @@ export function CredentialsList({
 
         window.addEventListener("keydown", onKeyDown);
         return () => window.removeEventListener("keydown", onKeyDown);
-    }, [selectedId]);
+    }, [filteredCredentials, selectedId]);
 
-    const sortedDirectories = sortDirectories(directories);
-    const selectedDirectory = directories.find(
-        (directory) => directory.ID === selectedDirectoryID,
+    const sortedDirectories = useMemo(
+        () => sortDirectories(directories),
+        [directories],
     );
-    const selectedDirectoryLabel =
-        selectedDirectoryID === "all"
-            ? "All credentials"
-            : selectedDirectoryID === SSH_KEYS_FILTER
-              ? "SSH keys"
-              : selectedDirectoryID === ""
-                ? "Root"
-                : (selectedDirectory?.Name ?? "All credentials");
-    const selectedDirectoryCount =
-        selectedDirectoryID === "all"
-            ? (credentialCounts.all ?? 0)
-            : selectedDirectoryID === SSH_KEYS_FILTER
-              ? (credentialCounts[SSH_KEYS_FILTER] ?? 0)
-              : selectedDirectoryID === ""
-                ? (credentialCounts.root ?? 0)
-                : (credentialCounts[selectedDirectoryID] ?? 0);
+    const openMoveDialog = (ids: Set<string>) => {
+        const name =
+            ids.size === 1 && credentials.find(({ ID }) => ids.has(ID))?.Name;
+        setMoveTarget({
+            ids,
+            subject: name
+                ? `"${name}"`
+                : `${ids.size} credential${ids.size === 1 ? "" : "s"}`,
+        });
+        setMoveDialogOpen(true);
+    };
+
+    const moveCredentials = async (directoryID: string) => {
+        setMoveDialogOpen(false);
+        const { ids } = moveTarget;
+        try {
+            await onMoveCredentials([...ids], directoryID);
+            setSelectedIDs(
+                (previous) =>
+                    new Set([...previous].filter((id) => !ids.has(id))),
+            );
+        } catch {
+            toast.error(
+                `Could not move the credential${ids.size === 1 ? "" : "s"}.`,
+            );
+        }
+    };
 
     const openDirectoryEditor = (directory: Directory | null) => {
         setEditingDirectory(directory);
@@ -375,259 +383,155 @@ export function CredentialsList({
 
     return (
         <div className="flex min-w-0 flex-1 flex-col bg-background">
-            {/* Header */}
-            <div className="border-b border-border p-2 sm:p-3">
-                {/* Search */}
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+            <div className="border-b border-border bg-gradient-to-t from-muted/30 to-transparent px-3 pt-3 [container-type:inline-size]">
+                <div className="flex items-center gap-2">
+                    <CredentialSearch
+                        className={
+                            hasSelection
+                                ? "[&_[role=listbox]]:mt-14"
+                                : undefined
+                        }
+                        value={searchQuery}
+                        onChange={setSearchQuery}
+                        focusRequestToken={searchFocusRequestToken}
+                        resultCount={filteredCredentials.length}
+                    />
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                             <Button
                                 variant="outline"
-                                size="sm"
-                                className="w-full justify-between gap-2 bg-card sm:w-52"
-                                aria-label="Browse directories"
+                                size="icon"
+                                className="h-10 w-10 shrink-0 rounded-lg text-muted-foreground"
+                                aria-label={`Sort credentials: ${currentSort.label}`}
+                                title={`Sort by ${currentSort.label}`}
                             >
-                                <span className="flex min-w-0 items-center gap-2">
-                                    {selectedDirectoryID === "all" ? (
-                                        <LayoutList className="h-4 w-4 shrink-0" />
-                                    ) : selectedDirectoryID ===
-                                      SSH_KEYS_FILTER ? (
-                                        <FileKey className="h-4 w-4 shrink-0" />
-                                    ) : selectedDirectoryID === "" ? (
-                                        <FolderRoot className="h-4 w-4 shrink-0" />
-                                    ) : (
-                                        <Folder className="h-4 w-4 shrink-0" />
-                                    )}
-                                    <span className="truncate">
-                                        {selectedDirectoryLabel}
-                                    </span>
-                                </span>
-                                <span className="ml-auto flex shrink-0 items-center gap-1.5 text-muted-foreground">
-                                    <span className="text-xs">
-                                        {selectedDirectoryCount}
-                                    </span>
-                                    <ChevronDown className="h-3.5 w-3.5" />
-                                </span>
+                                <currentSort.icon />
                             </Button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent
-                            align="start"
-                            className="w-64"
-                            onCloseAutoFocus={(event) => event.preventDefault()}
-                        >
-                            <DropdownMenuItem
-                                className={cn(
-                                    selectedDirectoryID === "all" &&
-                                        "bg-accent",
-                                )}
-                                onSelect={() => onSelectDirectory("all")}
-                            >
-                                <LayoutList className="mr-2 h-4 w-4" />
-                                <span className="flex-1">All credentials</span>
-                                <span className="text-xs text-muted-foreground">
-                                    {credentialCounts.all ?? 0}
-                                </span>
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                                className={cn(
-                                    selectedDirectoryID === SSH_KEYS_FILTER &&
-                                        "bg-accent",
-                                )}
-                                onSelect={() =>
-                                    onSelectDirectory(SSH_KEYS_FILTER)
-                                }
-                            >
-                                <FileKey className="mr-2 h-4 w-4" />
-                                <span className="flex-1">SSH keys</span>
-                                <span className="text-xs text-muted-foreground">
-                                    {credentialCounts[SSH_KEYS_FILTER] ?? 0}
-                                </span>
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                                className={cn(
-                                    selectedDirectoryID === "" && "bg-accent",
-                                )}
-                                onSelect={() => onSelectDirectory("")}
-                            >
-                                <FolderRoot className="mr-2 h-4 w-4" />
-                                <span className="flex-1">Root</span>
-                                <span className="text-xs text-muted-foreground">
-                                    {credentialCounts.root ?? 0}
-                                </span>
-                            </DropdownMenuItem>
-                            {sortedDirectories.length > 0 ? (
-                                <DropdownMenuSeparator />
-                            ) : null}
-                            {sortedDirectories.map((directory) => (
-                                <DropdownMenuItem
-                                    key={directory.ID}
-                                    className={cn(
-                                        selectedDirectoryID === directory.ID &&
-                                            "bg-accent",
-                                    )}
-                                    onSelect={() =>
-                                        onSelectDirectory(directory.ID)
-                                    }
-                                >
-                                    <Folder className="mr-2 h-4 w-4" />
-                                    <span className="flex-1 truncate">
-                                        {directory.Name}
-                                    </span>
-                                    <span className="text-xs text-muted-foreground">
-                                        {credentialCounts[directory.ID] ?? 0}
-                                    </span>
-                                </DropdownMenuItem>
-                            ))}
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                                onSelect={() => openDirectoryEditor(null)}
-                            >
-                                <Plus className="mr-2 h-4 w-4" />
-                                New directory
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                                onSelect={() => setDirectoryManagerOpen(true)}
-                            >
-                                <Settings2 className="mr-2 h-4 w-4" />
-                                Manage directories
-                            </DropdownMenuItem>
+                        <DropdownMenuContent align="end">
+                            <DropdownMenuRadioGroup value={currentSort.value}>
+                                {SORT_OPTIONS.map((option) => (
+                                    <DropdownMenuRadioItem
+                                        key={option.value}
+                                        value={option.value}
+                                        onSelect={() => changeSort(option)}
+                                    >
+                                        {option.label}
+                                    </DropdownMenuRadioItem>
+                                ))}
+                            </DropdownMenuRadioGroup>
                         </DropdownMenuContent>
                     </DropdownMenu>
-                    <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
-                        <CredentialSearch
-                            value={searchQuery}
-                            onChange={setSearchQuery}
-                            focusRequestToken={searchFocusRequestToken}
-                        />
-                        <div className="inline-flex shrink-0">
-                            <Button
-                                onClick={() => onAddNew(ItemType.Credentials)}
-                                className="inline-flex gap-2 rounded-r-none"
-                                size="sm"
+                    <div className="inline-flex shrink-0">
+                        <Button
+                            onClick={() => onAddNew(ItemType.Credentials)}
+                            className="h-10 gap-1.5 rounded-l-lg rounded-r-none px-3 [@container(max-width:30rem)]:px-2"
+                            size="sm"
+                            aria-label="Add New"
+                        >
+                            <Plus />
+                            <span className="[@container(max-width:20rem)]:hidden">
+                                Add
+                                <span className="[@container(max-width:30rem)]:hidden">
+                                    {" "}
+                                    New
+                                </span>
+                            </span>
+                        </Button>
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button
+                                    size="sm"
+                                    className="h-10 rounded-l-none rounded-r-lg border-l border-primary-foreground/25 px-2"
+                                    aria-label="Choose item type"
+                                >
+                                    <ChevronDown />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent
+                                align="end"
+                                className="w-44"
+                                onCloseAutoFocus={(event) =>
+                                    event.preventDefault()
+                                }
                             >
-                                <Plus className="h-4 w-4" />
-                                <span>Add New</span>
-                            </Button>
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <Button
-                                        size="sm"
-                                        className="rounded-l-none border-l border-primary-foreground/25 px-2"
-                                        aria-label="Choose item type"
-                                    >
-                                        <ChevronDown className="h-4 w-4" />
-                                    </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent
-                                    align="end"
-                                    className="w-44"
-                                    onCloseAutoFocus={(event) =>
-                                        event.preventDefault()
+                                <DropdownMenuItem
+                                    onSelect={() =>
+                                        onAddNew(ItemType.Credentials)
                                     }
                                 >
-                                    <DropdownMenuItem
-                                        onSelect={() =>
-                                            onAddNew(ItemType.Credentials)
-                                        }
-                                    >
-                                        <Globe className="mr-2 h-4 w-4" />
-                                        Login
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem
-                                        onSelect={() =>
-                                            onAddNew(ItemType.SSHKey)
-                                        }
-                                    >
-                                        <FileKey className="mr-2 h-4 w-4" />
-                                        SSH key
-                                    </DropdownMenuItem>
-                                </DropdownMenuContent>
-                            </DropdownMenu>
-                        </div>
+                                    <Globe />
+                                    Login
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                    onSelect={() => onAddNew(ItemType.SSHKey)}
+                                >
+                                    <FileKey />
+                                    SSH key
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                     </div>
                 </div>
-                <div className="flex items-center justify-between gap-3 px-2 pt-2">
-                    <p className="hidden text-xs text-muted-foreground sm:block">
-                        Press{" "}
-                        <kbd className="rounded bg-muted px-1 py-0.5 font-mono text-[11px]">
-                            ?
-                        </kbd>{" "}
-                        for shortcuts
-                    </p>
-                    <div className="flex flex-1 items-center justify-between gap-2 sm:ml-auto sm:flex-none">
-                        <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
-                            {filteredCredentials.length} rows
+                {hasSelection ? (
+                    <div className="flex h-14 items-center gap-1">
+                        <span
+                            role="status"
+                            className="mr-1 truncate text-sm font-semibold tabular-nums text-primary [@container(max-width:24rem)]:text-xs"
+                        >
+                            {selectedIDs.size} selected
                         </span>
                         <Button
-                            variant="outline"
+                            variant="ghost"
                             size="sm"
-                            className={cn(
-                                "min-w-[152px] gap-2 rounded-full border-border/80 bg-card px-2.5 text-xs shadow-sm hover:border-primary/40 hover:bg-accent/60",
-                                isSorting && "border-primary/40 bg-primary/5",
-                            )}
-                            onClick={cycleSort}
-                            aria-label={`${isSorting ? "Sorting" : "Sort"} credentials: ${currentSort.label}. Activate for ${nextSort.label}`}
-                            title={`${isSorting ? "Sorting" : "Sort"}: ${currentSort.label}. Next: ${nextSort.label}`}
-                        >
-                            {isSorting ? (
-                                <LoaderCircle className="h-4 w-4 animate-spin text-primary" />
-                            ) : (
-                                <ArrowUpDown className="h-4 w-4 text-muted-foreground" />
-                            )}
-                            <span aria-live="polite">{currentSort.label}</span>
-                        </Button>
-                    </div>
-                </div>
-                {selectedIDs.size > 0 ? (
-                    <div className="mt-2 flex items-center gap-2 rounded-md bg-muted p-2">
-                        <Button
-                            variant="outline"
-                            size="sm"
+                            className="px-2"
+                            disabled={!filteredCredentials.length}
                             onClick={() =>
                                 setSelectedIDs(
                                     new Set(
-                                        filteredCredentials.map(
-                                            (credential) => credential.ID,
-                                        ),
+                                        filteredCredentials.map(({ ID }) => ID),
                                     ),
                                 )
                             }
                         >
                             Select All
                         </Button>
-                        <span className="text-sm text-foreground">
-                            {selectedIDs.size} selected
-                        </span>
-                        <Select
-                            onValueChange={(value) => {
-                                void Promise.resolve(
-                                    onMoveCredentials(
-                                        Array.from(selectedIDs),
-                                        value === "root" ? "" : value,
-                                    ),
-                                ).then(() => setSelectedIDs(new Set()));
-                            }}
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            className="px-2"
+                            onClick={() => setSelectedIDs(new Set())}
                         >
-                            <SelectTrigger
-                                className="ml-auto w-48"
-                                aria-label="Move to directory"
-                            >
-                                <SelectValue placeholder="Move to directory" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="root">Root</SelectItem>
-                                {sortedDirectories.map((directory) => (
-                                    <SelectItem
-                                        key={directory.ID}
-                                        value={directory.ID}
-                                    >
-                                        {directory.Name}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
+                            Deselect All
+                        </Button>
+                        <Button
+                            variant="secondary"
+                            size="sm"
+                            className="ml-auto bg-muted px-2"
+                            title="Move to directory"
+                            onClick={() => openMoveDialog(selectedIDs)}
+                        >
+                            <FolderInput />
+                            <span className="[@container(max-width:21rem)]:sr-only">
+                                Move
+                                <span className="[@container(max-width:28rem)]:sr-only">
+                                    {" "}
+                                    to directory
+                                </span>
+                            </span>
+                        </Button>
                     </div>
-                ) : null}
+                ) : (
+                    <DirectoryBar
+                        vaultIndex={vaultIndex}
+                        directories={sortedDirectories}
+                        credentialCounts={credentialCounts}
+                        selectedDirectoryID={selectedDirectoryID}
+                        onSelect={onSelectDirectory}
+                        onEdit={openDirectoryEditor}
+                        onDelete={onDeleteDirectory}
+                    />
+                )}
             </div>
 
             {/* Credentials list */}
@@ -646,6 +550,7 @@ export function CredentialsList({
                         data={filteredCredentials}
                         computeItemKey={(_index, credential) => credential.ID}
                         itemContent={(_index, credential) => {
+                            const checked = selectedIDs.has(credential.ID);
                             const tags = parseTags(credential.Tags);
                             const visibleTags = tags.slice(0, MAX_VISIBLE_TAGS);
                             const hiddenTagCount = Math.max(
@@ -659,128 +564,213 @@ export function CredentialsList({
                                 : null;
                             return (
                                 <div className="px-1 first:pt-3 sm:px-2 sm:first:pt-2">
-                                    <div
-                                        role="button"
-                                        tabIndex={0}
-                                        onClick={() => onSelect(credential)}
-                                        onKeyDown={(e) => {
-                                            if (e.key === "Enter") {
-                                                e.preventDefault();
-                                                onSelect(credential);
-                                            } else if (e.key === " ") {
-                                                e.preventDefault();
-                                                e.stopPropagation();
-                                                toggleCredentialChecked(
-                                                    credential.ID,
-                                                );
-                                            }
-                                        }}
-                                        className={cn(
-                                            "w-full min-w-0 cursor-pointer text-left transition-all",
-                                            "hover:border-primary/50 flex items-start gap-2 rounded-lg border p-2.5 sm:items-center sm:gap-4 sm:p-3",
-                                            selectedId === credential.ID
-                                                ? "bg-primary/5 border-primary"
-                                                : "bg-card border-border",
-                                        )}
+                                    <CredentialMenu
+                                        url={credential.URL}
+                                        onCopyUsername={
+                                            credential.Username
+                                                ? () =>
+                                                      onCopyUsername(credential)
+                                                : undefined
+                                        }
+                                        onCopyPassword={
+                                            credential.Password
+                                                ? () =>
+                                                      onCopyPassword(credential)
+                                                : undefined
+                                        }
+                                        onCopyTOTP={
+                                            credential.TOTP
+                                                ? () => onCopyTOTP(credential)
+                                                : undefined
+                                        }
+                                        onCopyPublicKey={
+                                            credential.SSHKey
+                                                ? () =>
+                                                      onCopyPublicKey(
+                                                          credential,
+                                                      )
+                                                : undefined
+                                        }
+                                        onOpenUrl={onOpenUrl}
+                                        onEdit={() => onEdit(credential)}
+                                        onMove={
+                                            sortedDirectories.length > 0
+                                                ? () =>
+                                                      openMoveDialog(
+                                                          new Set([
+                                                              credential.ID,
+                                                          ]),
+                                                      )
+                                                : undefined
+                                        }
+                                        onShare={
+                                            credential.Type === ItemType.Passkey
+                                                ? undefined
+                                                : () => onShare(credential)
+                                        }
+                                        onDelete={() =>
+                                            onDeleteCredential(credential)
+                                        }
                                     >
-                                        <Checkbox
-                                            checked={selectedIDs.has(
-                                                credential.ID,
-                                            )}
-                                            aria-label={`Select ${credential.Name}`}
-                                            onClick={(event) =>
-                                                event.stopPropagation()
-                                            }
-                                            onCheckedChange={(checked) => {
-                                                setSelectedIDs((previous) => {
-                                                    const next = new Set(
-                                                        previous,
+                                        <div
+                                            role="button"
+                                            tabIndex={0}
+                                            data-credential-id={credential.ID}
+                                            onClick={() => onSelect(credential)}
+                                            onKeyDown={(e) => {
+                                                if (e.key === "Enter") {
+                                                    e.preventDefault();
+                                                    onSelect(credential);
+                                                } else if (e.key === " ") {
+                                                    e.preventDefault();
+                                                    e.stopPropagation();
+                                                    toggleCredentialChecked(
+                                                        credential.ID,
                                                     );
-                                                    if (checked) {
-                                                        next.add(credential.ID);
-                                                    } else {
-                                                        next.delete(
-                                                            credential.ID,
-                                                        );
-                                                    }
-                                                    return next;
-                                                });
+                                                }
                                             }}
-                                        />
-                                        {/* Favicon */}
-                                        <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-muted sm:h-10 sm:w-10">
-                                            {credential.Type ===
-                                            ItemType.Passkey ? (
-                                                <Fingerprint className="h-4 w-4 text-primary sm:h-5 sm:w-5" />
-                                            ) : isSSHKey ? (
-                                                <FileKey className="h-4 w-4 text-primary sm:h-5 sm:w-5" />
-                                            ) : (
-                                                <Globe className="h-4 w-4 text-muted-foreground sm:h-5 sm:w-5" />
+                                            className={cn(
+                                                "w-full min-w-0 cursor-pointer select-none text-left transition-all",
+                                                "hover:border-primary/50 data-[state=open]:border-primary/50 flex items-start gap-2 rounded-lg border p-2.5 sm:items-center sm:gap-4 sm:p-3",
+                                                checked
+                                                    ? "bg-primary/5 border-primary/40"
+                                                    : "bg-card border-border",
+                                                selectedId === credential.ID &&
+                                                    "bg-primary/5 border-primary",
                                             )}
-                                        </div>
-
-                                        {/* Content */}
-                                        <div className="min-w-0 flex-1">
-                                            <div className="mb-1 flex min-w-0 items-center gap-2">
-                                                <span className="block min-w-0 truncate text-sm font-medium text-foreground sm:text-base">
-                                                    {credential.Name}
-                                                </span>
-                                                {credential.TOTP && (
-                                                    <Badge
-                                                        variant="outline"
-                                                        className="h-5 flex-shrink-0 border-primary/20 bg-primary/10 px-1.5 py-0 text-xs text-primary"
-                                                    >
-                                                        <Key className="mr-1 h-3 w-3" />
-                                                        <span className="hidden sm:inline">
-                                                            2FA
-                                                        </span>
-                                                    </Badge>
-                                                )}
-                                                {credential.Passkey && (
-                                                    <Badge
-                                                        variant="outline"
-                                                        className="h-5 flex-shrink-0 border-primary/20 bg-primary/10 px-1.5 py-0 text-xs text-primary"
-                                                    >
-                                                        <Fingerprint className="mr-1 h-3 w-3" />
-                                                        Passkey
-                                                    </Badge>
+                                        >
+                                            <Checkbox
+                                                checked={checked}
+                                                aria-label={`Select ${credential.Name}`}
+                                                onClick={(event) =>
+                                                    event.stopPropagation()
+                                                }
+                                                onCheckedChange={(checked) => {
+                                                    setSelectedIDs(
+                                                        (previous) => {
+                                                            const next =
+                                                                new Set(
+                                                                    previous,
+                                                                );
+                                                            if (checked) {
+                                                                next.add(
+                                                                    credential.ID,
+                                                                );
+                                                            } else {
+                                                                next.delete(
+                                                                    credential.ID,
+                                                                );
+                                                            }
+                                                            return next;
+                                                        },
+                                                    );
+                                                }}
+                                            />
+                                            {/* Favicon */}
+                                            <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-muted sm:h-10 sm:w-10">
+                                                {credential.Type ===
+                                                ItemType.Passkey ? (
+                                                    <Fingerprint className="h-4 w-4 text-primary sm:h-5 sm:w-5" />
+                                                ) : isSSHKey ? (
+                                                    <FileKey className="h-4 w-4 text-primary sm:h-5 sm:w-5" />
+                                                ) : (
+                                                    <Globe className="h-4 w-4 text-muted-foreground sm:h-5 sm:w-5" />
                                                 )}
                                             </div>
-                                            {isSSHKey ? (
-                                                <p className="flex min-w-0 gap-2 text-xs text-muted-foreground sm:text-sm">
-                                                    <span className="shrink-0">
-                                                        {sshKeyInfo?.label ??
-                                                            "SSH key"}
+
+                                            {/* Content */}
+                                            <div className="min-w-0 flex-1">
+                                                <div className="mb-1 flex min-w-0 items-center gap-2">
+                                                    <span className="block min-w-0 truncate text-sm font-medium text-foreground sm:text-base">
+                                                        {credential.Name}
                                                     </span>
-                                                    {credential.SSHKey
-                                                        ?.Comment && (
-                                                        <span className="min-w-0 truncate font-mono opacity-75">
-                                                            {
-                                                                credential
-                                                                    .SSHKey
-                                                                    .Comment
-                                                            }
-                                                        </span>
+                                                    {credential.TOTP && (
+                                                        <Badge
+                                                            variant="outline"
+                                                            className="h-5 flex-shrink-0 border-primary/20 bg-primary/10 px-1.5 py-0 text-xs text-primary"
+                                                        >
+                                                            <Key className="mr-1 h-3 w-3" />
+                                                            <span className="hidden sm:inline">
+                                                                2FA
+                                                            </span>
+                                                        </Badge>
                                                     )}
-                                                </p>
-                                            ) : (
-                                                <p className="truncate text-xs text-muted-foreground sm:text-sm">
-                                                    {credential.Type ===
-                                                    ItemType.Passkey
-                                                        ? credential.Passkey
-                                                              ?.UserDisplayName ||
-                                                          credential.Passkey
-                                                              ?.UserName ||
-                                                          credential.URL
-                                                        : credential.Username}
-                                                </p>
-                                            )}
-                                            <div className="mt-2 flex flex-wrap items-center gap-1.5 md:hidden">
+                                                    {credential.Passkey && (
+                                                        <Badge
+                                                            variant="outline"
+                                                            className="h-5 flex-shrink-0 border-primary/20 bg-primary/10 px-1.5 py-0 text-xs text-primary"
+                                                        >
+                                                            <Fingerprint className="mr-1 h-3 w-3" />
+                                                            Passkey
+                                                        </Badge>
+                                                    )}
+                                                </div>
+                                                {isSSHKey ? (
+                                                    <p className="flex min-w-0 gap-2 text-xs text-muted-foreground sm:text-sm">
+                                                        <span className="shrink-0">
+                                                            {sshKeyInfo?.label ??
+                                                                "SSH key"}
+                                                        </span>
+                                                        {credential.SSHKey
+                                                            ?.Comment && (
+                                                            <span className="min-w-0 truncate font-mono opacity-75">
+                                                                {
+                                                                    credential
+                                                                        .SSHKey
+                                                                        .Comment
+                                                                }
+                                                            </span>
+                                                        )}
+                                                    </p>
+                                                ) : (
+                                                    <p className="truncate text-xs text-muted-foreground sm:text-sm">
+                                                        {credential.Type ===
+                                                        ItemType.Passkey
+                                                            ? credential.Passkey
+                                                                  ?.UserDisplayName ||
+                                                              credential.Passkey
+                                                                  ?.UserName ||
+                                                              credential.URL
+                                                            : credential.Username}
+                                                    </p>
+                                                )}
+                                                <div className="mt-2 flex flex-wrap items-center gap-1.5 md:hidden">
+                                                    {visibleTags.map((tag) => (
+                                                        <Badge
+                                                            key={tag}
+                                                            variant="outline"
+                                                            className="max-w-[110px] border-border/70 bg-muted/60 text-xs text-muted-foreground"
+                                                        >
+                                                            <span className="truncate">
+                                                                {tag}
+                                                            </span>
+                                                        </Badge>
+                                                    ))}
+                                                    {hiddenTagCount > 0 && (
+                                                        <Badge
+                                                            variant="secondary"
+                                                            className="text-xs"
+                                                        >
+                                                            +{hiddenTagCount}
+                                                        </Badge>
+                                                    )}
+                                                </div>
+                                                <div className="mt-1 flex items-center gap-1 text-xs text-muted-foreground sm:hidden">
+                                                    <Clock className="h-3 w-3" />
+                                                    {formatDate(
+                                                        credential.DateModifiedTimestamp ||
+                                                            credential.DateCreatedTimestamp,
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            {/* List view extras */}
+                                            <div className="hidden flex-shrink-0 flex-wrap items-center gap-1.5 md:flex">
                                                 {visibleTags.map((tag) => (
                                                     <Badge
                                                         key={tag}
                                                         variant="outline"
-                                                        className="max-w-[110px] border-border/70 bg-muted/60 text-xs text-muted-foreground"
+                                                        className="max-w-[120px] border-border/70 bg-muted/60 text-xs text-muted-foreground"
                                                     >
                                                         <span className="truncate">
                                                             {tag}
@@ -796,133 +786,19 @@ export function CredentialsList({
                                                     </Badge>
                                                 )}
                                             </div>
-                                            <div className="mt-1 flex items-center gap-1 text-xs text-muted-foreground sm:hidden">
+                                            <div className="hidden flex-shrink-0 items-center gap-1 text-xs text-muted-foreground sm:flex">
                                                 <Clock className="h-3 w-3" />
                                                 {formatDate(
                                                     credential.DateModifiedTimestamp ||
                                                         credential.DateCreatedTimestamp,
                                                 )}
                                             </div>
+                                            <ContextMenuButton
+                                                className="mt-0.5 h-8 w-8 flex-shrink-0 sm:mt-0 sm:h-9 sm:w-9"
+                                                aria-label={`Actions for ${credential.Name}`}
+                                            />
                                         </div>
-
-                                        {/* List view extras */}
-                                        <div className="hidden flex-shrink-0 flex-wrap items-center gap-1.5 md:flex">
-                                            {visibleTags.map((tag) => (
-                                                <Badge
-                                                    key={tag}
-                                                    variant="outline"
-                                                    className="max-w-[120px] border-border/70 bg-muted/60 text-xs text-muted-foreground"
-                                                >
-                                                    <span className="truncate">
-                                                        {tag}
-                                                    </span>
-                                                </Badge>
-                                            ))}
-                                            {hiddenTagCount > 0 && (
-                                                <Badge
-                                                    variant="secondary"
-                                                    className="text-xs"
-                                                >
-                                                    +{hiddenTagCount}
-                                                </Badge>
-                                            )}
-                                        </div>
-                                        <div className="hidden flex-shrink-0 items-center gap-1 text-xs text-muted-foreground sm:flex">
-                                            <Clock className="h-3 w-3" />
-                                            {formatDate(
-                                                credential.DateModifiedTimestamp ||
-                                                    credential.DateCreatedTimestamp,
-                                            )}
-                                        </div>
-                                        <DropdownMenu>
-                                            <DropdownMenuTrigger
-                                                asChild
-                                                onClick={(e) =>
-                                                    e.stopPropagation()
-                                                }
-                                            >
-                                                <Button
-                                                    variant="ghost"
-                                                    size="icon"
-                                                    className="mt-0.5 h-8 w-8 flex-shrink-0 sm:mt-0 sm:h-9 sm:w-9"
-                                                    aria-label={`Actions for ${credential.Name}`}
-                                                >
-                                                    <MoreHorizontal className="h-4 w-4" />
-                                                </Button>
-                                            </DropdownMenuTrigger>
-                                            <DropdownMenuContent align="end">
-                                                <DropdownMenuItem
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        (isSSHKey
-                                                            ? onCopyPublicKey
-                                                            : onCopyUsername)(
-                                                            credential,
-                                                        );
-                                                    }}
-                                                >
-                                                    <Copy className="mr-2 h-4 w-4" />
-                                                    {isSSHKey
-                                                        ? "Copy public key"
-                                                        : "Copy username"}
-                                                </DropdownMenuItem>
-                                                {credential.Password && (
-                                                    <DropdownMenuItem
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            onCopyPassword(
-                                                                credential,
-                                                            );
-                                                        }}
-                                                    >
-                                                        <Key className="mr-2 h-4 w-4" />
-                                                        Copy password
-                                                    </DropdownMenuItem>
-                                                )}
-                                                {credential.TOTP && (
-                                                    <DropdownMenuItem
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            onCopyTOTP(
-                                                                credential,
-                                                            );
-                                                        }}
-                                                    >
-                                                        <Key className="mr-2 h-4 w-4" />
-                                                        Copy OTP
-                                                    </DropdownMenuItem>
-                                                )}
-                                                {normalizeCredentialUrl(
-                                                    credential.URL,
-                                                ) && (
-                                                    <DropdownMenuItem
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            onOpenUrl(
-                                                                credential.URL,
-                                                            );
-                                                        }}
-                                                    >
-                                                        <Globe className="mr-2 h-4 w-4" />
-                                                        Open URL
-                                                    </DropdownMenuItem>
-                                                )}
-                                                <DropdownMenuSeparator />
-                                                <DropdownMenuItem
-                                                    className="text-destructive"
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        onDeleteCredential(
-                                                            credential,
-                                                        );
-                                                    }}
-                                                >
-                                                    <Trash2 className="mr-2 h-4 w-4" />
-                                                    Delete
-                                                </DropdownMenuItem>
-                                            </DropdownMenuContent>
-                                        </DropdownMenu>
-                                    </div>
+                                    </CredentialMenu>
                                 </div>
                             );
                         }}
@@ -937,14 +813,15 @@ export function CredentialsList({
                 onCreate={onCreateDirectory}
                 onRename={onRenameDirectory}
             />
-            <DirectoryManagerDialog
-                open={directoryManagerOpen}
-                onOpenChange={setDirectoryManagerOpen}
-                directories={directories}
-                credentialCounts={credentialCounts}
-                onDelete={onDeleteDirectory}
-                onEditDirectory={openDirectoryEditor}
-                onCreateDirectory={() => openDirectoryEditor(null)}
+            <MoveToDirectoryDialog
+                open={moveDialogOpen}
+                onOpenChange={setMoveDialogOpen}
+                subject={moveTarget.subject}
+                directories={sortedDirectories}
+                currentDirectoryID={
+                    moveSources.size === 1 ? [...moveSources][0] : undefined
+                }
+                onMove={(directoryID) => void moveCredentials(directoryID)}
             />
         </div>
     );

@@ -500,11 +500,16 @@ test("all former Maestro flows retain their mapping and JUnit output", () => {
         ]);
         const biometric = ["security", "passkeys"].includes(suite);
         const cloud = ["cloud", "devices", "account-recovery"].includes(suite);
-        assert.equal(
-            binary,
-            biometric ? "bash" : cloud ? process.execPath : "maestro",
-        );
+        const chrome = [
+            "autofill",
+            "autofill-coverage",
+            "autofill-live-registration",
+            "passkeys",
+        ].includes(suite);
+        const runner = biometric ? "bash" : "maestro";
+        assert.equal(binary, chrome || cloud ? process.execPath : runner);
         assert.deepEqual(args, [
+            ...(chrome ? ["e2e/run-chrome.mjs", runner] : []),
             ...(biometric
                 ? ["e2e/run-biometric-flow.sh"]
                 : cloud
@@ -753,8 +758,12 @@ test("accessibility keeps its phased runner and chosen device", () => {
         ["e2e", "autofill-accessibility", "--device", "emulator-5554"],
         { ACCESSIBILITY_E2E_START_PHASE: "3" },
     );
-    assert.equal(binary, "bash");
-    assert.deepEqual(args, ["e2e/run-accessibility-fallback.sh"]);
+    assert.equal(binary, process.execPath);
+    assert.deepEqual(args, [
+        "e2e/run-chrome.mjs",
+        "bash",
+        "e2e/run-accessibility-fallback.sh",
+    ]);
     assert.equal(options.env.ANDROID_SERIAL, "emulator-5554");
     assert.equal(options.env.ACCESSIBILITY_E2E_START_PHASE, "3");
 });

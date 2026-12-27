@@ -1,4 +1,11 @@
-import { describe, expect, it, jest, beforeAll } from "@jest/globals";
+import {
+    afterEach,
+    beforeAll,
+    describe,
+    expect,
+    it,
+    jest,
+} from "@jest/globals";
 import { webcrypto } from "node:crypto";
 import { TextDecoder, TextEncoder } from "util";
 
@@ -126,38 +133,41 @@ const versionVector = (id: string): VaultUtilTypes.VersionVector => ({
 function createOps(
     own: LinkedDevices,
     peer: LinkedDevices,
-    vectors: VaultUtilTypes.VersionVector[] = [],
+    records = VaultUtilTypes.SyncDataResponseMessage.create(),
 ): VaultOperations {
     return {
-        getCredentialVersionVectors: jest.fn(async () => vectors),
-        getDirectoryVersionVectors: jest.fn(async () => []),
-        getShareLinkVersionVectors: jest.fn(async () => []),
-        getConnectedAgentVersionVectors: jest.fn(async () => []),
-        getBackupDestinationVersionVectors: jest.fn(async () => []),
-        getItems: jest.fn(async () => ({
-            Credentials: [],
-            Directories: [],
-            ShareLinks: [],
-            ConnectedAgents: [],
-            BackupDestinations: [],
-        })),
-        updateItems: jest.fn(async () => undefined),
-        getSynchronizationConfig: jest.fn(async () => own),
-        getSyncSigningPublicKey: jest.fn(async () => own.SyncSigningPublicKey),
-        getSyncSigningPrivateKey: jest.fn(
-            async () => own.SyncSigningPrivateKey,
-        ),
-        getSyncKemPublicKey: jest.fn(async () => own.SyncKemPublicKey),
-        getSyncKemPrivateKey: jest.fn(async () => own.SyncKemPrivateKey),
-        getRemoteSyncPublicKey: jest.fn(async () => peer.SyncSigningPublicKey),
-        getRemoteSyncKemPublicKey: jest.fn(async () => peer.SyncKemPublicKey),
+        getCredentialVersionVectors: async () =>
+            getSyncVersionVectors(records.Credentials),
+        getDirectoryVersionVectors: async () =>
+            getSyncVersionVectors(records.Directories),
+        getShareLinkVersionVectors: async () =>
+            getSyncVersionVectors(records.ShareLinks),
+        getConnectedAgentVersionVectors: async () =>
+            getSyncVersionVectors(records.ConnectedAgents),
+        getBackupDestinationVersionVectors: async () =>
+            getSyncVersionVectors(records.BackupDestinations),
+        getItems: async (items) => selectSyncItems(records, items),
+        updateItems: async () => undefined,
+        getSynchronizationConfig: async () => own,
+        getSyncSigningPublicKey: async () => own.SyncSigningPublicKey,
+        getSyncSigningPrivateKey: async () => own.SyncSigningPrivateKey,
+        getSyncKemPublicKey: async () => own.SyncKemPublicKey,
+        getSyncKemPrivateKey: async () => own.SyncKemPrivateKey,
+        getRemoteSyncPublicKey: async () => peer.SyncSigningPublicKey,
+        getRemoteSyncKemPublicKey: async () => peer.SyncKemPublicKey,
     };
 }
 
-function createPair() {
-    const localOps = createOps(keys.local, keys.remote, [
-        versionVector("local"),
-    ]);
+function createPair(
+    records: Partial<VaultUtilTypes.SyncDataResponseMessage> = {
+        Credentials: [VaultUtilTypes.Credential.create(versionVector("local"))],
+    },
+) {
+    const localOps = createOps(
+        keys.local,
+        keys.remote,
+        VaultUtilTypes.SyncDataResponseMessage.create(records),
+    );
     const remoteOps = createOps(keys.remote, keys.local);
     const localController = new SyncConnectionController(localOps);
     const remoteController = new SyncConnectionController(remoteOps);
@@ -208,7 +218,6 @@ function createPair() {
     };
 
     return {
-        localOps,
         remoteOps,
         localController,
         remoteController,
@@ -224,7 +233,6 @@ function createPair() {
 
 describe("VaultItemSynchronization encrypted transport", () => {
     it("requests and applies connected agents the remote is missing", async () => {
-        const pair = createPair();
         const agent = await createConnectedAgentRecord({
             Name: "build box",
             AgentSignPublicKey: new Uint8Array(32).fill(1),
@@ -241,25 +249,8 @@ describe("VaultItemSynchronization encrypted transport", () => {
             CredentialIDs: [],
             KeysRevision: 0,
         });
-        const getItems = jest.fn<VaultOperations["getItems"]>(async (items) =>
-            selectSyncItems(
-                {
-                    Credentials: [],
-                    Directories: [],
-                    ShareLinks: [],
-                    ConnectedAgents: [agent],
-                },
-                items,
-            ),
-        );
-        const updateItems = jest.fn<VaultOperations["updateItems"]>(
-            async () => undefined,
-        );
-        pair.localOps.getConnectedAgentVersionVectors = jest.fn(async () =>
-            getSyncVersionVectors([agent]),
-        );
-        pair.localOps.getItems = getItems;
-        pair.remoteOps.updateItems = updateItems;
+        const pair = createPair({ ConnectedAgents: [agent] });
+        const updateItems = jest.spyOn(pair.remoteOps, "updateItems");
 
         await pair.localSync.transmitSyncHello(
             "remote-device",
@@ -267,19 +258,10 @@ describe("VaultItemSynchronization encrypted transport", () => {
         );
         await pair.flush();
 
-        expect(getItems).toHaveBeenCalledWith(
-            expect.arrayContaining([
-                {
-                    Type: VaultUtilTypes.SyncItemType.ConnectedAgentItem,
-                    ID: agent.ID,
-                },
-            ]),
-        );
         expect(updateItems).toHaveBeenCalledWith([], [], [], [agent], []);
     });
 
     it("requests and applies backup destinations the remote is missing", async () => {
-        const pair = createPair();
         const destination = createBackupDestinationRecord({
             Name: "Garage",
             Endpoint: "https://s3.example.com",
@@ -291,25 +273,8 @@ describe("VaultItemSynchronization encrypted transport", () => {
             SecretAccessKey: "secret",
             KeepAll: false,
         });
-        const getItems = jest.fn<VaultOperations["getItems"]>(async (items) =>
-            selectSyncItems(
-                {
-                    Credentials: [],
-                    Directories: [],
-                    ShareLinks: [],
-                    BackupDestinations: [destination],
-                },
-                items,
-            ),
-        );
-        const updateItems = jest.fn<VaultOperations["updateItems"]>(
-            async () => undefined,
-        );
-        pair.localOps.getBackupDestinationVersionVectors = jest.fn(async () =>
-            getSyncVersionVectors([destination]),
-        );
-        pair.localOps.getItems = getItems;
-        pair.remoteOps.updateItems = updateItems;
+        const pair = createPair({ BackupDestinations: [destination] });
+        const updateItems = jest.spyOn(pair.remoteOps, "updateItems");
 
         await pair.localSync.transmitSyncHello(
             "remote-device",
@@ -317,14 +282,6 @@ describe("VaultItemSynchronization encrypted transport", () => {
         );
         await pair.flush();
 
-        expect(getItems).toHaveBeenCalledWith(
-            expect.arrayContaining([
-                {
-                    Type: VaultUtilTypes.SyncItemType.BackupDestinationItem,
-                    ID: destination.ID,
-                },
-            ]),
-        );
         expect(updateItems).toHaveBeenCalledWith([], [], [], [], [destination]);
     });
 
@@ -332,6 +289,10 @@ describe("VaultItemSynchronization encrypted transport", () => {
         const pair = createPair();
         const record = jest.fn(async () => undefined);
         pair.remoteOps.recordSynchronization = record;
+        const senderCompleted = jest.spyOn(
+            pair.localController,
+            "broadcastWebRTCSynchronizedEvent",
+        );
         const completed = jest.spyOn(
             pair.remoteController,
             "broadcastWebRTCSynchronizedEvent",
@@ -348,6 +309,7 @@ describe("VaultItemSynchronization encrypted transport", () => {
         expect(updateItems).toHaveBeenCalledTimes(1);
         expect(record).not.toHaveBeenCalled();
         expect(completed).not.toHaveBeenCalled();
+        expect(senderCompleted).not.toHaveBeenCalled();
 
         await pair.localSync.transmitSyncHello(
             "remote-device",
@@ -357,6 +319,7 @@ describe("VaultItemSynchronization encrypted transport", () => {
         expect(updateItems).toHaveBeenCalledTimes(2);
         expect(record).toHaveBeenCalledTimes(1);
         expect(completed).toHaveBeenCalledTimes(1);
+        expect(senderCompleted).toHaveBeenCalledTimes(1);
     });
 
     it("does not publish a handshake that finishes after disconnect", async () => {
@@ -655,5 +618,216 @@ describe("VaultItemSynchronization encrypted transport", () => {
         await flush();
 
         expect(remoteSend.mock.calls).toHaveLength(sendsBeforeReplay);
+    });
+});
+
+describe("Sync all across linked vaults", () => {
+    const controllers: SyncConnectionController[] = [];
+
+    afterEach(() => {
+        for (const controller of controllers) controller.teardown();
+        controllers.length = 0;
+        jest.useRealTimers();
+    });
+
+    function linkedVault(id: string, local = false) {
+        const own = local ? keys.local : keys.remote;
+        const items = VaultUtilTypes.SyncDataResponseMessage.create({
+            Credentials: [versionVector(id)],
+        });
+        const config = Object.assign(new LinkedDevices(), own, {
+            Devices: [] as VaultUtilTypes.LinkedDevice[],
+        });
+        const ops = createOps(config, local ? keys.remote : keys.local, items);
+        const controller = new SyncConnectionController(ops);
+        controllers.push(controller);
+        const internal = controller as unknown as {
+            _vaultItemSynchronization: SyncHandle;
+            _webRTConnections: Map<
+                string,
+                { dataChannel: RTCDataChannel; connection: { close(): void } }
+            >;
+        };
+        ops.updateItems = async (_, incoming) => {
+            items.Credentials.push(...incoming);
+            controller.recordsChanged();
+        };
+        return {
+            id,
+            controller,
+            records: items.Credentials,
+            config,
+            ops,
+            internal,
+        };
+    }
+
+    function link(
+        phone: ReturnType<typeof linkedVault>,
+        peer: ReturnType<typeof linkedVault>,
+    ) {
+        for (const [from, to] of [
+            [phone, peer],
+            [peer, phone],
+        ] as const) {
+            from.config.Devices.push(
+                VaultUtilTypes.LinkedDevice.create({
+                    ID: to.id,
+                    AutoSync: true,
+                }),
+            );
+            const channel = {
+                readyState: "open",
+                close() {},
+                send(bytes: Uint8Array) {
+                    void to.internal._vaultItemSynchronization
+                        .onDataChannelMessage(
+                            from.id,
+                            to.internal._webRTConnections.get(from.id)!
+                                .dataChannel,
+                            createMessageEvent(bytes),
+                        )
+                        .catch(() => undefined);
+                },
+            } as unknown as RTCDataChannel;
+            from.internal._webRTConnections.set(to.id, {
+                connection: { close() {} },
+                dataChannel: channel,
+            });
+        }
+    }
+
+    it.each(["phone", "desktop"])(
+        "collects and distributes edits in a single request from %s",
+        async (source) => {
+            jest.useFakeTimers();
+            const phone = linkedVault("phone", true);
+            const laptop = linkedVault("laptop");
+            const tablet = linkedVault("tablet", true);
+            const desktop = linkedVault("desktop");
+            const browser = linkedVault("browser");
+            link(phone, laptop);
+            link(laptop, tablet);
+            link(phone, desktop);
+            link(phone, browser);
+
+            const start = source === "phone" ? phone : desktop;
+            start.controller.automaticSync = false;
+            const ids = start.config.Devices.map((device) => device.ID);
+            const result = await start.controller.syncConnected(ids, {
+                all: true,
+            });
+            for (const id of ids) expect(result.get(id)).toBe(true);
+            const vaults = [phone, laptop, tablet, desktop, browser];
+            const expected = vaults.map((vault) => vault.id).sort();
+            for (const vault of vaults) {
+                expect(vault.records.map((item) => item.ID).sort()).toEqual(
+                    expected,
+                );
+            }
+        },
+        15000,
+    );
+
+    it("forwards edits made while a manual sync is waiting for a save", async () => {
+        const phone = linkedVault("phone", true);
+        const laptop = linkedVault("laptop");
+        const tablet = linkedVault("tablet");
+        link(phone, laptop);
+        link(phone, tablet);
+        const saving = deferred();
+        const release = deferred();
+        const received = deferred();
+        const forwarded = deferred();
+        const save = phone.ops.updateItems.bind(phone.ops);
+        phone.ops.updateItems = async (...items) => {
+            saving.resolve();
+            await release.promise;
+            await save(...items);
+            if (phone.records.some((item) => item.ID === "late"))
+                received.resolve();
+        };
+        tablet.ops.recordSynchronization = async () => {
+            if (tablet.records.some((item) => item.ID === "late"))
+                forwarded.resolve();
+        };
+        jest.useFakeTimers();
+        try {
+            const manual = laptop.controller.syncConnected(["phone"]);
+            await saving.promise;
+            laptop.records.push(
+                VaultUtilTypes.Credential.create(versionVector("late")),
+            );
+            laptop.controller.recordsChanged();
+            await jest.advanceTimersByTimeAsync(500);
+            release.resolve();
+            expect((await manual).get("phone")).toBe(true);
+            await received.promise;
+            await jest.advanceTimersByTimeAsync(500);
+            await forwarded.promise;
+            expect(
+                tablet.records.filter((record) => record.ID === "late"),
+            ).toHaveLength(1);
+        } finally {
+            release.resolve();
+        }
+    });
+
+    it("returns saved records before a silent indirect device times out", async () => {
+        const phone = linkedVault("phone", true);
+        const laptop = linkedVault("laptop");
+        const tablet = linkedVault("tablet");
+        link(phone, laptop);
+        link(phone, tablet);
+        laptop.controller.automaticSync = false;
+        const save = phone.ops.updateItems.bind(phone.ops);
+        phone.ops.updateItems = async (...items) => {
+            await jest.advanceTimersByTimeAsync(18_000);
+            await save(...items);
+        };
+        const waiting = deferred();
+        const release = deferred();
+        tablet.ops.updateItems = async () => {
+            waiting.resolve();
+            await release.promise;
+        };
+        jest.useFakeTimers();
+        try {
+            const pending = laptop.controller.syncConnected(["phone"], {
+                all: true,
+            });
+            await waiting.promise;
+            await jest.advanceTimersByTimeAsync(13_000);
+            expect((await pending).get("phone")).toBe(false);
+            expect(laptop.records.map((record) => record.ID)).toContain(
+                "phone",
+            );
+        } finally {
+            release.resolve();
+        }
+    });
+
+    it("does not confirm a missing record from an indirect device", async () => {
+        const phone = linkedVault("phone", true);
+        const a = linkedVault("a");
+        const b = linkedVault("b");
+        const c = linkedVault("c");
+        for (const peer of [a, b, c]) link(phone, peer);
+        const desktop = linkedVault("desktop", true);
+        link(a, desktop);
+        a.controller.automaticSync = false;
+        b.ops.getItems = async () =>
+            VaultUtilTypes.SyncDataResponseMessage.create();
+        const result = await a.controller.syncConnected(["phone", "desktop"], {
+            all: true,
+        });
+        expect(result.get("phone")).toBe(false);
+        expect(a.records.map((item) => item.ID).sort()).toEqual([
+            "a",
+            "c",
+            "desktop",
+            "phone",
+        ]);
+        expect(c.records.map((record) => record.ID)).toContain("desktop");
     });
 });

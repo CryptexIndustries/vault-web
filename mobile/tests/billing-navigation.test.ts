@@ -206,7 +206,6 @@ it("defaults to Monthly in the upgrade sheet and continues with the selected tie
             createElement(MembershipUpgrade, {
                 canUpgrade: true,
                 refreshing: false,
-                onMessage: summaryProps.onMessage,
                 onContinue,
             }),
         );

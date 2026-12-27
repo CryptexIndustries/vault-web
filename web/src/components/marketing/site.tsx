@@ -166,7 +166,7 @@ function SiteHeader() {
                             {label}
                         </Link>
                     ))}
-                    <a href="https://cryptexindustries.com/blog">Blog</a>
+                    <a href="https://cryptexindustries.com/blog/">Blog</a>
                     {pathname !== "/" && (
                         <Link
                             href="/app"
@@ -236,7 +236,7 @@ export function Site({
                         <a href="https://cryptexindustries.com">
                             Cryptex Industries d.o.o.
                         </a>
-                        <a href="https://cryptexindustries.com/blog">
+                        <a href="https://cryptexindustries.com/blog/">
                             Read our blog
                         </a>
                     </div>

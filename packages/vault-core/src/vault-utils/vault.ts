@@ -129,6 +129,19 @@ export class Vault implements VaultUtilTypes.Vault {
 
             console.warn("Upgraded Vault object to version 4.");
         }
+
+        // Older links required TURN. With custom TURN, an empty STUN list
+        // could mean either no STUN or Online Services STUN.
+        for (const device of this.LinkedDevices.Devices) {
+            if (
+                device.SignalingServerID !== ONLINE_SERVICES_SELECTION_ID &&
+                device.TURNServerIDs.length > 0 &&
+                device.STUNServerIDs.length === 0
+            ) {
+                device.RegisteredWithOnlineServices ??=
+                    Vault.isOnlineServicesBound(this);
+            }
+        }
     }
 
     /**
@@ -183,6 +196,7 @@ export class LinkedDevice implements VaultUtilTypes.LinkedDevice {
     public STUNServerIDs: string[] = [];
     public TURNServerIDs: string[] = [];
     public SignalingServerID = ONLINE_SERVICES_SELECTION_ID;
+    public RegisteredWithOnlineServices?: boolean;
     public RemoteSyncPublicKey = "";
     public RemoteSyncKemPublicKey = "";
 
@@ -366,11 +380,14 @@ export class LinkedDevices implements VaultUtilTypes.LinkedDevices {
         return list.filter((device) => device.ID !== deviceID);
     }
 
-    public static isUsingOnlineServices(device: LinkedDevice): boolean {
+    public static isUsingOnlineServices(
+        device: VaultUtilTypes.LinkedDevice,
+    ): boolean {
         return (
-            device.STUNServerIDs.length === 0 ||
-            device.TURNServerIDs.length === 0 ||
-            device.SignalingServerID === ONLINE_SERVICES_SELECTION_ID
+            device.SignalingServerID === ONLINE_SERVICES_SELECTION_ID ||
+            (device.RegisteredWithOnlineServices ??
+                (device.STUNServerIDs.length === 0 ||
+                    device.TURNServerIDs.length === 0))
         );
     }
 }
@@ -893,20 +910,147 @@ export const hashCredentials = async (
 };
 
 //#region Credential Methods
-/**
- * Creates a credential from the given data.
- * @remarks You might want to create a diff after creating a credential, but this is not necessary.
- * @param data The form data with which to create the credential.
- * - The data can come from the frontend (CredentialFormSchemaType) or from a diff (PartialCredential) we're applying.
- * @returns The new credential and the changes that were made to it
- */
-export const createCredential = async (data: CredentialFormSchemaType) => {
+export const createCredential = async (
+    data: CredentialFormSchemaType,
+    asCopy = false,
+) => {
     const newCreds = new VaultCredential(data);
+    if (asCopy) {
+        // Keep whitespace in a saved login and indentation in its notes.
+        newCreds.Username = data.Username;
+        newCreds.Notes = data.Notes;
+    }
 
     newCreds.Hash = await hashCredential(newCreds);
 
     return newCreds;
 };
+
+export type CredentialRevision = Pick<
+    VaultCredential,
+    "ID" | "Version" | "Hash"
+>;
+export type CredentialEditConflict =
+    | "CREDENTIAL_CHANGED"
+    | "CREDENTIAL_DELETED";
+
+export function credentialEditConflict(
+    current: VaultUtilTypes.Credential | undefined,
+    opened: CredentialRevision | null,
+): CredentialEditConflict | null {
+    if (!current || current.Deleted) return "CREDENTIAL_DELETED";
+    if (
+        !opened ||
+        current.ID !== opened.ID ||
+        current.Version !== opened.Version ||
+        current.Hash !== opened.Hash
+    ) {
+        return "CREDENTIAL_CHANGED";
+    }
+    return null;
+}
+
+const credentialFields = CredentialFormBaseSchema.keyof().options.filter(
+    (field) => field !== "ID",
+);
+export type CredentialField = (typeof credentialFields)[number];
+export type CredentialConflictReview = {
+    revision: CredentialRevision | null;
+    fields: CredentialField[];
+};
+
+// Session storage can reorder keys inside a passkey or custom field.
+function sameFieldValue(a: unknown, b: unknown): boolean {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== "object" || typeof b !== "object")
+        return false;
+    return (
+        Object.keys(a).length === Object.keys(b).length &&
+        Object.entries(a).every(([key, value]) =>
+            sameFieldValue(value, Reflect.get(b, key)),
+        )
+    );
+}
+
+export function customFieldsForSave(
+    fields: CustomField[],
+    opened: Pick<CredentialFormSchemaType, "CustomFields"> | null,
+) {
+    return fields.filter(
+        (field) =>
+            (field.Name.trim() && field.Value.trim()) ||
+            opened?.CustomFields.some((saved) => sameFieldValue(saved, field)),
+    );
+}
+
+export function changedCredentialFields(
+    opened: CredentialDraftFormSchemaType,
+    current: CredentialDraftFormSchemaType,
+): CredentialField[] {
+    return credentialFields.filter(
+        (field) => !sameFieldValue(opened[field] ?? "", current[field] ?? ""),
+    );
+}
+
+export function credentialConflictReview(
+    opened: CredentialDraftFormSchemaType,
+    current: VaultCredential | undefined,
+): CredentialConflictReview {
+    if (!current || current.Deleted) return { revision: null, fields: [] };
+
+    const { ID, Version, Hash } = current;
+    const fields = changedCredentialFields(opened, current);
+    return { revision: { ID, Version, Hash }, fields };
+}
+
+export function isValidCredentialDirectory(
+    vault: VaultUtilTypes.Vault,
+    directoryID: string,
+) {
+    return (
+        directoryID === "" ||
+        vault.Directories.some(
+            (directory) => directory.ID === directoryID && !directory.Deleted,
+        )
+    );
+}
+
+export async function applyCredentialEdit(
+    current: VaultUtilTypes.Vault,
+    form: CredentialFormSchemaType,
+    opened: CredentialRevision | null,
+    asCopy: boolean,
+): Promise<
+    | { vault: Vault; result: VaultCredential }
+    | { error: CredentialEditConflict | "DIRECTORY_NOT_FOUND" }
+> {
+    if (!isValidCredentialDirectory(current, form.DirectoryID)) {
+        return { error: "DIRECTORY_NOT_FOUND" };
+    }
+
+    const index = form.ID
+        ? current.Credentials.findIndex((item) => item.ID === form.ID)
+        : -1;
+    const existing = current.Credentials[index];
+    if (form.ID || opened) {
+        const conflict = credentialEditConflict(existing, opened);
+        if (conflict) return { error: conflict };
+    }
+
+    const result = existing
+        ? await updateCredentialFromForm(existing, form)
+        : await createCredential(form, asCopy);
+    const credentials = [...current.Credentials];
+    if (existing) credentials[index] = result;
+    else credentials.push(result);
+
+    return {
+        vault: Object.assign(new Vault(), current, {
+            Credentials: credentials,
+        }),
+        result,
+    };
+}
 
 export const updateCredentialFromForm = async (
     existingCredential: VaultCredential,
@@ -1188,42 +1332,53 @@ export const moveCredentialsToDirectory = async (
     return credentials;
 };
 
-export const deleteDirectory = async (
-    directories: Directory[],
-    credentials: VaultCredential[],
-    directoryID: string,
-): Promise<{ deletedCredentialCount: number }> => {
-    if (!directoryID) throw new Error("Root cannot be deleted");
-    const directory = directories.find(
-        (entry) => entry.ID === directoryID && !entry.Deleted,
+// A directory removal must not create a credential revision that competes with an offline edit.
+export function credentialsForDisplay({
+    Credentials,
+    Directories,
+}: Pick<VaultUtilTypes.Vault, "Credentials" | "Directories">) {
+    const active = new Set(
+        Directories.filter((directory) => !directory.Deleted).map(
+            (directory) => directory.ID,
+        ),
     );
-    if (!directory) throw new Error("Directory not found");
+    return Credentials.map((item) =>
+        item.DirectoryID && !active.has(item.DirectoryID)
+            ? { ...item, DirectoryID: "" }
+            : item,
+    );
+}
 
-    const now = Date.now();
-    directory.Name = "";
-    directory.Deleted = true;
-    directory.Version += 1;
-    directory.DateModifiedTimestamp = now;
-    directory.Hash = await hashDirectory(directory);
-
-    const containedCredentialIDs = credentials
-        .filter(
-            (credential) =>
-                !credential.Deleted && credential.DirectoryID === directoryID,
-        )
-        .map((credential) => credential.ID);
-
-    // deleteCredential replaces entries in the list, so delete sequentially to
-    // avoid concurrent splices using indexes captured before an earlier delete.
-    for (const credentialID of containedCredentialIDs) {
-        const result = await deleteCredential(credentials, credentialID);
-        if (result.isErr()) {
-            throw new Error(result.error);
-        }
+export async function deleteDirectory(
+    current: VaultUtilTypes.Vault,
+    confirmed: Pick<Directory, "ID" | "Version" | "Hash">,
+) {
+    const directory = current.Directories.find(
+        (entry) => entry.ID === confirmed.ID && !entry.Deleted,
+    );
+    if (
+        !directory?.ID ||
+        directory.Version !== confirmed.Version ||
+        directory.Hash !== confirmed.Hash
+    ) {
+        return { error: "DIRECTORY_CHANGED" } as const;
     }
 
-    return { deletedCredentialCount: containedCredentialIDs.length };
-};
+    const removed = {
+        ...directory,
+        Name: "",
+        Deleted: true,
+        Version: directory.Version + 1,
+        DateModifiedTimestamp: Date.now(),
+    };
+    removed.Hash = await hashDirectory(removed);
+    const vault = Object.assign(new Vault(), current, {
+        Directories: current.Directories.map((entry) =>
+            entry === directory ? removed : entry,
+        ),
+    });
+    return { vault, result: undefined };
+}
 //#endregion Directory Methods
 
 /**
@@ -1236,6 +1391,43 @@ export function clearDeviceLocalFields<
 >(vault: V): V {
     vault.ShareSettings = undefined;
     vault.AgentApprover = undefined;
+    return vault;
+}
+
+export const cloneCredential = (credential: VaultUtilTypes.Credential) => {
+    const cloned = Object.assign(new VaultCredential(), credential);
+    if (credential.TOTP) {
+        cloned.TOTP = Object.assign(new TOTP(), credential.TOTP);
+    }
+    return cloned;
+};
+
+/** Use the invitation's registration even when merging into a signed-in vault. */
+export function decodeReceivedVault(
+    data: Uint8Array,
+    onlineServices: OnlineServices | null,
+): Vault {
+    const vault = clearDeviceLocalFields(
+        Object.assign(new Vault(), VaultUtilTypes.Vault.decode(data)),
+    );
+    vault.OnlineServices = onlineServices ?? undefined;
+    vault.LinkedDevices = LinkedDevices.fromGeneric(vault.LinkedDevices);
+    for (const device of vault.LinkedDevices.Devices) {
+        device.RegisteredWithOnlineServices = onlineServices !== null;
+    }
+    return vault;
+}
+
+export async function parseReceivedVault(
+    data: Uint8Array,
+    onlineServices: OnlineServices | null,
+): Promise<Vault> {
+    const vault = decodeReceivedVault(data, onlineServices);
+    vault.Credentials = vault.Credentials.map(cloneCredential);
+    vault.Directories = vault.Directories.map((directory) =>
+        Object.assign(new Directory(), directory),
+    );
+    await vault.upgrade();
     return vault;
 }
 

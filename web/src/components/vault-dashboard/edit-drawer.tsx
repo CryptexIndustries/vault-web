@@ -51,7 +51,10 @@ import {
     TooltipTrigger,
 } from "@/components/ui/tooltip";
 import {
+    type CredentialConflictReview,
+    type CredentialRevision,
     CredentialFormSchema,
+    customFieldsForSave,
     CredentialFormSchemaType,
     Directory,
     parseTOTPURI,
@@ -65,6 +68,7 @@ import {
 } from "@cryptex-industries/vault-core/proto";
 import { cn } from "@/lib/utils";
 import { CredentialConstants, TOTPConstants } from "@/utils/consts";
+import { CredentialConflictDialog } from "./credential-conflict-dialog";
 import { PasswordGeneratorDialog } from "@/components/ui/password-generator";
 import { PasswordStrengthMeter } from "@/components/vault-security/password-strength-meter";
 import {
@@ -87,7 +91,10 @@ interface EditDrawerProps {
     credential: VaultCredential | null;
     isOpen: boolean;
     onClose: () => void;
-    onSave: (form: CredentialFormSchemaType) => Promise<boolean>;
+    onSave: (
+        form: CredentialFormSchemaType,
+        revision: CredentialRevision | null,
+    ) => Promise<boolean | "DIRECTORY_NOT_FOUND" | CredentialConflictReview>;
     /** What a new item is: a login (the default) or an SSH key. */
     newItemType?: ItemType;
     directories: Directory[];
@@ -198,6 +205,13 @@ export function EditDrawer({
     const [isPasswordGeneratorOpen, setIsPasswordGeneratorOpen] =
         useState(false);
     const [directoryEditorOpen, setDirectoryEditorOpen] = useState(false);
+    const [conflict, setConflict] = useState<CredentialConflictReview | null>(
+        null,
+    );
+    const [saveAsNew, setSaveAsNew] = useState(false);
+    const [missingDirectoryID, setMissingDirectoryID] = useState<string | null>(
+        null,
+    );
     const [revealedCustomFieldIds, setRevealedCustomFieldIds] = useState<
         Record<string, boolean>
     >({});
@@ -235,6 +249,8 @@ export function EditDrawer({
         control,
         reset,
         handleSubmit,
+        getValues,
+        setFocus,
         setValue,
         watch,
         formState: { errors, isSubmitting, isDirty, isSubmitted },
@@ -291,7 +307,9 @@ export function EditDrawer({
                 SSHKey: credential.SSHKey ?? null,
                 Notes: credential.Notes,
                 Tags: credential.Tags || "",
-                TOTP: credential.TOTP ?? null,
+                TOTP: credential.TOTP
+                    ? Object.assign({}, credential.TOTP)
+                    : null,
                 CustomFields: credential.CustomFields,
             });
         } else {
@@ -299,6 +317,9 @@ export function EditDrawer({
         }
 
         setShowPassword(false);
+        setConflict(null);
+        setSaveAsNew(false);
+        setMissingDirectoryID(null);
         setRevealedCustomFieldIds({});
         setIsTotpScanning(false);
         setTotpScanError("");
@@ -381,32 +402,35 @@ export function EditDrawer({
         );
     };
 
-    const onSubmit = async (formData: CredentialFormSchemaType) => {
-        await new Promise((resolve) => setTimeout(resolve, 200));
-
-        const normalizedFormData: CredentialFormSchemaType = {
-            ...formData,
-            Tags: formData.Tags ?? "",
-            CustomFields: formData.CustomFields.filter(
-                (field) => field.Name.trim() && field.Value.trim(),
-            ),
-        };
-        if (isSSHKey) {
-            // SSH key items carry no login fields.
-            Object.assign(normalizedFormData, {
-                Username: "",
-                Password: "",
-                URL: "",
-                AdditionalURLs: [],
-                TOTP: null,
-                CustomFields: [],
-            });
-        }
-
-        if (await onSave(normalizedFormData)) {
-            onClose();
-        }
-    };
+    const submit = (revision: CredentialRevision | null) =>
+        handleSubmit(
+            async (form) => {
+                await new Promise((resolve) => setTimeout(resolve, 200));
+                const result = await onSave(
+                    {
+                        ...form,
+                        ID: revision?.ID ?? null,
+                        Tags: form.Tags ?? "",
+                        CustomFields: customFieldsForSave(
+                            form.CustomFields,
+                            credential,
+                        ),
+                    },
+                    revision,
+                );
+                setConflict(typeof result === "object" ? result : null);
+                if (result === true) {
+                    onClose();
+                } else if (
+                    result === "DIRECTORY_NOT_FOUND" &&
+                    getValues("DirectoryID") === form.DirectoryID
+                ) {
+                    setMissingDirectoryID(form.DirectoryID);
+                    setFocus("DirectoryID");
+                }
+            },
+            () => setConflict(null),
+        )();
 
     const requestClose = () => {
         if (isSubmitting) return;
@@ -598,7 +622,11 @@ export function EditDrawer({
                                         name="DirectoryID"
                                         render={({ field }) => (
                                             <DirectoryPicker
+                                                ref={field.ref}
                                                 directories={directories}
+                                                missingDirectoryID={
+                                                    missingDirectoryID
+                                                }
                                                 value={field.value}
                                                 onChange={field.onChange}
                                             />
@@ -1297,8 +1325,12 @@ export function EditDrawer({
                                 Cancel
                             </Button>
                             <Button
-                                onClick={handleSubmit(onSubmit)}
-                                disabled={isSubmitting || sshKeyBusy}
+                                onClick={() =>
+                                    void submit(saveAsNew ? null : credential)
+                                }
+                                disabled={
+                                    !!conflict || isSubmitting || sshKeyBusy
+                                }
                                 className="flex-1"
                             >
                                 {isSubmitting ? (
@@ -1320,6 +1352,17 @@ export function EditDrawer({
                     </SheetFooter>
                 </SheetContent>
             </Sheet>
+            {conflict && (
+                <CredentialConflictDialog
+                    review={conflict}
+                    saving={isSubmitting}
+                    onCancel={() => setConflict(null)}
+                    onSave={(revision) => {
+                        if (!revision) setSaveAsNew(true);
+                        return submit(revision);
+                    }}
+                />
+            )}
             <WarningDialog showFnRef={showWarningDialogFnRef} />
             <PasswordGeneratorDialog
                 open={isPasswordGeneratorOpen}

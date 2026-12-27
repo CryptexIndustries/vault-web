@@ -24,11 +24,12 @@ import { useLingui } from "@lingui/react/macro";
 import {
     Check,
     ChevronDown,
+    Cloud,
     Plus,
     QrCode,
     RotateCw,
     Search,
-    Send,
+    Server,
     Settings,
     SquareTerminal,
     X,
@@ -68,6 +69,7 @@ import {
 } from "@/components/devices/device-browser";
 import { DeviceNetwork } from "@/components/devices/device-network";
 import { copyTextToClipboard } from "@/utils/clipboard";
+import { isCloudServicesEnabled } from "@/utils/online-services-api-url";
 import { colors } from "@/theme";
 import { agentRowSubtitle } from "@/agent/agent-wording";
 import { useConnectedAgents } from "@/agent/use-agents";
@@ -93,6 +95,14 @@ export default function DevicesScreen() {
         toggleRootRef.current = account.toggleRoot;
     }, [account.toggleRoot]);
     const { map } = account;
+    const { SignalingServers, STUNServers, TURNServers } = vault.LinkedDevices;
+    const signalingServer = SignalingServers[0];
+    const pathServers = [...STUNServers, ...TURNServers];
+    const createInvitation = (connection: "online" | "own") =>
+        router.push({
+            pathname: "/(app)/devices/link-send",
+            params: { connection },
+        });
     const actions = useDeviceActions();
     const reducedMotion = useReducedMotion();
     const [linkOpen, setLinkOpen] = useState(false);
@@ -524,6 +534,24 @@ export default function DevicesScreen() {
                         </Pressable>
                     ) : null}
                 </View>
+                <Pressable
+                    testID="device-connection-settings"
+                    accessibilityRole="button"
+                    accessibilityLabel={t`Connection settings`}
+                    onPress={() => router.push("/(app)/devices/connectivity")}
+                    style={{
+                        width: 44,
+                        height: 48,
+                        alignItems: "center",
+                        justifyContent: "center",
+                    }}
+                >
+                    <Settings
+                        size={21}
+                        color={colors.muted}
+                        strokeWidth={1.6}
+                    />
+                </Pressable>
                 <Pressable
                     testID="device-link"
                     accessibilityRole="button"
@@ -1199,45 +1227,81 @@ export default function DevicesScreen() {
                 open={linkOpen}
                 onOpenChange={setLinkOpen}
                 placement="bottom"
+                scroll
                 bottomSheetVariant="devices"
             >
                 <DialogHeader>
                     <UnlockedDialogTitle style={{ fontSize: 24 }}>
-                        {t({
-                            message: "Add",
-                            comment:
-                                "Title of the sheet for linking a device or connecting an agent",
-                        })}
+                        {t`Link a device`}
                     </UnlockedDialogTitle>
                 </DialogHeader>
-                <UnlockedMenuRow
-                    icon={Send}
-                    title={t`Create invitation`}
-                    subtitle={t`Show a QR code or save an invitation file.`}
-                    onPress={() => {
-                        setLinkOpen(false);
-                        router.push("/(app)/devices/link-send");
-                    }}
-                />
-                <UnlockedMenuRow
-                    icon={QrCode}
-                    title={t`Use invitation`}
-                    subtitle={t`Scan a QR code or open an invitation file.`}
-                    onPress={() => {
-                        setLinkOpen(false);
-                        router.push("/link-receive");
-                    }}
-                />
-                <UnlockedMenuRow
-                    testID="agent-connect"
-                    icon={SquareTerminal}
-                    title={t`Connect an agent`}
-                    subtitle={t`Scan the code shown by cryptex-agent pair.`}
-                    onPress={() => {
-                        setLinkOpen(false);
-                        router.push("/(app)/devices/connect-agent");
-                    }}
-                />
+                <View>
+                    <AgentSectionLabel title={t`Create invitation`} />
+                    {isCloudServicesEnabled() ? (
+                        <UnlockedMenuRow
+                            testID="invite-online-services"
+                            icon={Cloud}
+                            title={t`With Online Services`}
+                            subtitle={
+                                account.bound
+                                    ? t`Uses your account connection.`
+                                    : t`Needs a paid plan.`
+                            }
+                            onPress={() => {
+                                setLinkOpen(false);
+                                if (account.bound) createInvitation("online");
+                                else router.navigate("/(app)/(tabs)/account");
+                            }}
+                        />
+                    ) : null}
+                    <UnlockedMenuRow
+                        testID="invite-own-servers"
+                        icon={Server}
+                        title={t`With your own servers`}
+                        subtitle={
+                            signalingServer && pathServers.length
+                                ? [signalingServer, ...pathServers]
+                                      .map(
+                                          (server) =>
+                                              server.Name || server.Host,
+                                      )
+                                      .join(", ")
+                                : t`Add your servers first.`
+                        }
+                        onPress={() => {
+                            setLinkOpen(false);
+                            createInvitation("own");
+                        }}
+                    />
+                    <AgentSectionLabel
+                        title={t({
+                            message: "Join",
+                            comment:
+                                "Heading above Use invitation, for adding another device's vault to this one",
+                        })}
+                    />
+                    <UnlockedMenuRow
+                        icon={QrCode}
+                        title={t`Use invitation`}
+                        subtitle={t`Add the vault from another device to this one.`}
+                        onPress={() => {
+                            setLinkOpen(false);
+                            router.push("/link-receive");
+                        }}
+                    />
+                    {/* i18n-ignore: protocol name */}
+                    <AgentSectionLabel title="SSH" />
+                    <UnlockedMenuRow
+                        testID="agent-connect"
+                        icon={SquareTerminal}
+                        title={t`Connect an agent`}
+                        subtitle={t`Scan the code shown by cryptex-agent pair.`}
+                        onPress={() => {
+                            setLinkOpen(false);
+                            router.push("/(app)/devices/connect-agent");
+                        }}
+                    />
+                </View>
             </Dialog>
         </UnlockedScreen>
     );

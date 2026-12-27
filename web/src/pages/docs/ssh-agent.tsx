@@ -164,8 +164,8 @@ export default function SSHAgent() {
                     items={[
                         <p key="open">
                             Open the <strong>Devices</strong> tab, tap{" "}
-                            <strong>+</strong> next to the search field, and
-                            choose <strong>Connect an agent</strong>.
+                            <strong>+</strong>, and choose{" "}
+                            <strong>Connect an agent</strong>.
                         </p>,
                         <p key="scan">
                             Point the camera at the QR code. If the camera
@@ -192,11 +192,11 @@ export default function SSHAgent() {
                     ]}
                 />
                 <DocScreenshot
-                    src="/images/docs/ssh-agent-android-add.png"
-                    alt="Android Devices tab with the Add sheet open, listing Create invitation, Use invitation and Connect an agent"
-                    caption="On the Devices tab, tap + next to the search field, then Connect an agent."
+                    src="/images/docs/android-link-add-menu.png"
+                    alt="Android Devices tab with the Link a device menu showing With Online Services, With your own servers, Use invitation and Connect an agent"
+                    caption="On the Devices tab, tap +, then Connect an agent."
                     width={720}
-                    height={1404}
+                    height={1500}
                 />
                 <DocScreenshot
                     src="/images/docs/ssh-agent-android-keys.png"
@@ -642,7 +642,7 @@ export default function SSHAgent() {
                     alt="Android Devices tab in the List view with a Connected agents section listing work-laptop, 2 keys, and a gear button"
                     caption="On Android, switch the Devices tab to List. Tap the agent to open it. The gear next to Connected agents opens Agent relays."
                     width={720}
-                    height={1404}
+                    height={1500}
                 />
                 <DocScreenshot
                     src="/images/docs/ssh-agent-android-agent.png"
@@ -754,11 +754,9 @@ export default function SSHAgent() {
                     and iOS, it is the gear next to{" "}
                     <strong>Connected agents</strong> in the{" "}
                     <strong>List</strong> view of the Devices tab. Before you
-                    connect an agent, tap <strong>+</strong> on the Devices tab,
-                    choose <strong>Create invitation</strong>, then{" "}
-                    <strong>Advanced connection</strong> and{" "}
-                    <strong>Manage custom servers</strong>. The SSH agents
-                    section of that screen has <strong>Agent relays</strong>.
+                    connect an agent, tap the gear beside <strong>+</strong> on
+                    the Devices tab. Under <strong>SSH agents</strong>, tap{" "}
+                    <strong>Agent relays</strong>.
                 </p>
                 <DocScreenshot
                     src="/images/docs/ssh-agent-android-relays.png"

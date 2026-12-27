@@ -14,7 +14,10 @@ jest.mock("react-native", () => ({
     ActivityIndicator: "Spinner",
     useWindowDimensions: () => mockDimensions,
 }));
-jest.mock("lucide-react-native", () => ({ Check: "Check" }));
+jest.mock("lucide-react-native", () => ({
+    Check: "Check",
+    AlertCircle: "AlertCircle",
+}));
 jest.mock("@/components/unlocked/unlocked-ui", () => ({
     // Use the real button's native Text wrapping rather than accepting raw string arrays.
     UnlockedButton: jest.requireActual<typeof import("@/components/ui/button")>(
@@ -38,7 +41,6 @@ let renderer: ReactTestRenderer;
 const props = {
     canUpgrade: true,
     refreshing: false,
-    onMessage: jest.fn(),
     onContinue: jest.fn(),
 };
 const plans = [
@@ -143,7 +145,8 @@ it("loads localized prices before account setup without blocking registration or
     ).toBe(false);
 });
 
-it("keeps Continue available on price failure and retries through snackbar feedback", async () => {
+it("keeps Continue available and lets users retry prices inline during signup", async () => {
+    jest.mocked(storeBilling).mockReturnValue("app_store");
     jest.mocked(loadStorePlans).mockRejectedValueOnce(
         new Error("Internal store diagnostics"),
     );
@@ -153,19 +156,13 @@ it("keeps Continue available on price failure and retries through snackbar feedb
         "Monthly, Unavailable",
     );
     expect(button("Continue").props.disabled).toBe(false);
-    expect(button("Retry prices")).toBeUndefined();
-    expect(props.onMessage).toHaveBeenCalledWith(
-        "Could not load Google Play prices. Please try again.",
-        expect.objectContaining({ label: "Retry prices" }),
-    );
+    const message = "Could not load App Store prices. Please try again.";
+    expect(texts()).toContain(message);
     expect(texts()).not.toContain("Internal store diagnostics");
-    expect(texts()).not.toContain(
-        "Could not load Google Play prices. Please try again.",
-    );
     const prices = deferred<Awaited<ReturnType<typeof loadStorePlans>>>();
     jest.mocked(loadStorePlans).mockReturnValueOnce(prices.promise);
-    const retry = props.onMessage.mock.calls[0]![1] as { onPress: () => void };
-    await act(async () => retry.onPress());
+    await press("Retry prices");
+    expect(texts()).not.toContain(message);
     expect(radio("Monthly").props.accessibilityLabel).toBe("Monthly, Loading…");
     expect(button("Continue").props.disabled).toBe(false);
     await act(async () => prices.resolve(plans));
@@ -176,34 +173,21 @@ it("keeps Continue available on price failure and retries through snackbar feedb
     expect(onContinue).toHaveBeenCalledWith("premiumMonthly", false);
 });
 
-it("ignores price failures and retry actions from a replaced signup view", async () => {
+it("ignores a late failure after loading prices for a new offer", async () => {
     const prices = deferred<Awaited<ReturnType<typeof loadStorePlans>>>();
     jest.mocked(loadStorePlans).mockReturnValueOnce(prices.promise);
-    const signupProps = { ...props, setup: true };
-    await act(async () => {
-        renderer = create(createElement(MembershipUpgrade, signupProps));
-    });
-    await act(async () => renderer.update(createElement("View")));
-    await act(async () => prices.reject(new Error("Expired catalog request")));
-    expect(props.onMessage).not.toHaveBeenCalled();
-
-    jest.mocked(loadStorePlans).mockRejectedValueOnce(new Error("Offline"));
-    await act(async () =>
-        renderer.update(createElement(MembershipUpgrade, signupProps)),
-    );
-    const retry = props.onMessage.mock.calls[0]![1] as { onPress: () => void };
+    await renderUpgrade({ setup: true });
     await act(async () =>
         renderer.update(
             createElement(MembershipUpgrade, {
-                ...signupProps,
-                onMessage: jest.fn(),
+                ...props,
+                setup: true,
+                trialEligible: true,
             }),
         ),
     );
-    expect(loadStorePlans).toHaveBeenCalledTimes(3);
-    await act(async () => retry.onPress());
-    expect(loadStorePlans).toHaveBeenCalledTimes(3);
-    expect(props.onMessage).toHaveBeenCalledTimes(1);
+    await act(async () => prices.reject(new Error("Expired catalog request")));
+    expect(button("Retry prices")).toBeUndefined();
     expect(radio("Monthly").props.accessibilityLabel).toBe(
         "Monthly, 4,99 € per month",
     );
@@ -238,7 +222,10 @@ it("keeps the selected interval through loading, unavailable prices and retry", 
     );
     expect(button("Retry prices").props.disabled).toBe(false);
     expect(texts()).not.toContain("Internal store diagnostics");
-    expect(props.onMessage).toHaveBeenCalledTimes(1);
+    expect(texts()).toContain(
+        "Could not load Google Play prices. Please try again.",
+    );
+    expect(texts().filter((text) => text === "Retry prices")).toHaveLength(1);
     await press("Retry prices");
     expect(radio("Yearly").props.accessibilityLabel).toBe(
         "Yearly, 49,99 € per year",
@@ -249,7 +236,6 @@ it("keeps the selected interval through loading, unavailable prices and retry", 
     expect(radio("Yearly").props.accessibilityState.checked).toBe(true);
     await press("Continue with yearly");
     expect(props.onContinue).toHaveBeenCalledWith("premiumYearly", false);
-    expect(props.onMessage).toHaveBeenCalledTimes(1);
 });
 
 it("never renders an invented renewal price when the selected store plan is absent", async () => {

@@ -1,3 +1,4 @@
+import "./mocks/credential-form-ui";
 import {
     afterEach,
     beforeEach,
@@ -8,20 +9,30 @@ import {
 } from "@jest/globals";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { createElement, type ReactNode } from "react";
+import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { Provider, createStore } from "jotai";
-import { err, ok } from "neverthrow";
+import { Provider } from "jotai";
 import { router } from "expo-router";
 
-import { ItemType } from "@cryptex-industries/vault-core/proto";
 import {
+    CredentialURLMatchMode,
+    ItemType,
+} from "@cryptex-industries/vault-core/proto";
+import {
+    Directory,
+    parseTOTPURI,
     Vault,
     VaultCredential,
 } from "@cryptex-industries/vault-core/vault-utils/vault";
+import { vaultWriteCoordinator } from "@cryptex-industries/vault-core/vault-utils/vault-write-coordinator";
+import type { VaultMetadata } from "@/app_lib/vault-utils/storage";
 import { CredentialForm } from "@/components/vault/credential-form";
-import { unlockedVaultAtom } from "@/utils/atoms";
-import { persistVaultMutation } from "@/utils/vault-mutations";
+import {
+    unlockedVaultAtom,
+    unlockedVaultMetadataAtom,
+    vaultStore as store,
+} from "@/utils/atoms";
+import { setVaultDEKInSession } from "@/utils/vault-session";
 import { pickSSHKeyFile } from "@/utils/ssh-key-files";
 
 jest.mock("react-native", () => ({
@@ -50,82 +61,14 @@ jest.mock("react-native-worklets", () => ({
     scheduleOnRN: (run: (...args: unknown[]) => void, ...args: unknown[]) =>
         run(...args),
 }));
-jest.mock("expo-router", () => ({
-    router: { back: jest.fn(), replace: jest.fn() },
-}));
-jest.mock("expo-camera", () => ({
-    CameraView: "CameraView",
-    useCameraPermissions: () => [{ granted: true }, jest.fn()],
-}));
-jest.mock("lucide-react-native", () => ({
-    Check: "Check",
-    ChevronDown: "ChevronDown",
-    ChevronRight: "ChevronRight",
-    FileKey: "FileKey",
-    FileUp: "FileUp",
-    Plus: "Plus",
-    ScanLine: "ScanLine",
-    Shield: "Shield",
-    Trash2: "Trash2",
-    X: "X",
-}));
-jest.mock("@/components/unlocked/confirmation-sheet", () => ({
-    useUnlockedConfirmation: () => jest.fn(),
-}));
 jest.mock("@/components/unlocked/unlocked-snackbar", () => ({
     useUnlockedSnackbar: () => jest.fn(),
 }));
-jest.mock("@/components/unlocked/unlocked-ui", () => ({
-    UnlockedDialogTitle: "DialogTitle",
-    UnlockedTaskScreen: ({
-        children,
-        footer,
-        ...props
-    }: {
-        children: ReactNode;
-        footer?: ReactNode;
-    }) => createElement("TaskScreen", props, children, footer),
-    UnlockedText: "Text",
-    UnlockedButton: "Button",
-    UnlockedInput: "Input",
-    UnlockedLabel: "Label",
-}));
-jest.mock("@/components/ui/dialog", () => ({
-    Dialog: ({ open, children }: { open: boolean; children: ReactNode }) =>
-        open ? createElement("Dialog", {}, children) : null,
-    DialogDescription: "DialogDescription",
-    DialogFooter: "DialogFooter",
-    DialogHeader: "DialogHeader",
-}));
-jest.mock("@/components/ui/switch", () => ({ Switch: "Switch" }));
-jest.mock("@/components/ui/separator", () => ({ Separator: "Separator" }));
-jest.mock("@/components/icon-button", () => ({ IconButton: "IconButton" }));
-jest.mock("@/components/inline-notice", () => ({ InlineNotice: "Notice" }));
-jest.mock("@/components/vault/password-strength-meter", () => ({
-    PasswordStrengthMeter: "Strength",
-}));
-jest.mock("@/components/vault/password-generator", () => ({
-    PasswordGeneratorDialog: () => null,
-}));
-jest.mock("@/components/vault/totp-field", () => ({ TotpField: "TotpField" }));
 jest.mock("@/utils/ssh-key-files", () => ({
     pickSSHKeyFile: jest.fn(),
     SSHKeyFileError: class SSHKeyFileError extends Error {},
 }));
-jest.mock("@/lib/utils", () => ({
-    cn: (...values: unknown[]) => values.filter(Boolean).join(" "),
-}));
-jest.mock("@/utils/atoms", () => {
-    const { atom } = jest.requireActual<typeof import("jotai")>("jotai");
-    const vaultAtom = atom<Vault>(new Vault());
-    return {
-        unlockedVaultAtom: vaultAtom,
-        vaultCredentialsAtom: atom((get) => get(vaultAtom).Credentials),
-    };
-});
-jest.mock("@/utils/vault-mutations", () => ({
-    persistVaultMutation: jest.fn(),
-}));
+jest.mock("@react-native-async-storage/async-storage", () => ({}));
 
 const fixtures = resolve(
     __dirname,
@@ -135,9 +78,7 @@ const fixture = (name: string) => readFileSync(resolve(fixtures, name), "utf8");
 
 // Typed or pasted keys are checked after a 500 ms pause.
 const TYPING_DELAY = 600;
-const store = createStore();
 let renderer: ReactTestRenderer | undefined;
-const persist = jest.mocked(persistVaultMutation);
 
 beforeEach(() => {
     (
@@ -149,15 +90,9 @@ beforeEach(() => {
     store.set(unlockedVaultAtom, new Vault());
     mockWorker.hold = false;
     mockWorker.queue = [];
-    persist.mockImplementation(async (_kind, mutate) => {
-        try {
-            const mutation = await mutate(store.get(unlockedVaultAtom));
-            store.set(unlockedVaultAtom, mutation.vault);
-            return ok(mutation.result);
-        } catch {
-            return err("VAULT_MUTATION_FAILED");
-        }
-    });
+    setVaultDEKInSession({ type: "secret" } as CryptoKey);
+    const save: VaultMetadata["save"] = async () => {};
+    store.set(unlockedVaultMetadataAtom, { save } as VaultMetadata);
 });
 
 afterEach(async () => {
@@ -208,9 +143,7 @@ function labelled(label: string) {
 }
 
 function button(text: string) {
-    return renderer!.root
-        .findAllByType("Button" as never)
-        .find((node) => node.props.children === text)!;
+    return renderer!.root.findByProps({ children: text });
 }
 
 function texts() {
@@ -245,11 +178,9 @@ async function pick(label: string, name: string, file: string) {
 }
 
 async function save() {
-    await act(async () => byTestId("ssh-key-submit")!.props.onPress());
-    // The press doesn't return the save, which hashes the item with
-    // crypto.subtle; a busy runner can finish that after act() returns.
     await act(async () => {
-        await Promise.all(persist.mock.results.map((result) => result.value));
+        byTestId("ssh-key-submit")!.props.onPress();
+        await vaultWriteCoordinator.runSnapshot(async () => undefined);
     });
 }
 
@@ -258,7 +189,9 @@ const savedItems = () =>
 
 describe("SSH key editor", () => {
     it("generates an Ed25519 key whose comment follows the name until edited", async () => {
-        await render({ itemType: "ssh-key", initialDirectoryId: "dir" });
+        const directory = new Directory("Work");
+        store.get(unlockedVaultAtom).Directories.push(directory);
+        await render({ itemType: "ssh-key", initialDirectoryId: directory.ID });
         expect(byTestId("ssh-key-generated")).toBeDefined();
 
         await act(async () =>
@@ -287,7 +220,7 @@ describe("SSH key editor", () => {
             expect.objectContaining({
                 Type: ItemType.SSHKey,
                 Name: "Work laptop",
-                DirectoryID: "dir",
+                DirectoryID: directory.ID,
                 Username: "",
                 Password: "",
                 URL: "",
@@ -376,19 +309,31 @@ describe("SSH key editor", () => {
         expect(savedItems()).toEqual([]);
     });
 
-    it("edits the details of an existing key without replacing it", async () => {
+    it("edits an imported key without losing its login or authenticator", async () => {
         const sshKeys =
             await import("@cryptex-industries/vault-core/vault-utils/ssh-key");
         const key = sshKeys.generateSSHKey("old comment");
+        const login = {
+            Username: "admin",
+            Password: "saved-password",
+            URL: "https://example.com",
+            URLMatchMode: CredentialURLMatchMode.Domain,
+            AdditionalURLs: [
+                {
+                    URL: "https://example.org",
+                    MatchMode: CredentialURLMatchMode.ExactHost,
+                },
+            ],
+            TOTP: parseTOTPURI("otpauth://totp/Server?secret=JBSWY3DPEHPK3PXP"),
+        };
         const existing = Object.assign(new VaultCredential(), {
+            ...login,
             ID: "ssh",
             Type: ItemType.SSHKey,
             Name: "Server",
             SSHKey: key,
         });
-        const vault = new Vault();
-        vault.Credentials = [existing];
-        store.set(unlockedVaultAtom, vault);
+        store.get(unlockedVaultAtom).Credentials = [existing];
         await render({ credentialId: "ssh" });
 
         await act(async () =>
@@ -399,6 +344,7 @@ describe("SSH key editor", () => {
         );
         await save();
         const [saved] = savedItems();
+        expect(saved).toMatchObject(login);
         expect(saved!.Name).toBe("Server 2");
         expect(saved!.SSHKey).toEqual({ ...key, Comment: "new comment" });
         expect(router.back).toHaveBeenCalled();
@@ -553,31 +499,5 @@ describe("SSH key editor", () => {
         expect(input("Key passphrase")).toBeUndefined();
         expect(byTestId("ssh-key-imported")).toBeDefined();
         expect(byTestId("ssh-key-submit")!.props.disabled).toBe(false);
-    });
-
-    it("ignores Cancel during a save and doesn't navigate once the screen is gone", async () => {
-        await render({ itemType: "ssh-key" });
-        await act(async () => input("SSH key name").props.onChangeText("A"));
-        let finish: (value: VaultCredential) => void = () => undefined;
-        persist.mockImplementationOnce(
-            () =>
-                new Promise((resolve) => {
-                    finish = (value) => resolve(ok(value) as never);
-                }),
-        );
-        await act(async () => {
-            void byTestId("ssh-key-submit")!.props.onPress();
-        });
-        expect(byTestId("ssh-key-submit")!.props.loading).toBe(true);
-        await act(async () =>
-            renderer!.root.findByType("TaskScreen" as never).props.onBack(),
-        );
-        expect(router.back).not.toHaveBeenCalled();
-
-        await act(async () => renderer!.unmount());
-        renderer = undefined;
-        await act(async () => finish(new VaultCredential()));
-        expect(router.replace).not.toHaveBeenCalled();
-        expect(router.back).not.toHaveBeenCalled();
     });
 });

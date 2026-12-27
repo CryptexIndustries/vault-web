@@ -11,6 +11,7 @@ import {
     StyleSheet,
     useWindowDimensions,
     View,
+    type ScrollViewInstance,
     type ViewProps,
 } from "react-native";
 import ActionSheet, {
@@ -173,7 +174,7 @@ function Dialog({
 }: DialogProps) {
     const { t } = useLingui();
     const loadingLabel = loadingLabelProp ?? t`Loading…`;
-    const scrollRef = React.useRef<RNScrollView>(null);
+    const scrollRef = React.useRef<ScrollViewInstance>(null);
     const sheetRef = React.useRef<ActionSheetRef>(null);
     const presentations = React.useRef<Presentations>({
         shown: null,
@@ -480,6 +481,7 @@ function Dialog({
             {placement === "bottom" ? (
                 <ActionSheet
                     ref={sheetRef}
+                    testIDs={{ sheet: "dialog-sheet" }}
                     isModal={deviceModal ? false : modal}
                     animated={!reducedMotion}
                     openAnimationConfig={
@@ -596,6 +598,7 @@ function Dialog({
                         >
                             {bottomBody}
                         </View>
+                        {snackbar}
                         {fixedFooter}
                         {loading ? (
                             <View
@@ -628,7 +631,6 @@ function Dialog({
                                 </Text>
                             </View>
                         ) : null}
-                        {snackbar}
                     </View>
                 </ActionSheet>
             ) : (
@@ -673,8 +675,8 @@ function Dialog({
                                 ) : (
                                     centerBody
                                 )}
-                                {fixedFooter}
                                 {snackbar}
+                                {fixedFooter}
                             </View>
                         </View>
                     </KeyboardAvoidingView>

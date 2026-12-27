@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import type { Options } from "pusher-js";
 import {
     initPusherInstance,
+    initWebRTC,
     SyncConnectionController,
     type VaultOperations,
 } from "../synchronization";
@@ -26,6 +27,7 @@ const log = {
     error: jest.fn(),
 };
 const authorizeSignalingChannel = jest.fn<(input: object) => Promise<object>>();
+const getTurnCredentials = jest.fn<(syncId: string) => Promise<object>>();
 const forceReauthenticate = jest.fn<() => Promise<boolean>>();
 jest.mock("../runtime", () => ({
     getVaultCoreRuntime: () => ({
@@ -38,8 +40,11 @@ jest.mock("../runtime", () => ({
             NEXT_PUBLIC_PUSHER_APP_PORT: "6001",
             NEXT_PUBLIC_PUSHER_APP_TLS: false,
         },
-        onlineServicesApi: { authorizeSignalingChannel },
-        onlineServicesSessionPort: { forceReauthenticate },
+        onlineServicesApi: { authorizeSignalingChannel, getTurnCredentials },
+        onlineServicesSessionPort: {
+            ensureFresh: async () => false,
+            forceReauthenticate,
+        },
     }),
 }));
 
@@ -109,5 +114,38 @@ describe("Online Services channel authorization", () => {
         expect(forceReauthenticate).toHaveBeenCalledTimes(1);
         expect(authorizeSignalingChannel).toHaveBeenCalledTimes(2);
         expect(next).toHaveBeenCalledWith(null, auth);
+    });
+});
+
+describe("without a TURN server of your own", () => {
+    const peerConnection = jest.fn();
+    const stun = Types.STUNServerConfiguration.fromPartial({
+        ID: "stun",
+        Host: "stun.example.test:3478",
+    });
+
+    beforeEach(() => {
+        Object.assign(globalThis, {
+            RTCPeerConnection: class {
+                constructor(config: RTCConfiguration) {
+                    peerConnection(config);
+                }
+            },
+        });
+        forceReauthenticate.mockResolvedValue(false);
+        getTurnCredentials.mockRejectedValue(trpcError("UNAUTHORIZED"));
+    });
+
+    it("connects through your STUN server when there is no account", async () => {
+        await initWebRTC([stun], [], { syncId: "sync" });
+        expect(peerConnection).toHaveBeenCalledWith({
+            iceServers: [{ urls: "stun:stun.example.test:3478" }],
+        });
+    });
+
+    it("fails when there is no STUN server either", async () => {
+        await expect(initWebRTC([], [], { syncId: "sync" })).rejects.toThrow(
+            "UNAUTHORIZED",
+        );
     });
 });

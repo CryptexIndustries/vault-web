@@ -26,7 +26,9 @@ function setNativeInputValue(element: HTMLInputElement, value: string) {
 
 function ControlledSearch() {
     const [value, setValue] = useState("");
-    return <CredentialSearch value={value} onChange={setValue} />;
+    return (
+        <CredentialSearch value={value} onChange={setValue} resultCount={0} />
+    );
 }
 
 describe("CredentialSearch", () => {
@@ -73,6 +75,9 @@ describe("CredentialSearch", () => {
         ).toEqual(["tag:"]);
 
         await act(async () => setNativeInputValue(input, "x"));
+        expect(listbox.hidden).toBe(true);
+
+        await act(async () => setNativeInputValue(input, ""));
         expect(listbox.hidden).toBe(true);
     });
 });

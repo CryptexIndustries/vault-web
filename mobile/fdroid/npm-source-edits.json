@@ -7,15 +7,15 @@
             "    maven {\n        // All of React Native (JS, Obj-C sources, Android binaries) is installed from npm\n        url \"${project.ext.resolveModulePath(\"react-native\")}/android\"\n    }\n"
         ]
     },
-    "react-native-safe-area-context@5.7.0": {
+    "react-native-safe-area-context@5.11.1": {
         "path": "android/build.gradle",
-        "sha256": "46ddf952d5733a4f0e08f5dd3291eabc4a7c01632d71936ebfff25a38f42d244",
-        "preparedSha256": "2d139a8aae5ac833284b49e549d74fffd95fe47f0c03b26609487a0a5111736a",
+        "sha256": "d6dd6bac98abb190251c198b9095bad6d2664126810de61e2c8c40cafb42b9df",
+        "preparedSha256": "39ad801913da6819647cd74087fe974069baad9ac0031b158f67c0aca7c73cc1",
         "remove": [
             "    maven {\n        // All of React Native (JS, Obj-C sources, Android binaries) is installed from npm\n        url \"$rootDir/../node_modules/react-native/android\"\n    }\n"
         ]
     },
-    "expo-modules-core@57.0.14": {
+    "expo-modules-core@58.2.1": {
         "path": "android/ExpoModulesCorePlugin.gradle",
         "sha256": "f98d43a447043d50d4b4865fcd792d0734600136f0029fc05cbe92fdc9f81a16",
         "preparedSha256": "eb5a539cfbb47bce9ffc8fb9a0713616910e598d3db462acba9632bc35014ba5",
@@ -23,10 +23,10 @@
             "        maven {\n          url = mavenLocal().url\n        }\n"
         ]
     },
-    "react-native-screens@4.26.2": {
+    "react-native-screens@4.31.0": {
         "path": "android/build.gradle",
-        "sha256": "4105793906ef8974c46ede9a5ffd893177d2d623413fbb1c6898a50df7c31232",
-        "preparedSha256": "a39046fc8c78b7b9791ccc69ce7ed1cd786014d78dccdc36ac7110bc45a772a7",
+        "sha256": "f6afd370fc3eeacd9e073cbfe0a2b4fbcab421c8c1815b2596873cc8e8bd07af",
+        "preparedSha256": "61783e849bd630404a8e41e0a39fcc0780f7188ef189a73c8b21eb4bc2ed84be",
         "remove": [
             "    maven {\n        url \"${reactNativeRootDir}/android\"\n    }\n",
             "    mavenLocal()\n"
@@ -48,17 +48,17 @@
             "  maven {\n    // All of React Native (JS, Obj-C sources, Android binaries) is installed from npm\n    url \"$rootDir/../node_modules/react-native/android\"\n  }\n"
         ]
     },
-    "expo-dev-menu@57.0.16": {
+    "expo-dev-menu@58.0.13": {
         "path": "android/build.gradle",
-        "sha256": "f3cfc024978d7cfb2b1adcf8359f61245976677b04149fc1eabea9392921e851",
-        "preparedSha256": "3ae5bd3db9f67ed004fe3006946062212a3a2d198f49493311bde0608cc6ddc9",
+        "sha256": "ce116474b7139536c96773a14363db361211bdd1031540be981ab365a32a5c53",
+        "preparedSha256": "fb895bf14bf84777bfea4626bdecda00dec97c50d6e8171235056b1f1e18eb11",
         "remove": [
             "  mavenLocal()\n",
             "  maven {\n    // All of React Native (JS, Obj-C sources, Android binaries) is installed from npm\n    url \"$rootDir/../node_modules/react-native/android\"\n  }\n",
             "  maven {\n    // Android JSC is installed from npm\n    url \"$rootDir/../node_modules/jsc-android/dist\"\n  }\n"
         ]
     },
-    "react-native-svg@15.15.4": {
+    "react-native-svg@15.16.0": {
         "path": "android/build.gradle",
         "sha256": "323c0f746493030f8382d73eb7d2ede7abdfdbe9c7fc4227516526194432eb75",
         "preparedSha256": "cf56fb657e7c48e960eb4e54c9f818330df055160abd0061cddefe9994c8fded",
@@ -67,7 +67,7 @@
             "    maven {\n        // All of React Native (JS, Obj-C sources, Android binaries) is installed from npm\n        url \"$rootDir/../node_modules/react-native/android\"\n    }\n"
         ]
     },
-    "react-native@0.86.0": {
+    "react-native@0.88.2": {
         "path": "ReactAndroid/publish.gradle",
         "sha256": "d263ed9139d97bcfeb4e5995455f67c0d602265126acb91bf17e8a356acf6149",
         "preparedSha256": "b4e16d447c35342c46538ab3ccc0efa23af695b11b94bcdcd7c69a26dc79a10b",
@@ -84,18 +84,18 @@
             "  mavenLocal()\n"
         ]
     },
-    "react-native-webview@13.16.1": {
+    "react-native-webview@14.0.1": {
         "path": "android/build.gradle",
-        "sha256": "2452d9996cc54919f3109812db1ffab9cee32fbe53405b459a5dcb3cb4a1dda7",
-        "preparedSha256": "5e9027615ea98386b8bda6449deded5737407811e3a12130b0b7993abf0d5826",
+        "sha256": "9702aa3efe0a0e424ff7a84bb381f3c57e6df30176f073782b05ef530d377136",
+        "preparedSha256": "903c8d74a9b78446e3f2dcea7b05b85f157dcecc3c041e7166901f642d4860df",
         "remove": [
             "    maven {\n        url \"${reactNativePath}/android\"\n    }\n"
         ]
     },
-    "expo-dev-launcher@57.0.16": {
+    "expo-dev-launcher@58.1.0": {
         "path": "android/build.gradle",
-        "sha256": "62839b8c3ec7c3f53101013ea459e539ff115b1c2ed48c81a8adcdee1354ee74",
-        "preparedSha256": "f93f65852afd932965d86b96b9fb63bb5d97ab2bc3ddc55bb2f7c045a4ddf954",
+        "sha256": "4c1fc89e283ef272152c09e9d919a1cc4c0d40efcae9d5d965f6284f7fb9b889",
+        "preparedSha256": "029fa219d4413beea143868bc933ca7ad275531da3b43e2f9aa65b08b8903541",
         "remove": [
             "  mavenLocal()\n",
             "  maven {\n    // All of React Native (JS, Obj-C sources, Android binaries) is installed from npm\n    url \"$rootDir/../node_modules/react-native/android\"\n  }\n",

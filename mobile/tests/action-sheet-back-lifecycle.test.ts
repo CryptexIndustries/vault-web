@@ -205,6 +205,15 @@ function viewportRoot() {
                 node.props.style?.height === "100%",
         )!;
 }
+const layoutEvent = (height: number) => ({
+    nativeEvent: { layout: { width: 376, height } },
+});
+async function resizeWindow(height: number) {
+    const sheetWindow = renderer!.root
+        .findAllByType("AnimatedView" as never)
+        .find((node) => node.props.style?.[1]?.justifyContent === "flex-end")!;
+    await act(async () => sheetWindow.props.onLayout(layoutEvent(height)));
+}
 beforeEach(() => {
     Object.assign(globalThis, {
         IS_REACT_ACT_ENVIRONMENT: true,
@@ -268,15 +277,40 @@ it("lays out an Android sheet's content only once its window has a size", async 
     await render("Sheet body");
     await act(async () => ref.current!.show());
     expect(JSON.stringify(renderer!.toJSON())).not.toContain("Sheet body");
-    const sheetWindow = renderer!.root
-        .findAllByType("AnimatedView" as never)
-        .find((node) => node.props.style?.[1]?.justifyContent === "flex-end")!;
-    await act(async () =>
-        sheetWindow.props.onLayout({
-            nativeEvent: { layout: { width: 376, height: 790 } },
-        }),
-    );
+    await resizeWindow(790);
     expect(JSON.stringify(renderer!.toJSON())).toContain("Sheet body");
+});
+
+it("keeps a grown sheet's new height when its window resizes right after", async () => {
+    Object.assign(props, {
+        isModal: true,
+        backgroundInteractionEnabled: false,
+        snapPoints: [100],
+        animated: false,
+        testIDs: { sheet: "sheet" },
+    });
+    const resizeSheet = (height: number) =>
+        act(async () =>
+            renderer!.root
+                .findByProps({ testID: "sheet" })
+                .props.onLayout(layoutEvent(height)),
+        );
+    const settle = () =>
+        act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 50));
+        });
+    await render();
+    await act(async () => ref.current!.show());
+    await resizeWindow(790);
+    await resizeSheet(500);
+    await settle();
+    await resizeSheet(700);
+    await resizeWindow(780);
+    await settle();
+    // The mocked shared values show up on the next render.
+    await render("updated body");
+    const sheet = renderer!.root.findByType("GestureDetector" as never).parent!;
+    expect(sheet.props.style[1].transform[0].translateY).toBe(80);
 });
 
 it("keeps native modal sheets out of Android Back registration", async () => {

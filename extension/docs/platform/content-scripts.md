@@ -204,6 +204,21 @@ The picker panel position, reported field kind, OTP mode, and OTP target all
 come from the clicked field rather than the group anchor. Normal credential
 selection intentionally fills the matching group.
 
+### Browser right-click menu
+
+`background/context-menu.ts` adds "Generate password with Cryptex Vault" to text
+fields on `http:` and `https:` pages. A click makes the worker message the
+right-clicked frame, where `openGeneratorFromContextMenu()` uses the input that
+got the last trusted `mousedown` or `contextmenu` event.
+
+From a field that autofill detected, the generated password goes into the form's
+password fields. From any other field, or if that form has no password field, it
+goes only into the right-clicked field.
+
+In number inputs, multi-line fields and frames where autofill doesn't run, the
+toolbar popup opens instead. Firefox 140 to 148 refuses to open it there, so
+nothing happens.
+
 ### Field control lifecycle
 
 Detection records every qualified field, but only the active field gets a

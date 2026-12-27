@@ -354,6 +354,7 @@ export function AccountSummary({
           : t`Renews ${billingDate}`;
 
     if (mode === "overview") {
+        const loadingMembership = hasSession && refreshing && !subscription;
         return (
             <View
                 style={{
@@ -404,14 +405,14 @@ export function AccountSummary({
                             >
                                 {subscription
                                     ? displayTierName
-                                    : refreshing
+                                    : loadingMembership
                                       ? t`Loading membership…`
                                       : hasSession
                                         ? t`Membership unavailable`
                                         : t`Reconnect to view membership`}
                             </Text>
                         </View>
-                        {!subscription && refreshing ? (
+                        {loadingMembership ? (
                             <ActivityIndicator color={colors.muted} />
                         ) : (
                             <ChevronRight size={20} color={colors.muted} />

@@ -2,6 +2,41 @@
 
 Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the Android & iOS tab of the changelog page show that version's section.
 
+## 0.10.0 - 2026-12-27
+
+### Added
+
+- If an item changes elsewhere, you can review the changed fields, keep both versions or confirm an overwrite. If the item was deleted, you can save your draft as a new item.
+
+### Changed
+
+- When you delete a directory, its credentials appear under "No directory". Offline edits still sync.
+- Connected devices can now sync changes automatically through your phone, even if they aren't linked directly to each other.
+- Vault filters, sorting and selection controls share the bottom toolbar.
+- Tap + on the Devices tab and choose Online Services or your own servers. The app creates the invitation right away. Name the other device after it receives your vault.
+- The gear next to + opens Connection settings so you can add your servers before linking.
+- When you link a device, the app suggests verification words as you type and flags words it doesn't recognize.
+- If linking fails, the app explains why and tells you whether to retry, change the connection or create a new invitation.
+- The Android app starts faster and uses less memory.
+- If a managed backup fails to download or subscription prices don't load, the retry button appears below the error message.
+- Vault export errors appear above the export button.
+
+### Fixed
+
+- Plaintext JSON exports now exclude deleted credentials.
+- "Sync all" now brings connected devices up to date in one tap. Devices that synced first used to miss changes from the others.
+- The app no longer shows "Synced" before the other device saves your changes.
+- The app stays responsive while it prepares an invitation, checks the 12 words, unlocks a vault or creates a password-protected share link.
+- You can retry a managed backup restore or switch backup sources without starting recovery over.
+- Leaving the unlock screen cancels a pending unlock. If the app can't save a vault upgrade, it reloads the last saved copy so you can try again.
+- Linking and syncing work with your own signaling and STUN servers when you have no TURN server.
+- Unlinking devices no longer requires Online Services when you use your own signaling and TURN servers and leave STUN empty.
+- After a link through Online Services fails, the receiving phone asks for a new invitation instead of retrying the cancelled one.
+- If you refuse camera access and later allow it in Android settings, you can scan invitations and agent pairing codes without reopening the screen.
+- Auto-lock pauses while an invitation waits for another device, up to 15 minutes. It used to interrupt linking and leave an unused device on your account.
+- On Android with animations off, buttons stay on screen when a sheet grows.
+- Messages no longer cover buttons in confirmation dialogs. After deleting one backup, you can tap Delete all right away.
+
 ## 0.9.0 - 2026-12-10
 
 ### Changed

@@ -1,16 +1,16 @@
 import * as React from "react";
 import {
     Keyboard,
-    type ScrollView,
-    type TextInput,
-    type View,
+    type HostInstance,
+    type ScrollViewInstance,
+    type TextInputInstance,
+    type ViewInstance,
 } from "react-native";
 
-type ScrollFocusedInput = (input: TextInput | null) => void;
+type ScrollFocusedInput = (input: TextInputInstance | null) => void;
 
 const KeyboardScrollContext = React.createContext<ScrollFocusedInput>(() => {});
-type ScrollTarget = TextInput | View;
-type ScrollToNode = (node: ScrollTarget | null, extraOffset?: number) => void;
+type ScrollToNode = (node: HostInstance | null, extraOffset?: number) => void;
 const ScrollToNodeContext = React.createContext<ScrollToNode>(() => {});
 
 export function KeyboardScrollProvider({
@@ -19,13 +19,13 @@ export function KeyboardScrollProvider({
     viewportHeight,
     children,
 }: {
-    scrollRef: React.RefObject<ScrollView | null>;
-    contentRef?: React.RefObject<View | null>;
+    scrollRef: React.RefObject<ScrollViewInstance | null>;
+    contentRef?: React.RefObject<ViewInstance | null>;
     /** Recheck focus after a task viewport resizes above its fixed footer. */
     viewportHeight?: number;
     children: React.ReactNode;
 }) {
-    const focusedInputRef = React.useRef<TextInput | null>(null);
+    const focusedInputRef = React.useRef<TextInputInstance | null>(null);
     const scrollToNode = React.useCallback<ScrollToNode>(
         (node, extraOffset = 24) => {
             if (!node) return;
@@ -58,7 +58,7 @@ export function KeyboardScrollProvider({
             }
             nativeScrollView.measureInWindow((_x, y) => {
                 scrollView.scrollResponderScrollNativeHandleToKeyboard(
-                    node as TextInput,
+                    node,
                     y + extraOffset,
                     true,
                 );

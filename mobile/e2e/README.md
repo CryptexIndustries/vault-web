@@ -216,6 +216,13 @@ registration saving, password updates, inline suggestions, and the standard
 Android fallback presentation. The target app is test-only and is not linked
 into the Cryptex Vault APK.
 
+Use a dedicated test device and Chrome profile because Playwright can access
+other tabs while connected. Chrome can hide page content from Maestro, so the
+five browser suites use Playwright for web pages and Maestro for Android
+prompts and Cryptex Vault. Run them with `pnpm mobile:e2e`. The test runner
+connects Playwright to Chrome for each web step and removes the port forward
+afterward.
+
 Chrome may require `enable-autofill-virtual-view-structure` for third-party
 autofill. The browser setup flow enables it when needed, then selects
 **Autofill using another service** in Chrome settings.
@@ -245,24 +252,19 @@ association, OTP-only filling from an already-unlocked vault, explicit
 save/update review with separate email and username fields, locked-vault
 return, cancellation without fill, and cross-origin frame review. System
 wording differs between vendors. The setup handles API 35 and API 36
-service-selection labels; other profiles may need changes. Android does not
-expose one accessibility service's overlay to
-another service. An active UiAutomation session can also suppress events to
-other accessibility services. The suite therefore runs as 15 state-preserving
-Maestro phases.
-Between phases, after UiAutomation disconnects, the runner uses the selected
-emulator's system input channel to trigger accessibility actions and complete
-pending credential-review actions; Maestro drives and verifies every
-surrounding interaction. The runner scales those coordinates from the pinned
-1080×2400 AVD profile and confirms the real accessibility-overlay window exists
-before each press. It taps the Cryptex Vault button at the bounds Android
-reports for that window. Picker steps affected by keyboard layout locate controls by
-their Android UI text and bounds before tapping. A confirmed fallback fill can
-reach visible embedded forms and may reach an off-screen form; the frame flow
-requires all fields empty after cancellation. After explicit cross-site
-confirmation, it requires exact page and visible-frame username/password values.
-Each hidden-frame field must remain empty or match the selected fixture value;
-an incorrect value fails, including in a partial hidden snapshot.
+service-selection labels. Other devices may use different wording.
+
+Android hides each accessibility service's overlay from other services.
+Maestro can also prevent Cryptex Vault from receiving focus events, so the
+suite runs in 15 phases. Between phases, the runner uses `curl` to ask Playwright
+to focus the browser field by label. For native fields and prompts, it scales
+coordinates from the 1080×2400 emulator profile. It checks for the overlay
+before tapping the Cryptex Vault button at the bounds Android reports. In
+the picker, it finds controls by their labels and bounds.
+
+Cancelling a cross-site fill must leave every field empty. After approval,
+the page and visible frame must contain the selected username and password.
+Each off-screen field must either match the selected value or stay empty.
 
 ## Biometrics and auto-lock
 
@@ -387,9 +389,9 @@ tests handle the Files steps. Both sides relay through TURN over TCP, because
 Docker Desktop drops UDP replies on loopback and a firewall can refuse direct
 connections.
 
-Server setup uses **Link a device**, **Create invitation**, **Advanced
-connection** and **Manage custom servers**, then returns to Devices before
-creating the transfer invitation.
+The test adds the servers in **Connection settings** on the Devices tab.
+It then taps **Link a device** and **With your own servers** to create the
+invitation.
 
 After each edit, the test uses the linked device's **Sync now**. Sync runs on
 its own when the connection opens, but later edits don't push by themselves.
@@ -407,6 +409,10 @@ Build the E2E APK against the included loopback fixture:
 ```sh
 EXPO_PUBLIC_CLOUD_ENABLED=true \
   EXPO_PUBLIC_ONLINE_SERVICES_API_URL=http://localhost:43111 \
+  EXPO_PUBLIC_PUSHER_APP_KEY=e2e \
+  EXPO_PUBLIC_PUSHER_APP_HOST=localhost \
+  EXPO_PUBLIC_PUSHER_APP_PORT=43111 \
+  EXPO_PUBLIC_PUSHER_APP_TLS=false \
   EXPO_PUBLIC_TURNSTILE_SITE_KEY='' pnpm mobile:build -- --e2e
 pnpm mobile:e2e -- cloud --device emulator-5554
 ```
@@ -425,7 +431,8 @@ inspects backup history and deletes its snapshots. Through the fixture's
 `/fail-next`, it also refuses one upload as a full account would and fails one
 download. It checks that the Backup Center reports full storage until a deleted
 backup makes room, and that the download error shows inside the snapshot sheet.
-Production accounts and storage are not used. Host contract tests live in
+The fixture accepts the signaling connection but never answers an invitation.
+The tests use local accounts and storage. Host contract tests live in
 `fixtures/online-services.test.mjs`.
 
 Sign-up ends on the payment step. On Android, requesting the fixture's
@@ -575,8 +582,16 @@ the previous step. It covers:
 System credential-provider screens vary by device vendor, so the one-time
 provider enablement remains an explicit physical-device prerequisite rather
 than a non-idempotent Maestro tap. The emulator runner supplies the enrolled
-fingerprint for each ceremony. On physical devices, run the Maestro flow directly
-and approve prompts manually; the biometric helper accepts only emulator serials.
+fingerprint for each ceremony. On a physical device, set `MAESTRO_DEVICE`, run
+the flow through the Chrome helper from the repository root, and approve each
+prompt manually.
+
+```sh
+source mobile/e2e/profile-env.sh
+node mobile/e2e/run-chrome.mjs maestro --device "$MAESTRO_DEVICE" test \
+    "${maestro_profile_args[@]}" mobile/e2e/flows/passkeys.yaml
+```
+
 `tests/android-passkeys.test.ts` checks WebAuthn encoding, signatures, malformed
 input, RP and credential filtering, duplicate exclusion and caller-client-data
 hashes.

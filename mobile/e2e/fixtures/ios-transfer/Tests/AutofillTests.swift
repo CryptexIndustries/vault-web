@@ -160,16 +160,13 @@ final class AutofillTests: XCTestCase {
 
   func testAppAddsSavedLogins() {
     let vault = XCUIApplication(bundleIdentifier: environment["CRYPTEX_APP_ID"]!)
-    vault.launchArguments = ["-cryptexE2EKeyboard", "YES"]
-    vault.launch()
-    let password = element("identifier == %@", "unlock-master-password", in: vault)
-    tap(vault, password)
-    password.typeText("CorrectHorseBatteryStaple42")
-    tap(vault, element("identifier == %@", "unlock-vault", in: vault))
-    assertVisible(vault, label(
-      "Saved 3 AutoFill logins to your vault. Saved 2 AutoFill passkeys to your vault. Added 1 website from AutoFill to your logins.",
-      in: vault
-    ))
+    withFaceID {
+      vault.launch()
+      assertVisible(vault, label(
+        "Saved 3 AutoFill logins to your vault. Saved 2 AutoFill passkeys to your vault. Added 1 website from AutoFill to your logins.",
+        in: vault
+      ))
+    }
     assertVisible(vault, prefix("localhost", in: vault))
     assertVisible(vault, label("localhost, Passkey: fixture-a@example.test", in: vault))
     assertVisible(vault, label("localhost, Passkey: fixture-b@example.test", in: vault))

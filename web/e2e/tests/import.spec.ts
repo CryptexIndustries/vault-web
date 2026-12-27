@@ -334,12 +334,11 @@ const verifyImportedItem = async (page: Page, fixture: ImportFixture) => {
             name: "Browse directories",
         });
         await directoryPicker.click();
-        await page
-            .getByRole("menuitem", {
-                name: new RegExp(`^${fixture.expected.folder}`),
-            })
-            .click();
-        await expect(directoryPicker).toContainText(fixture.expected.folder);
+        const name = new RegExp(`^${fixture.expected.folder}`);
+        await page.getByRole("option", { name }).click();
+        await expect(
+            page.getByRole("button", { name, pressed: true }),
+        ).toBeVisible();
     }
     await page.getByText(fixture.itemName, { exact: true }).first().click();
     await expectFieldValue(page, "Username", fixture.expected.username);
@@ -479,14 +478,14 @@ test("imports a folder-only export before the vault exists", async ({
     });
     await directoryPicker.click();
     await expect(
-        page.getByRole("menuitem", { name: /^Empty folder/u }),
+        page.getByRole("option", { name: /^Empty folder/u }),
     ).toBeVisible();
     await page.keyboard.press("Escape");
 
     await lockReloadAndUnlock(page);
     await directoryPicker.click();
     await expect(
-        page.getByRole("menuitem", { name: /^Empty folder/u }),
+        page.getByRole("option", { name: /^Empty folder/u }),
     ).toBeVisible();
 });
 

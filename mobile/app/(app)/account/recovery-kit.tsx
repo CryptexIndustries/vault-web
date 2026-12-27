@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { usePreventRemove } from "expo-router/react-navigation";
 import { useLingui } from "@lingui/react/macro";
@@ -7,7 +6,7 @@ import { useLingui } from "@lingui/react/macro";
 import { useAccountController } from "@/components/account/account-controller";
 import { RecoveryKitDialog } from "@/components/account/recovery-kit-dialog";
 import { InlineNotice } from "@/components/inline-notice";
-import { UnlockedScreen } from "@/components/unlocked/unlocked-ui";
+import { UnlockedTaskScreen } from "@/components/unlocked/unlocked-ui";
 import { useUnlockedSnackbar } from "@/components/unlocked/unlocked-snackbar";
 
 export default function AccountRecoveryKitScreen() {
@@ -77,7 +76,7 @@ export default function AccountRecoveryKitScreen() {
     };
 
     return (
-        <UnlockedScreen scroll taskTitle={t`Account Recovery Kit`}>
+        <UnlockedTaskScreen title={t`Account Recovery Kit`}>
             {recoveryKit ? (
                 <RecoveryKitDialog open kit={recoveryKit} onComplete={finish} />
             ) : genRecoveryPending ||
@@ -97,13 +96,13 @@ export default function AccountRecoveryKitScreen() {
                 />
             )}
             {recoveryKit && account.message ? (
-                <View className="mt-4">
-                    <InlineNotice
-                        tone={account.message.tone}
-                        message={account.message.text}
-                    />
-                </View>
+                <InlineNotice
+                    className="mt-4"
+                    autoScroll
+                    tone={account.message.tone}
+                    message={account.message.text}
+                />
             ) : null}
-        </UnlockedScreen>
+        </UnlockedTaskScreen>
     );
 }

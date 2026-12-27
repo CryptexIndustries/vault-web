@@ -1,36 +1,20 @@
-import { t } from "@lingui/core/macro";
-
 type InvitationAccess = {
-    usesOnlineServices: boolean;
     hasSession: boolean;
-    makeRoot: boolean;
     permissions?: {
         root: boolean;
         canLink: boolean;
-        canPromoteDevices?: boolean;
     } | null;
 };
 
-export function invitationAccessError({
-    usesOnlineServices,
+export type InvitationAccessIssue = "signed-out" | "not-root" | "unavailable";
+
+export function invitationAccessIssue({
     hasSession,
-    makeRoot,
     permissions,
-}: InvitationAccess): string | null {
-    if (!usesOnlineServices) return null;
-    if (!hasSession || !permissions) {
-        return t`Sign in and refresh your account before creating an Online Services invitation.`;
-    }
-    if (!permissions.root) {
-        return t`Use a root device to create an Online Services invitation. Custom connections are still available.`;
-    }
-    if (!permissions.canLink) {
-        return t`Online Services linking is unavailable. Check your plan and linked-device limit in Account.`;
-    }
-    if (makeRoot && !permissions.canPromoteDevices) {
-        return t`Your account does not allow granting root access to another device.`;
-    }
-    return null;
+}: InvitationAccess): InvitationAccessIssue | null {
+    if (!hasSession || !permissions) return "signed-out";
+    if (!permissions.root) return "not-root";
+    return permissions.canLink ? null : "unavailable";
 }
 
 export async function removePendingInvitationDevice(

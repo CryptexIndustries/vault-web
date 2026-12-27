@@ -1,7 +1,10 @@
 import { atom, createStore } from "jotai";
 import { focusAtom } from "jotai-optics";
 import { selectAtom } from "jotai/utils";
-import { Vault } from "@cryptex-industries/vault-core/vault-utils/vault";
+import {
+    credentialsForDisplay,
+    Vault,
+} from "@cryptex-industries/vault-core/vault-utils/vault";
 import { type VaultMetadata } from "../app_lib/vault-utils/storage";
 
 export type OnlineServicesData = {
@@ -113,8 +116,9 @@ export const isVaultUnlockedAtom = selectAtom(
     (vault) => vault !== null,
 );
 
-export const vaultCredentialsAtom = focusAtom(unlockedVaultAtom, (baseAtom) =>
-    baseAtom.prop("Credentials"),
+export const vaultCredentialsAtom = selectAtom(
+    unlockedVaultAtom,
+    credentialsForDisplay,
 );
 
 export const linkedDevicesAtom = focusAtom(unlockedVaultAtom, (baseAtom) =>

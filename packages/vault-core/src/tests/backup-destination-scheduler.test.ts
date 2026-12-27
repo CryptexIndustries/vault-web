@@ -45,7 +45,7 @@ function setup(destinations: BackupDestination[]) {
     const vault = { source: "v1", destinations, created: 0 };
     const deviceID = createBackupDeviceID("web");
     // Set to hold PUT requests until the test releases them.
-    const putGate: { wait?: Promise<void> } = {};
+    const putGate: { wait?: Promise<void>; entered?: () => void } = {};
     // Destination IDs whose uploads answer 503.
     const failing = new Set<string>();
     const scheduler = new BackupDestinationScheduler({
@@ -70,7 +70,10 @@ function setup(destinations: BackupDestination[]) {
             return () => timers.splice(timers.indexOf(timer), 1);
         },
         fetch: async (url, init) => {
-            if (init.method === "PUT" && putGate.wait) await putGate.wait;
+            if (init.method === "PUT" && putGate.wait) {
+                putGate.entered?.();
+                await putGate.wait;
+            }
             if (
                 init.method === "PUT" &&
                 [...failing].some((id) => url.includes(id))
@@ -222,15 +225,24 @@ describe("backup destination scheduler", () => {
         const record = destination();
         const t = setup([record]);
         await t.scheduler.start();
-        t.putGate.wait = new Promise(() => {});
-        void t.fireTimer();
-        await new Promise((resolve) => setTimeout(resolve, 20));
-        t.scheduler.stop();
+        let release = () => {};
+        t.putGate.wait = new Promise((resolve) => (release = resolve));
+        const started = new Promise<void>(
+            (resolve) => (t.putGate.entered = resolve),
+        );
+        const stale = t.fireTimer();
+        try {
+            await started;
+            t.scheduler.stop();
 
-        t.putGate.wait = undefined;
-        await t.scheduler.start();
-        await t.fireTimer();
-        expect(t.stored.get(record.ID)?.sourceHash).toBe("v1");
+            t.putGate.wait = undefined;
+            await t.scheduler.start();
+            await t.fireTimer();
+            expect(t.stored.get(record.ID)?.sourceHash).toBe("v1");
+        } finally {
+            release();
+            await stale;
+        }
     });
 
     it("doesn't let a request from a stopped session delete newer backups", async () => {

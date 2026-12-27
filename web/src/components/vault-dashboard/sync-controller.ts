@@ -4,7 +4,6 @@ import "@/app_lib/vault-core-runtime";
 import * as VaultUtilTypes from "@cryptex-industries/vault-core/proto";
 import {
     Directory,
-    hashCredential,
     shouldAcceptVersionedRecord,
     VaultCredential,
 } from "@cryptex-industries/vault-core/vault-utils/vault";
@@ -15,6 +14,7 @@ import {
     applyReceivedSyncDirectories,
     getSyncVersionVectors,
     selectSyncItems,
+    watchSyncRecords,
 } from "@cryptex-industries/vault-core/sync-operations";
 import { VaultMetadata } from "@/app_lib/vault-utils/storage";
 import {
@@ -23,7 +23,8 @@ import {
 } from "@cryptex-industries/vault-core/synchronization";
 import { WebRTCStatus } from "@cryptex-industries/vault-core/synchronization-utils";
 import { uiLog } from "@/utils/logging";
-import { vaultGet } from "@/utils/atoms";
+import { vaultGet, vaultStore, unlockedVaultAtom } from "@/utils/atoms";
+import { addVaultLockListener } from "@/utils/vault-lock-listeners";
 import { persistVaultMutation } from "@/utils/vault-mutations";
 
 const fallbackVaultMetadataKeys = new WeakMap<VaultMetadata, string>();
@@ -57,6 +58,40 @@ export function getVaultMetadataLifecycleKey(
     return fallbackKey;
 }
 
+type ConnectionServers = Pick<
+    VaultUtilTypes.LinkedDevices,
+    "SignalingServers" | "STUNServers" | "TURNServers"
+>;
+
+export function canKeepDeviceConnection(
+    device: VaultUtilTypes.LinkedDevice,
+    previous: ConnectionServers,
+    current: VaultUtilTypes.LinkedDevices,
+) {
+    const next = current.Devices.find((link) => link.ID === device.ID);
+    if (!next) return false;
+    const connection = (
+        link: VaultUtilTypes.LinkedDevice,
+        config: ConnectionServers,
+    ) =>
+        JSON.stringify([
+            link.SyncID,
+            link.RemoteSyncPublicKey,
+            link.RemoteSyncKemPublicKey,
+            link.SignalingServerID,
+            config.SignalingServers.find(
+                (server) => server.ID === link.SignalingServerID,
+            ),
+            config.STUNServers.filter((server) =>
+                link.STUNServerIDs.includes(server.ID),
+            ),
+            config.TURNServers.filter((server) =>
+                link.TURNServerIDs.includes(server.ID),
+            ),
+        ]);
+    return connection(device, previous) === connection(next, current);
+}
+
 export function shouldAutoReconnectAfterWebRTCStatus(
     device: Pick<VaultUtilTypes.LinkedDevice, "AutoConnect">,
     connectionState: WebRTCStatus,
@@ -85,7 +120,6 @@ export const createVaultOperations = (): VaultOperations => {
             connectedAgents: VaultUtilTypes.ConnectedAgent[],
             backupDestinations: VaultUtilTypes.BackupDestination[],
         ) => {
-            const toastId = toast.loading("Updating vault data...");
             const mutationResult = await persistVaultMutation(
                 "synchronization.apply",
                 async (currentVault) => {
@@ -96,80 +130,19 @@ export const createVaultOperations = (): VaultOperations => {
                             (directory) =>
                                 Object.assign(new Directory(), directory),
                         );
-                    const activeDirectoryIDs = new Set(
-                        updatedDirectories
-                            .filter((directory) => !directory.Deleted)
-                            .map((directory) => directory.ID),
-                    );
-                    const deletedDirectoryIDs = new Set(
-                        updatedDirectories
-                            .filter((directory) => directory.Deleted)
-                            .map((directory) => directory.ID),
-                    );
                     const credentialsMap = new Map(
-                        currentVault.Credentials.map((credential) => [
-                            credential.ID,
-                            Object.assign(new VaultCredential(), credential),
-                        ]),
+                        currentVault.Credentials.map((item) => [item.ID, item]),
                     );
-
-                    // Update existing credentials and append missing ones without mutating state in place.
                     for (const credential of credentials) {
                         const existing = credentialsMap.get(credential.ID);
-                        if (
-                            !shouldAcceptVersionedRecord(existing, credential)
-                        ) {
-                            continue;
-                        }
-                        const hydrated = Object.assign(
-                            new VaultCredential(),
-                            credential,
-                        );
-                        if (
-                            hydrated.DirectoryID &&
-                            (!activeDirectoryIDs.has(hydrated.DirectoryID) ||
-                                deletedDirectoryIDs.has(hydrated.DirectoryID))
-                        ) {
-                            hydrated.Name = "Unnamed item";
-                            hydrated.Username = "";
-                            hydrated.Password = "";
-                            hydrated.TOTP = undefined;
-                            hydrated.Tags = "";
-                            hydrated.URL = "";
-                            hydrated.URLMatchMode =
-                                VaultUtilTypes.CredentialURLMatchMode.ExactHost;
-                            hydrated.AdditionalURLs = [];
-                            hydrated.Notes = "";
-                            hydrated.CustomFields = [];
-                            hydrated.Deleted = true;
-                            hydrated.Hash = await hashCredential(hydrated);
-                        }
-                        credentialsMap.set(hydrated.ID, hydrated);
-                    }
-                    for (const credential of credentialsMap.values()) {
-                        if (
-                            !credential.Deleted &&
-                            deletedDirectoryIDs.has(credential.DirectoryID)
-                        ) {
-                            credential.Name = "Unnamed item";
-                            credential.Username = "";
-                            credential.Password = "";
-                            credential.TOTP = undefined;
-                            credential.Tags = "";
-                            credential.URL = "";
-                            credential.URLMatchMode =
-                                VaultUtilTypes.CredentialURLMatchMode.ExactHost;
-                            credential.AdditionalURLs = [];
-                            credential.Notes = "";
-                            credential.CustomFields = [];
-                            credential.Deleted = true;
-                            credential.Version += 1;
-                            credential.DateModifiedTimestamp =
-                                updatedDirectories.find(
-                                    (directory) =>
-                                        directory.ID === credential.DirectoryID,
-                                )?.DateModifiedTimestamp ?? Date.now();
-                            credential.Hash = await hashCredential(credential);
+                        if (shouldAcceptVersionedRecord(existing, credential)) {
+                            credentialsMap.set(
+                                credential.ID,
+                                Object.assign(
+                                    new VaultCredential(),
+                                    credential,
+                                ),
+                            );
                         }
                     }
 
@@ -207,17 +180,11 @@ export const createVaultOperations = (): VaultOperations => {
                 toast.error(
                     "An error occurred while saving the vault data after synchronization. Please check the logs for more information.",
                     {
-                        id: toastId,
                         duration: 3000,
                     },
                 );
                 throw new Error(mutationResult.error);
             }
-
-            toast.success("Vault data saved.", {
-                id: toastId,
-                duration: 3000,
-            });
         },
         getSynchronizationConfig: async () => vaultGet().LinkedDevices,
         getSyncSigningPublicKey: async () => {
@@ -260,18 +227,24 @@ export function useSyncConnectionController(
 ) {
     const vaultMetadataLifecycleKey =
         getVaultMetadataLifecycleKey(vaultMetadata);
-    const syncConnectionControllerEntry = useMemo(
-        () => ({
-            key: vaultMetadataLifecycleKey,
-            controller: createSyncConnectionController(),
-        }),
-        [vaultMetadataLifecycleKey],
-    );
-    const syncConnectionController = syncConnectionControllerEntry.controller;
+    const syncConnectionController = useMemo(createSyncConnectionController, [
+        vaultMetadataLifecycleKey,
+    ]);
 
     useEffect(() => {
         syncConnectionController.init();
+        const removeLockListener = addVaultLockListener({
+            lockStarted: () => syncConnectionController.teardown(),
+        });
+        const unsubscribe = vaultStore.sub(
+            unlockedVaultAtom,
+            watchSyncRecords(vaultGet, () =>
+                syncConnectionController.recordsChanged(),
+            ),
+        );
         return () => {
+            removeLockListener();
+            unsubscribe();
             syncConnectionController.teardown();
         };
     }, [syncConnectionController]);

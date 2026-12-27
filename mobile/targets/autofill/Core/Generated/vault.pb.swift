@@ -449,6 +449,8 @@ nonisolated enum VaultUtilTypes_VaultItemSynchronizationMessageCommand: SwiftPro
   case syncHelloEcho // = 1
   case syncDataRequest // = 2
   case syncDataResponse // = 3
+  case syncSaved // = 4
+  case syncFailed // = 5
   case UNRECOGNIZED(Int)
 
   init() {
@@ -461,6 +463,8 @@ nonisolated enum VaultUtilTypes_VaultItemSynchronizationMessageCommand: SwiftPro
     case 1: self = .syncHelloEcho
     case 2: self = .syncDataRequest
     case 3: self = .syncDataResponse
+    case 4: self = .syncSaved
+    case 5: self = .syncFailed
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -471,6 +475,8 @@ nonisolated enum VaultUtilTypes_VaultItemSynchronizationMessageCommand: SwiftPro
     case .syncHelloEcho: return 1
     case .syncDataRequest: return 2
     case .syncDataResponse: return 3
+    case .syncSaved: return 4
+    case .syncFailed: return 5
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -481,6 +487,8 @@ nonisolated enum VaultUtilTypes_VaultItemSynchronizationMessageCommand: SwiftPro
     .syncHelloEcho,
     .syncDataRequest,
     .syncDataResponse,
+    .syncSaved,
+    .syncFailed,
   ]
 
 }
@@ -1438,17 +1446,13 @@ nonisolated struct VaultUtilTypes_LinkedDevice: Sendable {
   ///*
   /// Both devices use this ID when exchanging messages during the sync process.
   /// It is server-minted when the devices use Online Services.
-  /// It is client-minted when the devices use third-party signaling servers.
+  /// The client creates it for self-hosted links.
   var syncID: String = String()
 
-  ///*
-  /// The ID of the STUN server to use for this device.
-  /// @default Empty list - The Cryptex Vault Online Service STUN server will be used.
+  /// Selected custom STUN servers, if any.
   var stunserverIds: [String] = []
 
-  ///*
-  /// The ID of the TURN server to use for this device.
-  /// @default Empty list - The Cryptex Vault Online Service TURN server will be used.
+  /// Selected custom TURN servers, if any.
   var turnserverIds: [String] = []
 
   ///*
@@ -1465,11 +1469,22 @@ nonisolated struct VaultUtilTypes_LinkedDevice: Sendable {
   ///* Automatically synchronize when the WebRTC data channel opens. 
   var autoSync: Bool = false
 
+  /// Whether Online Services registered this link. Older links omit this field.
+  var registeredWithOnlineServices: Bool {
+    get {_registeredWithOnlineServices ?? false}
+    set {_registeredWithOnlineServices = newValue}
+  }
+  /// Returns true if `registeredWithOnlineServices` has been explicitly set.
+  var hasRegisteredWithOnlineServices: Bool {self._registeredWithOnlineServices != nil}
+  /// Clears the value of `registeredWithOnlineServices`. Subsequent reads from it will return its default value.
+  mutating func clearRegisteredWithOnlineServices() {self._registeredWithOnlineServices = nil}
+
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
 
   fileprivate var _lastSync: String? = nil
+  fileprivate var _registeredWithOnlineServices: Bool? = nil
 }
 
 ///#region Credentials
@@ -1838,6 +1853,13 @@ nonisolated struct VaultUtilTypes_SyncHelloMessage: Sendable {
 
   var backupDestinationVersionVectors: [VaultUtilTypes_VersionVector] = []
 
+  /// Confirmed exchanges reuse the hello ID in both directions until both saves finish.
+  var requestReceipt: Bool = false
+
+  var automatic: Bool = false
+
+  var syncAllID: String = String()
+
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
@@ -1857,6 +1879,8 @@ nonisolated struct VaultUtilTypes_SyncHelloEchoMessage: Sendable {
   var connectedAgentVersionVectors: [VaultUtilTypes_VersionVector] = []
 
   var backupDestinationVersionVectors: [VaultUtilTypes_VersionVector] = []
+
+  var incomplete: Bool = false
 
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -2087,7 +2111,7 @@ nonisolated extension VaultUtilTypes_TOTPAlgorithm: SwiftProtobuf._ProtoNameProv
 }
 
 nonisolated extension VaultUtilTypes_VaultItemSynchronizationMessageCommand: SwiftProtobuf._ProtoNameProviding {
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SyncHello\0\u{1}SyncHelloEcho\0\u{1}SyncDataRequest\0\u{1}SyncDataResponse\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SyncHello\0\u{1}SyncHelloEcho\0\u{1}SyncDataRequest\0\u{1}SyncDataResponse\0\u{1}SyncSaved\0\u{1}SyncFailed\0")
 }
 
 nonisolated extension VaultUtilTypes_SyncWireMessageCommand: SwiftProtobuf._ProtoNameProviding {
@@ -3681,7 +3705,7 @@ nonisolated extension VaultUtilTypes_LinkedDevices: SwiftProtobuf.Message, Swift
 
 nonisolated extension VaultUtilTypes_LinkedDevice: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".LinkedDevice"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}ID\0\u{1}Name\0\u{1}LastSync\0\u{2}\u{2}LinkedAtTimestamp\0\u{1}AutoConnect\0\u{1}SyncTimeout\0\u{1}SyncTimeoutPeriod\0\u{1}STUNServerIDs\0\u{1}TURNServerIDs\0\u{1}SignalingServerID\0\u{1}SyncID\0\u{1}RemoteSyncPublicKey\0\u{1}RemoteSyncKemPublicKey\0\u{1}AutoSync\0\u{b}IsRoot\0\u{c}\u{4}\u{1}")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}ID\0\u{1}Name\0\u{1}LastSync\0\u{2}\u{2}LinkedAtTimestamp\0\u{1}AutoConnect\0\u{1}SyncTimeout\0\u{1}SyncTimeoutPeriod\0\u{1}STUNServerIDs\0\u{1}TURNServerIDs\0\u{1}SignalingServerID\0\u{1}SyncID\0\u{1}RemoteSyncPublicKey\0\u{1}RemoteSyncKemPublicKey\0\u{1}AutoSync\0\u{1}RegisteredWithOnlineServices\0\u{b}IsRoot\0\u{c}\u{4}\u{1}")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -3703,6 +3727,7 @@ nonisolated extension VaultUtilTypes_LinkedDevice: SwiftProtobuf.Message, SwiftP
       case 13: try { try decoder.decodeSingularStringField(value: &self.remoteSyncPublicKey) }()
       case 14: try { try decoder.decodeSingularStringField(value: &self.remoteSyncKemPublicKey) }()
       case 15: try { try decoder.decodeSingularBoolField(value: &self.autoSync) }()
+      case 16: try { try decoder.decodeSingularBoolField(value: &self._registeredWithOnlineServices) }()
       default: break
       }
     }
@@ -3755,6 +3780,9 @@ nonisolated extension VaultUtilTypes_LinkedDevice: SwiftProtobuf.Message, SwiftP
     if self.autoSync != false {
       try visitor.visitSingularBoolField(value: self.autoSync, fieldNumber: 15)
     }
+    try { if let v = self._registeredWithOnlineServices {
+      try visitor.visitSingularBoolField(value: v, fieldNumber: 16)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -3773,6 +3801,7 @@ nonisolated extension VaultUtilTypes_LinkedDevice: SwiftProtobuf.Message, SwiftP
     if lhs.remoteSyncPublicKey != rhs.remoteSyncPublicKey {return false}
     if lhs.remoteSyncKemPublicKey != rhs.remoteSyncKemPublicKey {return false}
     if lhs.autoSync != rhs.autoSync {return false}
+    if lhs._registeredWithOnlineServices != rhs._registeredWithOnlineServices {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -4466,7 +4495,7 @@ nonisolated extension VaultUtilTypes_SynchronizationEnvelope: SwiftProtobuf.Mess
 
 nonisolated extension VaultUtilTypes_SyncHelloMessage: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".SyncHelloMessage"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}CredentialVersionVectors\0\u{1}DirectoryVersionVectors\0\u{1}ShareLinkVersionVectors\0\u{1}ConnectedAgentVersionVectors\0\u{1}BackupDestinationVersionVectors\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}CredentialVersionVectors\0\u{1}DirectoryVersionVectors\0\u{1}ShareLinkVersionVectors\0\u{1}ConnectedAgentVersionVectors\0\u{1}BackupDestinationVersionVectors\0\u{1}RequestReceipt\0\u{1}Automatic\0\u{1}SyncAllID\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -4479,6 +4508,9 @@ nonisolated extension VaultUtilTypes_SyncHelloMessage: SwiftProtobuf.Message, Sw
       case 3: try { try decoder.decodeRepeatedMessageField(value: &self.shareLinkVersionVectors) }()
       case 4: try { try decoder.decodeRepeatedMessageField(value: &self.connectedAgentVersionVectors) }()
       case 5: try { try decoder.decodeRepeatedMessageField(value: &self.backupDestinationVersionVectors) }()
+      case 6: try { try decoder.decodeSingularBoolField(value: &self.requestReceipt) }()
+      case 7: try { try decoder.decodeSingularBoolField(value: &self.automatic) }()
+      case 8: try { try decoder.decodeSingularStringField(value: &self.syncAllID) }()
       default: break
       }
     }
@@ -4499,6 +4531,15 @@ nonisolated extension VaultUtilTypes_SyncHelloMessage: SwiftProtobuf.Message, Sw
     }
     if !self.backupDestinationVersionVectors.isEmpty {
       try visitor.visitRepeatedMessageField(value: self.backupDestinationVersionVectors, fieldNumber: 5)
+    }
+    if self.requestReceipt != false {
+      try visitor.visitSingularBoolField(value: self.requestReceipt, fieldNumber: 6)
+    }
+    if self.automatic != false {
+      try visitor.visitSingularBoolField(value: self.automatic, fieldNumber: 7)
+    }
+    if !self.syncAllID.isEmpty {
+      try visitor.visitSingularStringField(value: self.syncAllID, fieldNumber: 8)
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -4509,6 +4550,9 @@ nonisolated extension VaultUtilTypes_SyncHelloMessage: SwiftProtobuf.Message, Sw
     if lhs.shareLinkVersionVectors != rhs.shareLinkVersionVectors {return false}
     if lhs.connectedAgentVersionVectors != rhs.connectedAgentVersionVectors {return false}
     if lhs.backupDestinationVersionVectors != rhs.backupDestinationVersionVectors {return false}
+    if lhs.requestReceipt != rhs.requestReceipt {return false}
+    if lhs.automatic != rhs.automatic {return false}
+    if lhs.syncAllID != rhs.syncAllID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -4516,7 +4560,7 @@ nonisolated extension VaultUtilTypes_SyncHelloMessage: SwiftProtobuf.Message, Sw
 
 nonisolated extension VaultUtilTypes_SyncHelloEchoMessage: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".SyncHelloEchoMessage"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}CredentialVersionVectors\0\u{1}DirectoryVersionVectors\0\u{1}ShareLinkVersionVectors\0\u{1}ConnectedAgentVersionVectors\0\u{1}BackupDestinationVersionVectors\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}CredentialVersionVectors\0\u{1}DirectoryVersionVectors\0\u{1}ShareLinkVersionVectors\0\u{1}ConnectedAgentVersionVectors\0\u{1}BackupDestinationVersionVectors\0\u{1}Incomplete\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -4529,6 +4573,7 @@ nonisolated extension VaultUtilTypes_SyncHelloEchoMessage: SwiftProtobuf.Message
       case 3: try { try decoder.decodeRepeatedMessageField(value: &self.shareLinkVersionVectors) }()
       case 4: try { try decoder.decodeRepeatedMessageField(value: &self.connectedAgentVersionVectors) }()
       case 5: try { try decoder.decodeRepeatedMessageField(value: &self.backupDestinationVersionVectors) }()
+      case 6: try { try decoder.decodeSingularBoolField(value: &self.incomplete) }()
       default: break
       }
     }
@@ -4550,6 +4595,9 @@ nonisolated extension VaultUtilTypes_SyncHelloEchoMessage: SwiftProtobuf.Message
     if !self.backupDestinationVersionVectors.isEmpty {
       try visitor.visitRepeatedMessageField(value: self.backupDestinationVersionVectors, fieldNumber: 5)
     }
+    if self.incomplete != false {
+      try visitor.visitSingularBoolField(value: self.incomplete, fieldNumber: 6)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -4559,6 +4607,7 @@ nonisolated extension VaultUtilTypes_SyncHelloEchoMessage: SwiftProtobuf.Message
     if lhs.shareLinkVersionVectors != rhs.shareLinkVersionVectors {return false}
     if lhs.connectedAgentVersionVectors != rhs.connectedAgentVersionVectors {return false}
     if lhs.backupDestinationVersionVectors != rhs.backupDestinationVersionVectors {return false}
+    if lhs.incomplete != rhs.incomplete {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

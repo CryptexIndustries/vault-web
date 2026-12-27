@@ -5,7 +5,6 @@ import {
     Link2,
     ListFilter,
     Lock,
-    MoreHorizontal,
     Plus,
     RefreshCw,
     Search,
@@ -41,6 +40,13 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
+import {
+    ContextMenu,
+    ContextMenuButton,
+    ContextMenuContent,
+    ContextMenuItem,
+    ContextMenuTrigger,
+} from "@/components/ui/context-menu";
 import {
     DropdownMenu,
     DropdownMenuCheckboxItem,
@@ -441,70 +447,69 @@ function SharedLinkRow({
 }) {
     const { record, status, name, host } = row;
     return (
-        <div
-            className="flex items-center gap-3 rounded-lg border border-border p-3"
-            aria-label={`${name}, ${SHARE_STATUS_LABELS[status]}`}
-        >
-            <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                    <span className="truncate text-sm font-medium">{name}</span>
-                    {record.Passphrase ? (
-                        <Lock
-                            className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
-                            aria-label="Passphrase protected"
-                        />
-                    ) : null}
-                    <Badge
-                        variant="outline"
-                        className={cn(
-                            "shrink-0 text-[11px] font-medium",
-                            STATUS_CLASSES[status],
-                        )}
-                    >
-                        {SHARE_STATUS_LABELS[status]}
-                    </Badge>
-                </div>
-                <p className="mt-0.5 flex min-w-0 gap-3 text-xs text-muted-foreground">
-                    <span className="shrink-0">
-                        {describeTiming(record, status)}
-                    </span>
-                    <span className="truncate">{host}</span>
-                </p>
-            </div>
-            <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                    <Button
-                        variant="ghost"
-                        size="icon"
+        <ContextMenu>
+            <ContextMenuTrigger asChild disabled={busy}>
+                <div
+                    className="flex items-center gap-3 rounded-lg border border-border p-3"
+                    aria-label={`${name}, ${SHARE_STATUS_LABELS[status]}`}
+                >
+                    <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                            <span className="truncate text-sm font-medium">
+                                {name}
+                            </span>
+                            {record.Passphrase ? (
+                                <Lock
+                                    className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                                    aria-label="Passphrase protected"
+                                />
+                            ) : null}
+                            <Badge
+                                variant="outline"
+                                className={cn(
+                                    "shrink-0 text-[11px] font-medium",
+                                    STATUS_CLASSES[status],
+                                )}
+                            >
+                                {SHARE_STATUS_LABELS[status]}
+                            </Badge>
+                        </div>
+                        <p className="mt-0.5 flex min-w-0 gap-3 text-xs text-muted-foreground">
+                            <span className="shrink-0">
+                                {describeTiming(record, status)}
+                            </span>
+                            <span className="truncate">{host}</span>
+                        </p>
+                    </div>
+                    <ContextMenuButton
                         className="h-8 w-8 shrink-0"
                         disabled={busy}
                         aria-label={`Actions for ${name}`}
+                    />
+                </div>
+            </ContextMenuTrigger>
+            <ContextMenuContent>
+                {status === "active" ? (
+                    <ContextMenuItem
+                        shortcut="r"
+                        className="text-destructive"
+                        onSelect={onRevoke}
                     >
-                        <MoreHorizontal className="h-4 w-4" />
-                    </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                    {status === "active" ? (
-                        <DropdownMenuItem
-                            className="text-destructive"
-                            onSelect={onRevoke}
-                        >
-                            <XCircle className="mr-2 h-4 w-4" />
-                            Revoke link
-                        </DropdownMenuItem>
-                    ) : null}
-                    {canOpenItem ? (
-                        <DropdownMenuItem onSelect={onOpenItem}>
-                            <ExternalLink className="mr-2 h-4 w-4" />
-                            Open item
-                        </DropdownMenuItem>
-                    ) : null}
-                    <DropdownMenuItem onSelect={onRemove}>
-                        <Trash2 className="mr-2 h-4 w-4" />
-                        Remove from list
-                    </DropdownMenuItem>
-                </DropdownMenuContent>
-            </DropdownMenu>
-        </div>
+                        <XCircle />
+                        Revoke link
+                    </ContextMenuItem>
+                ) : null}
+                {canOpenItem ? (
+                    <ContextMenuItem shortcut="o" onSelect={onOpenItem}>
+                        <ExternalLink />
+                        Open item
+                    </ContextMenuItem>
+                ) : null}
+                <ContextMenuItem shortcut="d" onSelect={onRemove}>
+                    <Trash2 />
+                    Remove from list
+                </ContextMenuItem>
+            </ContextMenuContent>
+        </ContextMenu>
     );
 }

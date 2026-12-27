@@ -11,7 +11,7 @@ import {
     Pressable,
     useWindowDimensions,
     View,
-    type ScrollView,
+    type ScrollViewInstance,
 } from "react-native";
 import { useLingui } from "@lingui/react/macro";
 import type { FlatList } from "react-native-gesture-handler";
@@ -168,7 +168,7 @@ export function DeviceDetails(props: DeviceDetailsProps) {
     const [timeout, setTimeout] = useState("30");
     const originalDraft = useRef<DeviceConfigurationDraft | null>(null);
     const history = useRef<{ view: SheetView; scroll: number }[]>([]);
-    const scrollRef = useRef<ScrollView>(null);
+    const scrollRef = useRef<ScrollViewInstance>(null);
     const listRef = useRef<FlatList>(null);
     const scrollOffset = useRef(0);
     const restoreOffset = useRef(0);

@@ -42,7 +42,9 @@ appId: ${CRYPTEX_APP_ID}
 - tapOn: Back
 - tapOn: More
 - tapOn: Security,.*
-- tapOn: Biometric unlock
+- tapOn:
+      text: Biometric unlock
+      rightOf: Enable to unlock without typing your password
 - tapOn: Confirm vault password for biometric unlock
 - inputText: CorrectHorseBatteryStaple42
 - tapOn:

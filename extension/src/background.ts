@@ -1,14 +1,14 @@
 import * as Storage from "@/app_lib/vault-utils/storage";
 import * as Vault from "@cryptex-industries/vault-core/vault-utils/vault";
 import "./vault-core-runtime";
-import { MessageType } from "./types/sw-messaging";
+import { MessageType, UNLOCKED_VAULT_KEY } from "./types/sw-messaging";
 import type {
     AttachPasskeyRequest,
     EncryptedEnvelope,
     EnvelopeOrigin,
     GetSecurityBackupJobResponse,
-    LiteCredential,
     PlaintextEnvelope,
+    SessionVault,
     VaultSecurityMutationResponse,
     VaultSecurityStateResponse,
 } from "./types/sw-messaging";
@@ -37,7 +37,10 @@ import {
     visibleBackupDestinations,
 } from "@cryptex-industries/vault-core/vault-utils/backup-destinations";
 import { S3Error } from "@cryptex-industries/vault-core/vault-utils/s3-client";
-import { getSyncVersionVectors } from "@cryptex-industries/vault-core/sync-operations";
+import {
+    getSyncVersionVectors,
+    selectSyncItems,
+} from "@cryptex-industries/vault-core/sync-operations";
 import { KeyDerivationConfig_Argon2ID } from "@cryptex-industries/vault-core/vault-utils/encryption";
 import {
     hasMlDsaSeed,
@@ -92,12 +95,11 @@ import {
     setSessionDEKFromVaultMetadata,
 } from "./background/session-dek-store";
 import { registerVaultActionStateIndicator } from "./background/action-icon";
+import { registerContextMenu } from "./background/context-menu";
 import {
     clearCredentialDraft,
     getCredentialDraft,
-    normalizeDraftForm,
     setCredentialDraft,
-    validateCredentialDraftAgainstVault,
     validateSaveCredentialDraftRequest,
 } from "./background/credential-draft-store";
 import {
@@ -144,12 +146,12 @@ import {
 } from "./background/vault-security-service";
 
 const UNLOCKED_VAULT_METADATA_KEY = "UVM";
-const UNLOCKED_VAULT_KEY = "UV";
 const ACTIVE_VAULT_DB_INDEX_KEY = "AVI";
 
 const backupBlobStore = createIndexedDbBackupBlobStore();
 
 registerVaultActionStateIndicator();
+registerContextMenu();
 
 const backupDestinations = createServiceWorkerBackupDestinations({
     getUnlocked: async () => {
@@ -259,11 +261,12 @@ const POPUP_MESSAGE_TYPES = new Set<MessageType>([
     MessageType.CreateCredential,
     MessageType.UpdateCredential,
     MessageType.DeleteCredential,
+    MessageType.MoveCredential,
     MessageType.CreateDirectory,
     MessageType.UpdateDirectory,
     MessageType.DeleteDirectory,
     MessageType.GetLinkedDevices,
-    MessageType.GetDirectories,
+    MessageType.GetVaultList,
     MessageType.SyncGetItems,
     MessageType.SyncGetVersionVectors,
     MessageType.SyncGetConfiguration,
@@ -590,6 +593,7 @@ const VAULT_WRITE_MESSAGE_TYPES: Partial<Record<MessageType, VaultWriteKind>> =
         [MessageType.UpdateCredential]: "credential.upsert",
         [MessageType.AttachPasskey]: "credential.upsert",
         [MessageType.DeleteCredential]: "credential.delete",
+        [MessageType.MoveCredential]: "credentials.move",
         [MessageType.CreateDirectory]: "directory.create",
         [MessageType.UpdateDirectory]: "directory.rename",
         [MessageType.DeleteDirectory]: "directory.delete",
@@ -744,7 +748,8 @@ async function processMessageUncoordinated(
                 };
             }
 
-            case MessageType.GetCredentials: {
+            case MessageType.GetCredentials:
+            case MessageType.GetVaultList: {
                 const vault = await getVaultForReading();
 
                 if (!vault) {
@@ -755,12 +760,17 @@ async function processMessageUncoordinated(
                     };
                 }
 
-                const list: LiteCredential[] = (vault?.Credentials ?? [])
+                const credentials = Vault.credentialsForDisplay(vault)
                     .filter((c) => !c.Deleted)
-                    .map((credential) =>
-                        toSearchableLiteCredential(credential),
-                    );
-                return { ok: true, credentials: list };
+                    .map(toSearchableLiteCredential);
+                if (type === MessageType.GetCredentials) {
+                    return { ok: true, credentials };
+                }
+                return {
+                    ok: true,
+                    credentials,
+                    directories: vault.Directories.filter((d) => !d.Deleted),
+                };
             }
 
             case MessageType.GetCredential: {
@@ -774,7 +784,7 @@ async function processMessageUncoordinated(
                     };
                 }
 
-                const cred = (vault?.Credentials ?? []).find(
+                const cred = Vault.credentialsForDisplay(vault).find(
                     (c) => c.ID === payload.id,
                 );
                 if (!cred) {
@@ -783,49 +793,7 @@ async function processMessageUncoordinated(
                 return { ok: true, credential: cred };
             }
 
-            case MessageType.CreateCredential: {
-                const vault = await getVaultFromSessionStorage();
-                const metadata = await getVaultMetadataFromSessionStorage();
-                const dek = await getVaultDEKFromSessionStorage();
-
-                if (!vault || !metadata || !dek) {
-                    return {
-                        ok: false,
-                        credential: null,
-                        error: "VAULT_NOT_UNLOCKED",
-                    };
-                }
-
-                const data = await Vault.createCredential(payload.form);
-                vault.Credentials.push(data);
-
-                // TODO: Remove the unnecessary object assignment when we clean up the storage layer
-                const metadataInstance = Object.assign(
-                    new Storage.VaultMetadata(),
-                    metadata,
-                );
-
-                console.log(
-                    metadata.Blob?.Envelope?.Slots.map((s) => ({
-                        isUint8: s.WrappedDEK instanceof Uint8Array,
-                        ctor: s.WrappedDEK?.constructor?.name,
-                        len: s.WrappedDEK?.length,
-                    })),
-                );
-
-                await metadataInstance.save(vault, dek);
-
-                await setVaultInSessionStorage(
-                    metadataInstance,
-                    vault,
-                    metadata.DBIndex!,
-                );
-
-                const lightCredential: LiteCredential = toLiteCredential(data);
-
-                return { ok: true, credential: lightCredential };
-            }
-
+            case MessageType.CreateCredential:
             case MessageType.UpdateCredential: {
                 const vault = await getVaultFromSessionStorage();
                 const metadata = await getVaultMetadataFromSessionStorage();
@@ -839,35 +807,66 @@ async function processMessageUncoordinated(
                     };
                 }
 
-                const existingIndex = vault.Credentials.findIndex(
-                    (c) => c.ID === payload.id,
-                );
-
-                if (existingIndex === -1) {
-                    return { ok: false, credential: null, error: "NOT_FOUND" };
+                const updating = type === MessageType.UpdateCredential;
+                const { form, vaultDbIndex, draftId } = payload;
+                // The autofill save prompt creates credentials without an editor.
+                if (
+                    (updating || vaultDbIndex !== undefined) &&
+                    metadata.DBIndex !== vaultDbIndex
+                ) {
+                    return { ok: false, error: "VAULT_CHANGED" };
+                }
+                if (updating !== Boolean(form.ID)) {
+                    return { ok: false, error: "INVALID_PAYLOAD" };
                 }
 
-                const existing = vault.Credentials[existingIndex];
-                const data = await Vault.updateCredentialFromForm(
-                    existing,
-                    payload.form,
+                const edit = await Vault.applyCredentialEdit(
+                    vault,
+                    form,
+                    updating ? payload.openedRevision : null,
+                    payload.asCopy,
                 );
-                vault.Credentials[existingIndex] = data;
+                if ("error" in edit) {
+                    if (edit.error === "DIRECTORY_NOT_FOUND")
+                        return { ok: false, error: edit.error };
+                    return {
+                        ok: false,
+                        error: edit.error,
+                        review: Vault.credentialConflictReview(
+                            { ...form, ...payload.original },
+                            Vault.credentialsForDisplay(vault).find(
+                                (item) => item.ID === form.ID,
+                            ),
+                        ),
+                    };
+                }
 
                 // TODO: Remove the unnecessary object assignment when we clean up the storage layer
                 const metadataInstance = Object.assign(
                     new Storage.VaultMetadata(),
                     metadata,
                 );
-                await metadataInstance.save(vault, dek);
+                await metadataInstance.save(edit.vault, dek);
 
                 await setVaultInSessionStorage(
                     metadataInstance,
-                    vault,
+                    edit.vault,
                     metadata.DBIndex!,
                 );
 
-                return { ok: true };
+                if (
+                    draftId &&
+                    sender.url?.startsWith(chrome.runtime.getURL("/popup.html"))
+                ) {
+                    await clearCredentialDraft(draftId).catch(() => {
+                        generalLog.warn(
+                            "Could not clear the draft after saving",
+                        );
+                    });
+                }
+                return updating
+                    ? { ok: true }
+                    : { ok: true, credential: toLiteCredential(edit.result) };
             }
 
             case MessageType.AttachPasskey: {
@@ -1054,7 +1053,10 @@ async function processMessageUncoordinated(
             }
 
             case MessageType.DeleteDirectory: {
-                if (!payload || typeof payload.id !== "string") {
+                if (
+                    typeof payload?.directory?.ID !== "string" ||
+                    typeof payload.vaultDbIndex !== "number"
+                ) {
                     return { ok: false, error: "INVALID_DIRECTORY_PAYLOAD" };
                 }
                 const vault = await getVaultFromSessionStorage();
@@ -1065,10 +1067,57 @@ async function processMessageUncoordinated(
                     return { ok: false, error: "VAULT_NOT_UNLOCKED" };
                 }
 
-                const result = await Vault.deleteDirectory(
-                    vault.Directories,
+                if (metadata.DBIndex !== payload.vaultDbIndex) {
+                    return { ok: false, error: "DIRECTORY_CHANGED" };
+                }
+                const deletion = await Vault.deleteDirectory(
+                    vault,
+                    payload.directory,
+                );
+                if ("error" in deletion) {
+                    return { ok: false, error: deletion.error };
+                }
+
+                const metadataInstance = Object.assign(
+                    new Storage.VaultMetadata(),
+                    metadata,
+                );
+                await metadataInstance.save(deletion.vault, dek);
+                await setVaultInSessionStorage(
+                    metadataInstance,
+                    deletion.vault,
+                    metadata.DBIndex!,
+                );
+
+                return { ok: true };
+            }
+
+            case MessageType.MoveCredential: {
+                if (
+                    !payload ||
+                    typeof payload.id !== "string" ||
+                    typeof payload.directoryId !== "string"
+                ) {
+                    return { ok: false, error: "INVALID_MOVE_PAYLOAD" };
+                }
+                const vault = await getVaultFromSessionStorage();
+                const metadata = await getVaultMetadataFromSessionStorage();
+                const dek = await getVaultDEKFromSessionStorage();
+
+                if (!vault || !metadata || !dek) {
+                    return { ok: false, error: "VAULT_NOT_UNLOCKED" };
+                }
+
+                const found = vault.Credentials.some(
+                    (c) => c.ID === payload.id && !c.Deleted,
+                );
+                if (!found) return { ok: false, error: "NOT_FOUND" };
+
+                await Vault.moveCredentialsToDirectory(
                     vault.Credentials,
-                    payload.id,
+                    [payload.id],
+                    payload.directoryId,
+                    vault.Directories,
                 );
                 const metadataInstance = Object.assign(
                     new Storage.VaultMetadata(),
@@ -1081,7 +1130,7 @@ async function processMessageUncoordinated(
                     metadata.DBIndex!,
                 );
 
-                return { ok: true, ...result };
+                return { ok: true };
             }
 
             case MessageType.GetLinkedDevices: {
@@ -1106,21 +1155,6 @@ async function processMessageUncoordinated(
                 return { ok: true, devices: vault.LinkedDevices.Devices };
             }
 
-            case MessageType.GetDirectories: {
-                const vault = await getVaultForReading();
-                return vault
-                    ? {
-                          ok: true,
-                          directories: vault.Directories.filter(
-                              (directory) => !directory.Deleted,
-                          ),
-                      }
-                    : {
-                          ok: false,
-                          directories: [],
-                          error: "VAULT_NOT_UNLOCKED",
-                      };
-            }
             case MessageType.SyncGetItems: {
                 const vault = await getVaultFromSessionStorage();
                 if (!vault) {
@@ -1132,86 +1166,16 @@ async function processMessageUncoordinated(
                     };
                 }
 
-                const credentialIDs = new Set(
-                    payload.items
-                        .filter(
-                            (item: VaultUtilTypes.SyncItemReference) =>
-                                item.Type ===
-                                VaultUtilTypes.SyncItemType.CredentialItem,
-                        )
-                        .map(
-                            (item: VaultUtilTypes.SyncItemReference) => item.ID,
-                        ),
-                );
-                const directoryIDs = new Set(
-                    payload.items
-                        .filter(
-                            (item: VaultUtilTypes.SyncItemReference) =>
-                                item.Type ===
-                                VaultUtilTypes.SyncItemType.DirectoryItem,
-                        )
-                        .map(
-                            (item: VaultUtilTypes.SyncItemReference) => item.ID,
-                        ),
-                );
-                const credentials = vault.Credentials.filter((credential) =>
-                    credentialIDs.has(credential.ID),
-                );
-                const directories = vault.Directories.filter((directory) =>
-                    directoryIDs.has(directory.ID),
-                );
-                const shareLinkIDs = new Set(
-                    payload.items
-                        .filter(
-                            (item: VaultUtilTypes.SyncItemReference) =>
-                                item.Type ===
-                                VaultUtilTypes.SyncItemType.ShareLinkItem,
-                        )
-                        .map(
-                            (item: VaultUtilTypes.SyncItemReference) => item.ID,
-                        ),
-                );
-                const shareLinks = (vault.ShareLinks ?? []).filter(
-                    (shareLink) => shareLinkIDs.has(shareLink.ID),
-                );
-                const connectedAgentIDs = new Set(
-                    payload.items
-                        .filter(
-                            (item: VaultUtilTypes.SyncItemReference) =>
-                                item.Type ===
-                                VaultUtilTypes.SyncItemType.ConnectedAgentItem,
-                        )
-                        .map(
-                            (item: VaultUtilTypes.SyncItemReference) => item.ID,
-                        ),
-                );
-                const connectedAgents = connectedAgentsToTransport(
-                    (vault.ConnectedAgents ?? []).filter((agent) =>
-                        connectedAgentIDs.has(agent.ID),
-                    ),
-                );
-                const backupDestinationIDs = new Set(
-                    payload.items
-                        .filter(
-                            (item: VaultUtilTypes.SyncItemReference) =>
-                                item.Type ===
-                                VaultUtilTypes.SyncItemType
-                                    .BackupDestinationItem,
-                        )
-                        .map(
-                            (item: VaultUtilTypes.SyncItemReference) => item.ID,
-                        ),
-                );
+                const items = selectSyncItems(vault, payload.items);
                 return {
                     ok: true,
-                    credentials,
-                    directories,
-                    shareLinks,
-                    connectedAgents,
-                    backupDestinations: (vault.BackupDestinations ?? []).filter(
-                        (destination) =>
-                            backupDestinationIDs.has(destination.ID),
+                    credentials: items.Credentials,
+                    directories: items.Directories,
+                    shareLinks: items.ShareLinks,
+                    connectedAgents: connectedAgentsToTransport(
+                        items.ConnectedAgents,
                     ),
+                    backupDestinations: items.BackupDestinations,
                 };
             }
             case MessageType.SyncGetVersionVectors: {
@@ -1294,36 +1258,6 @@ async function processMessageUncoordinated(
                     else vault.Directories[existingIndex] = directory;
                 }
 
-                const deletedDirectoryIDs = new Set(
-                    vault.Directories.filter(
-                        (directory) => directory.Deleted,
-                    ).map((directory) => directory.ID),
-                );
-                for (const existing of vault.Credentials) {
-                    if (
-                        existing.Deleted ||
-                        !deletedDirectoryIDs.has(existing.DirectoryID)
-                    ) {
-                        continue;
-                    }
-                    existing.Deleted = true;
-                    existing.Name = "Unnamed item";
-                    existing.Username = "";
-                    existing.Password = "";
-                    existing.TOTP = undefined;
-                    existing.Tags = "";
-                    existing.URL = "";
-                    existing.URLMatchMode =
-                        VaultUtilTypes.CredentialURLMatchMode.ExactHost;
-                    existing.Notes = "";
-                    existing.AdditionalURLs = [];
-                    existing.CustomFields = [];
-                    existing.Version += 1;
-                    existing.Hash = await Vault.hashCredential(
-                        Object.assign(new Vault.VaultCredential(), existing),
-                    );
-                }
-
                 for (const credential of payload.credentials) {
                     const existingIndex = vault.Credentials.findIndex(
                         (entry) => entry.ID === credential.ID,
@@ -1333,34 +1267,6 @@ async function processMessageUncoordinated(
                         !Vault.shouldAcceptVersionedRecord(existing, credential)
                     ) {
                         continue;
-                    }
-                    const directory = credential.DirectoryID
-                        ? vault.Directories.find(
-                              (entry) => entry.ID === credential.DirectoryID,
-                          )
-                        : undefined;
-                    if (
-                        credential.DirectoryID &&
-                        (!directory || directory.Deleted)
-                    ) {
-                        credential.Deleted = true;
-                        credential.Name = "Unnamed item";
-                        credential.Username = "";
-                        credential.Password = "";
-                        credential.TOTP = undefined;
-                        credential.Tags = "";
-                        credential.URL = "";
-                        credential.URLMatchMode =
-                            VaultUtilTypes.CredentialURLMatchMode.ExactHost;
-                        credential.Notes = "";
-                        credential.AdditionalURLs = [];
-                        credential.CustomFields = [];
-                        credential.Hash = await Vault.hashCredential(
-                            Object.assign(
-                                new Vault.VaultCredential(),
-                                credential,
-                            ),
-                        );
                     }
                     if (existingIndex !== -1) {
                         vault.Credentials[existingIndex] = credential;
@@ -1590,18 +1496,10 @@ async function processMessageUncoordinated(
                 if (!vault || dbIndex == null) {
                     return { ok: true, draft: null };
                 }
-                const draft = await getCredentialDraft();
-                if (!draft) return { ok: true, draft: null };
-                if (
-                    !validateCredentialDraftAgainstVault(draft, vault, dbIndex)
-                ) {
-                    // Stale (edited credential deleted/version-changed, or the
-                    // draft belongs to a different vault): drop it so the popup
-                    // is not re-presented with data it cannot apply.
-                    await clearCredentialDraft();
-                    return { ok: true, draft: null };
-                }
-                return { ok: true, draft };
+                return {
+                    ok: true,
+                    draft: await getCredentialDraft(vault, dbIndex),
+                };
             }
 
             case MessageType.SaveCredentialDraft: {
@@ -1609,55 +1507,29 @@ async function processMessageUncoordinated(
                 if (!validation.ok) {
                     return { ok: false, error: validation.error };
                 }
-                const vault = await getVaultFromSessionStorage();
+                const vault = await getVaultForReading();
                 const dbIndex = vault ? await getActiveVaultDbIndex() : null;
                 if (!vault || dbIndex == null) {
                     return { ok: false, error: "VAULT_LOCKED" };
                 }
-                let credentialVersion: number | null = null;
-                if (validation.request.mode === "edit") {
-                    const id = validation.request.credentialId;
-                    if (!id)
-                        return {
-                            ok: false,
-                            error: "DRAFT_CREDENTIAL_ID_REQUIRED",
-                        };
-                    const credential = vault.Credentials.find(
-                        (c) => c.ID === id,
-                    );
-                    if (!credential || credential.Deleted) {
-                        return {
-                            ok: false,
-                            error: "DRAFT_CREDENTIAL_NOT_FOUND",
-                        };
-                    }
-                    credentialVersion = credential.Version;
+                if (dbIndex !== payload.vaultDbIndex) {
+                    return { ok: false, error: "VAULT_CHANGED" };
                 }
-                await setCredentialDraft({
+                const { draftId } = payload;
+                if (typeof draftId !== "string" || !draftId) {
+                    return { ok: false, error: "INVALID_DRAFT_PAYLOAD" };
+                }
+                const draft = {
+                    ...validation.request,
                     vaultDbIndex: dbIndex,
-                    mode: validation.request.mode,
-                    credentialId:
-                        validation.request.mode === "edit"
-                            ? validation.request.credentialId!
-                            : null,
-                    credentialVersion,
-                    form: normalizeDraftForm(
-                        validation.request.form,
-                        validation.request.mode,
-                        validation.request.mode === "edit"
-                            ? validation.request.credentialId!
-                            : null,
-                    ),
-                    stashedAt: Date.now(),
-                    ...(validation.request.sshKeySource
-                        ? { sshKeySource: validation.request.sshKeySource }
-                        : {}),
-                });
+                    draftId,
+                };
+                await setCredentialDraft(draft, payload.previousId);
                 return { ok: true };
             }
 
             case MessageType.ClearCredentialDraft: {
-                await clearCredentialDraft();
+                await clearCredentialDraft(payload.draftId);
                 return { ok: true };
             }
 
@@ -2135,12 +2007,6 @@ async function ensureActiveKeyPair(): Promise<void> {
     }
 }
 
-// chrome.storage.session stores JSON, which can't hold the Uint8Array keys in
-// ConnectedAgents. They are kept as base64 protobuf and restored on read.
-type SessionVault = Omit<VaultUtilTypes.Vault, "ConnectedAgents"> & {
-    ConnectedAgents?: unknown;
-};
-
 // Reading the whole vault from chrome.storage.session takes tens of
 // milliseconds, and opening the popup alone sends several requests that each
 // need it. The worker keeps the last read until the vault changes.
@@ -2288,11 +2154,17 @@ chrome.runtime.onMessage.addListener(
                     isEncryptedEnvelope(message) ||
                     isPlaintextEnvelope(message)
                 ) {
-                    const responseEnvelope = await processEnvelope(
-                        message,
-                        sender,
+                    // Queue drafts before decryption so a clear cannot overtake its save.
+                    const handle = () => processEnvelope(message, sender);
+                    const isDraft =
+                        message.type === MessageType.GetCredentialDraft ||
+                        message.type === MessageType.SaveCredentialDraft ||
+                        message.type === MessageType.ClearCredentialDraft;
+                    sendResponse(
+                        isDraft
+                            ? await vaultWriteCoordinator.runSnapshot(handle)
+                            : await handle(),
                     );
-                    sendResponse(responseEnvelope);
                     return;
                 }
 

@@ -13,7 +13,6 @@ Object.defineProperty(globalThis, "TextEncoder", {
 
 jest.mock("sonner", () => ({
     toast: {
-        loading: jest.fn(() => "toast-id"),
         error: jest.fn(),
         success: jest.fn(),
     },
@@ -44,6 +43,7 @@ import {
     VaultCredential,
 } from "@cryptex-industries/vault-core/vault-utils/vault";
 import {
+    canKeepDeviceConnection,
     createVaultOperations,
     getVaultMetadataLifecycleKey,
     shouldAutoReconnectAfterWebRTCStatus,
@@ -52,6 +52,7 @@ import { WebRTCStatus } from "@cryptex-industries/vault-core/synchronization-uti
 import {
     unlockedVaultAtom,
     unlockedVaultMetadataAtom,
+    vaultCredentialsAtom,
     vaultStore,
 } from "../src/utils/atoms";
 import {
@@ -134,6 +135,28 @@ describe("vault dashboard sync controller helpers", () => {
         );
     });
 
+    it("keeps existing links when a device is added and drops changed connections", () => {
+        const device = VaultUtilTypes.LinkedDevice.create({
+            ID: "laptop",
+            SyncID: "original",
+            SignalingServerID: "local",
+        });
+        const previous = VaultUtilTypes.LinkedDevices.create({
+            Devices: [device],
+            SignalingServers: [{ ID: "local", Host: "first" }],
+        });
+        const current = VaultUtilTypes.LinkedDevices.create(previous);
+        current.Devices.push(
+            VaultUtilTypes.LinkedDevice.create({ ID: "tablet" }),
+        );
+        expect(canKeepDeviceConnection(device, previous, current)).toBe(true);
+        current.SignalingServers[0]!.Host = "second";
+        expect(canKeepDeviceConnection(device, previous, current)).toBe(false);
+        current.SignalingServers[0]!.Host = "first";
+        current.Devices[0]!.SyncID = "relinked";
+        expect(canKeepDeviceConnection(device, previous, current)).toBe(false);
+    });
+
     it("auto-reconnects clean disconnects but not failed connection setup", () => {
         const autoConnectDevice = {
             AutoConnect: true,
@@ -205,7 +228,7 @@ describe("vault dashboard sync controller helpers", () => {
         expect(
             vaultStore.get(unlockedVaultAtom).Credentials.map((c) => c.ID),
         ).toContain("from-sync");
-        expect(toast.success).toHaveBeenCalledTimes(1);
+        expect(toast.success).not.toHaveBeenCalled();
     });
 
     it("persists empty synchronized directories", async () => {
@@ -265,7 +288,7 @@ describe("vault dashboard sync controller helpers", () => {
         expect(incoming).toEqual({ ID: "sparse" });
     });
 
-    it("preserves received hashes and constructor defaults while tombstoning directory credentials on a cloned snapshot", async () => {
+    it("keeps local and incoming logins when their directories are deleted or missing", async () => {
         vaultStore.set(unlockedVaultMetadataAtom, metadata(1, "vault-a"));
         const previous = vaultStore.get(unlockedVaultAtom);
         const affected = { ...credential("affected"), DirectoryID: "gone" };
@@ -296,31 +319,17 @@ describe("vault dashboard sync controller helpers", () => {
             Tags: "",
             Deleted: false,
         });
-        expect(
-            updated.Credentials.find((item) => item.ID === "affected"),
-        ).toMatchObject({
-            Deleted: true,
-            Version: 2,
-            DateModifiedTimestamp: 22,
-            Password: "",
-        });
-        expect(
-            updated.Credentials.find((item) => item.ID === "missing"),
-        ).toMatchObject({
-            Deleted: true,
-            Version: 1,
-            Password: "",
-        });
-        expect(affected).toMatchObject({
-            Deleted: false,
-            Version: 1,
-            Password: "secret",
-        });
-        expect(missing).toMatchObject({
-            Deleted: false,
-            Version: 1,
-            Password: "secret",
-        });
-        expect(updated.Credentials[0]).not.toBe(previous.Credentials[0]);
+        const displayed = vaultStore.get(vaultCredentialsAtom);
+        for (const login of [affected, missing]) {
+            expect(
+                displayed.find((item) => item.ID === login.ID),
+            ).toMatchObject({
+                DirectoryID: "",
+                Deleted: false,
+                Version: 1,
+                Password: "secret",
+                Hash: login.Hash,
+            });
+        }
     });
 });

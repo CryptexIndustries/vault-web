@@ -1,5 +1,5 @@
 appId: ${CRYPTEX_APP_ID}
 name: Choose the invitation file from Downloads
 ---
-- tapOn: Choose link file
+- tapOn: Open file
 - runFlow: pick-exported-file.yaml

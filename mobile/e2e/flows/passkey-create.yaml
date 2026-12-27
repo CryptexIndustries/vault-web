@@ -2,8 +2,7 @@ appId: ${CRYPTEX_APP_ID}
 name: Android passkey creation and persistence
 ---
 - openLink: http://localhost:43110/passkeys
-- assertVisible: Deterministic passkey fixture
-- tapOn: Create account A
+- runScript: { file: chrome.js, env: { STEP: Create account A } }
 - runFlow:
       when:
           visible: Continue
@@ -18,9 +17,9 @@ name: Android passkey creation and persistence
 - assertVisible: Cryptex E2E
 - assertVisible: Fixture User A
 - tapOn: Create and save
-- assertVisible: Passkey A created
+- runScript: { file: chrome.js, env: { STEP: Passkey A created } }
 
-- tapOn: Create account B
+- runScript: { file: chrome.js, env: { STEP: Create account B } }
 - runFlow:
       when:
           visible: Continue
@@ -29,7 +28,7 @@ name: Android passkey creation and persistence
 - assertVisible: Create passkey
 - assertVisible: Fixture User B
 - tapOn: Create and save
-- assertVisible: Passkey B created
+- runScript: { file: chrome.js, env: { STEP: Passkey B created } }
 - pressKey: back
 
 - launchApp

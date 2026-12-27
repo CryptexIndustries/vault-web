@@ -1,7 +1,7 @@
 # Android QR scanner
 
 All Android builds use Java ZXing core 3.5.3 with Expo Camera's existing CameraX
-preview. `patches/expo-camera@57.0.4.patch` contains the adapter and native tests.
+preview. `patches/expo-camera@58.0.14.patch` contains the adapter and native tests.
 The patch removes more production code than it adds. iOS scanning is unchanged.
 
 The app's `CameraView` callers and shared QR protocol are unchanged. Link chunks

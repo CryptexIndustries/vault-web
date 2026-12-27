@@ -34,14 +34,8 @@ allprojects {
             // Resolve those placeholders to the app's exact React Native version.
             if (dependency.requested.group == 'com.facebook.react' &&
                 dependency.requested.name in ['react-native', 'react-android']) {
-                dependency.useVersion('0.86.0')
+                dependency.useVersion('0.88.2')
                 dependency.because('Match the pinned app React Native SDK')
-            } else if (dependency.requested.group == 'org.bouncycastle' &&
-                dependency.requested.name == 'bcutil-jdk15to18' &&
-                dependency.requested.version == '1.81') {
-                // expo-updates 57.0.18 pins 1.81.
-                dependency.useVersion('1.87')
-                dependency.because('Bouncy Castle 1.81 has known vulnerabilities')
             } else {
                 def version = dependency.requested.version
                 if (version && (version.contains('+') || version.startsWith('latest.') ||

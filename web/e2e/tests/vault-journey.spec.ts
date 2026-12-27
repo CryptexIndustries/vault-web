@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { createVault } from "../vault-helpers";
 
 const vaultName = "Playwright Vault";
 const vaultSecret = "e2e-correct-horse-battery-staple-42!";
@@ -111,12 +112,33 @@ test("creates a vault and manages a credential through lock and unlock", async (
 
     await expect(page.getByText(credentialName, { exact: true })).toBeVisible();
 
+    const checkbox = page.getByRole("checkbox", {
+        name: `Select ${credentialName}`,
+    });
+    const rowTop = (await checkbox.boundingBox())!.y;
+    await checkbox.check();
+    const deselectAll = page.getByRole("button", { name: "Deselect All" });
+    await expect(deselectAll).toBeVisible();
+    expect((await checkbox.boundingBox())!.y).toBe(rowTop);
+
     const search = page.getByRole("combobox", { name: "Search credentials" });
-    await search.fill("missing-account");
+    await search.fill("missing-account n");
+    await expect(
+        page.getByRole("listbox", { name: "Search fields" }),
+    ).toBeVisible();
     await expect(page.getByText("No credentials found")).toBeVisible();
+    await deselectAll.click();
     await search.fill("name:Example");
     await expect(page.getByText(credentialName, { exact: true })).toBeVisible();
+    await expect(checkbox).not.toBeChecked();
     await search.clear();
+
+    await page.getByRole("button", { name: /^Sort credentials/ }).click();
+    await page.keyboard.press("j");
+    await expect(
+        page.getByText("Two-Factor Code", { exact: true }),
+    ).toBeHidden();
+    await page.keyboard.press("Escape");
 
     await page.getByText(credentialName, { exact: true }).click();
     await expect(
@@ -150,6 +172,18 @@ test("creates a vault and manages a credential through lock and unlock", async (
     await expect(editedCredentialActions).toBeVisible();
 
     await editedCredentialActions.click();
+    await expect(
+        page.getByRole("menuitem", { name: "Copy TOTP code" }),
+    ).toBeVisible();
+    await editedCredentialActions.click();
+    await expect(page.getByRole("menu")).toBeHidden();
+
+    await page
+        .getByRole("checkbox", { name: `Select ${editedCredentialName}` })
+        .check();
+    await page
+        .getByText(editedCredentialName, { exact: true })
+        .click({ button: "right" });
     await page.getByRole("menuitem", { name: "Delete" }).click();
     const deleteDialog = page.getByRole("dialog", { name: "Warning" });
     await deleteDialog
@@ -160,8 +194,12 @@ test("creates a vault and manages a credential through lock and unlock", async (
         page.getByText("There are no credentials in this directory."),
     ).toBeVisible();
 
+    await expect(
+        page.getByRole("button", { name: "Browse directories" }),
+    ).toBeVisible();
+
     // Local device management stays available without an Online Services account.
-    await page.getByRole("button", { name: "Manage", exact: true }).click();
+    await page.getByRole("button", { name: "Manage linked devices" }).click();
     const account = page.getByRole("dialog", { name: "Account", exact: true });
     await expect(
         account.getByRole("tab", { name: "Devices", exact: true }),
@@ -235,6 +273,64 @@ test("creates a vault and manages a credential through lock and unlock", async (
     await expect(
         page.getByRole("dialog", { name: "Receive vault data", exact: true }),
     ).toBeVisible();
+});
+
+test("keeps pins after unlock and the directory actions in place during search", async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await createVault(page, vaultName, vaultSecret);
+    const picker = page.getByRole("button", { name: "Browse directories" });
+    const create = page.getByRole("button", { name: "New directory" });
+    for (const name of ["Archive", "Personal", "Work"]) {
+        await picker.click();
+        await create.click();
+        const dialog = page.getByRole("dialog", { name: "Create directory" });
+        await dialog.getByLabel("Name").fill(name);
+        await dialog.getByRole("button", { name: "Save" }).click();
+        await expect(dialog).toBeHidden();
+    }
+
+    await expect(
+        page.getByRole("button", { name: /^Work/, pressed: true }),
+    ).toBeVisible();
+    await picker.click();
+    const manage = page.getByRole("button", { name: "Manage directories" });
+    await manage.click();
+    await page.getByRole("button", { name: "Pin Work" }).click();
+    await page.getByRole("button", { name: "Pin Personal" }).click();
+    await expect(
+        page.getByRole("button", { name: "Pin Archive" }),
+    ).toBeDisabled();
+    await page.keyboard.press("Escape");
+
+    await page.reload();
+    await expect(page.getByPlaceholder("Enter your secret key")).toBeFocused();
+    await page.keyboard.type(vaultSecret);
+    await page.getByRole("button", { name: "Unlock Vault" }).click();
+    const tabs = page.getByRole("group", { name: "Credential directories" });
+    await expect(tabs.locator("button[aria-pressed]")).toHaveText([
+        /^All/,
+        /^Work/,
+        /^Personal/,
+    ]);
+    await picker.click();
+    const search = page.getByRole("combobox", { name: "Search directories" });
+    await expect(search).toBeFocused();
+    await manage.click({ trial: true });
+    const top = (await manage.boundingBox())!.y;
+    await search.fill("missing");
+    await expect(page.getByText("No directories match.")).toBeVisible();
+    await expect(create).toBeInViewport();
+    await expect(manage).toBeInViewport();
+    expect((await manage.boundingBox())!.y).toBe(top);
+    await search.fill("CHIV");
+    await search.press("Enter");
+    await expect(
+        tabs.getByRole("button", { name: /^Archive/, pressed: true }),
+    ).toBeVisible();
+    await tabs.getByRole("button", { name: /^Work/ }).click();
+    await expect(tabs.getByRole("button", { name: /^Personal/ })).toBeVisible();
 });
 
 test("rotates the web vault DEK only when explicitly selected", async ({

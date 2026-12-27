@@ -6,6 +6,7 @@ import {
     Settings,
     TextInput,
     View,
+    type TextInputInstance,
 } from "react-native";
 import { Dices, Eye, EyeOff } from "lucide-react-native";
 import { useLingui } from "@lingui/react/macro";
@@ -32,7 +33,7 @@ const hideSoftKeyboard =
     Platform.OS === "ios" &&
     !Settings.get("cryptexE2EKeyboard");
 
-const Input = React.forwardRef<TextInput, InputProps>(function Input(
+const Input = React.forwardRef<TextInputInstance, InputProps>(function Input(
     {
         className,
         placeholderTextColor,
@@ -50,7 +51,7 @@ const Input = React.forwardRef<TextInput, InputProps>(function Input(
     forwardedRef,
 ) {
     const { t } = useLingui();
-    const inputRef = React.useRef<TextInput>(null);
+    const inputRef = React.useRef<TextInputInstance>(null);
     const selectionRef = React.useRef({ start: 0, end: 0 });
     const [revealed, setRevealed] = React.useState(false);
     const scrollFocusedInput = useScrollFocusedInput();
@@ -70,7 +71,7 @@ const Input = React.forwardRef<TextInput, InputProps>(function Input(
 
     React.useImperativeHandle(
         forwardedRef,
-        () => inputRef.current as TextInput,
+        () => inputRef.current as TextInputInstance,
     );
 
     React.useEffect(() => {

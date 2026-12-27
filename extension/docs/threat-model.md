@@ -3,7 +3,7 @@
 | Field                      | Value                                                                                     |
 | -------------------------- | ----------------------------------------------------------------------------------------- |
 | Product                    | Cryptex Vault browser extension (Chromium and Firefox)                                    |
-| Updated                    | 8 November 2026                                                                           |
+| Updated                    | 16 December 2026                                                                          |
 | Audience                   | Engineering and security reviewers                                                        |
 | Status                     | Internal engineering review                                                               |
 | Risk owners and acceptance | Milivoj Bošnjak (8l4cksmith) owns every risk below; acceptance requires an assigned owner |
@@ -41,7 +41,7 @@ that affect a control are stated where they apply; see
 | Credential secrets (autofill) | CS → SW → fill path; pending save in session                                    | Per-credential exposure                                 |
 | Passkey private JWK           | Encrypted vault; briefly imported non-extractable in SW                         | Authentication as that credential                       |
 | Assertion ceremony            | `chrome.storage.session` for at most 2 minutes                                  | RP/challenge/candidate metadata; signing authorization  |
-| Credential form draft         | `chrome.storage.session` `DRAFT_SAVE` (SW-owned)                                | Typed form data incl. new/changed password/other fields |
+| Credential form draft         | `chrome.storage.session` `DRAFT_SAVE` (SW-owned)                                | Draft and original field values, including passwords    |
 | Online Services JWT           | `chrome.storage.session` `OS_SESSION`                                           | API access as device                                    |
 | Device signing key JWK        | `OS_SESSION`, vault `OnlineServices`                                            | Re-auth without user gesture                            |
 | ECDH messaging private key    | IndexedDB `keyPairs` (non-extractable)                                          | Decrypt captured envelopes                              |
@@ -101,6 +101,10 @@ but shares the DOM.
   authenticator IDs, tab, frame, and, in Chromium, document; records expire, are capped, and
   are consumed after signing
 - WAR limited to autofill HTML + assets (not popup/link/logs)
+- Only the browser's right-click menu sends `CONTEXT_MENU_GENERATE`. The message
+  carries no data, the menu title is fixed, and the content script accepts it
+  only from the extension itself. It opens the password generator, and filling
+  still needs a click in that panel
 
 **Residual:** Host can DoS autofill (mount-id race, remove iframes). Host can
 probe `GetState` (locked/unlocked). Host can trigger `SaveCredentialPrompt` with
@@ -109,7 +113,11 @@ cause the toolbar popup to open, but the popup is extension-controlled and the
 vault password never enters the host tab. A login can redirect to another host,
 so any site opened in the same tab within 5 minutes also gets the pending save
 prompt, password included. It goes to our content script there, and the site's
-own scripts can't read it.
+own scripts can't read it. In a cross-origin frame the right-click menu opens
+the toolbar popup, which lists the top page's logins. A user could copy one into
+the frame, as they could after opening the popup from the toolbar. A click in
+the menu grants `activeTab`, so the popup can read that tab's URL, as after a
+toolbar click.
 
 ### B2 — Extension contexts ↔ service worker
 
@@ -123,7 +131,11 @@ own scripts can't read it.
 - Replay protection (ULID `requestId`, ±2 min timestamp)
 - Link origin restricted to proxy + OS only ([ui/README.md](ui/README.md))
 - ProxyFetch strips caller `Authorization`
-- Draft messages (`Get/Save/ClearCredentialDraft`) popup-allowlisted; SW shape-validates the untrusted form payload and staleness-checks edit drafts against the live vault (credential exists, not deleted, `Version` unchanged) before re-presentation
+- The worker accepts draft messages only from the popup, validates the fields
+  and discards drafts for other vaults. Each editor replaces only its own draft.
+  If the item changed, the popup lists the changed fields. The worker checks
+  the version and hash again before applying a confirmed overwrite. If the
+  item was deleted, the popup can only save the draft as a new item.
 - Passkey assertion messages are content-script-only; request sizes and active
   ceremonies are bounded, exact sender/origin bindings are rechecked on completion,
   and private key material never leaves the SW
@@ -238,8 +250,8 @@ easier to find for an attacker reading browser process memory, but it adds no ne
 reader: anything that can reach SW memory can already read `UV`. A suspended SW
 loses the copy. Firefox's idle API has no `locked` state, so a screen lock does
 not lock the vault there; only the 30-minute idle timeout does. Pending save holds password up to 5 minutes.
-Form drafts hold typed (possibly new/changed) passwords for the whole unlocked
-window (up to 30 min idle).
+Form drafts can hold both original and edited passwords throughout an unlocked
+session, including up to 30 minutes of idle time.
 Logs persist device/vault metadata to `chrome.storage.local`. Receipts persist
 across lock and restart; they do not contain vault plaintext. A local `.cryx`
 download lives in the user's Downloads folder — encrypted, user-held, and not
@@ -389,7 +401,7 @@ holds the whole vault.
 | Read session while unlocked    | Lock on idle                | **High** - `UV` is plaintext                                     |
 | Read SW memory while unlocked  | Copy dropped on lock        | **High** - same exposure as `UV`, as one intact copy             |
 | Use vault across a screen lock | 30-minute idle timeout      | Medium - Firefox has no `locked` idle state                      |
-| Read form draft while unlocked | Session-scoped `DRAFT_SAVE` | Medium - typed password until lock/idle/discard                  |
+| Read form draft while unlocked | Session-scoped `DRAFT_SAVE` | Medium - original and edited passwords until lock/save/discard   |
 | Read persisted diagnostic logs | Browser profile access      | Medium - metadata                                                |
 | Read local backup receipts     | DEK-authenticated AES-GCM   | Low without DEK; Medium while unlocked (time + fingerprint only) |
 | Read downloaded `.cryx`        | Encrypted vault file        | Low without vault secret; user-held like any backup              |

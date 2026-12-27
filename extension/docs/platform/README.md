@@ -11,16 +11,18 @@ build hardening.
 
 ## Manifest attack surface
 
-| Surface            | Dev                                           | Production                  |
-| ------------------ | --------------------------------------------- | --------------------------- |
-| `host_permissions` | `https://*/*`, `http://*/*`                   | API host + Pusher host only |
-| `permissions`      | `storage`, `idle`, `activeTab`, `alarms`      | Same                        |
-| CSP                | `script-src 'self' 'wasm-unsafe-eval'`        | Same                        |
-| Content scripts    | `autofill-cs.js` on all http/https, any frame | Same                        |
-| WAR                | Three autofill panel pages, dynamic URL       | Same                        |
+| Surface            | Dev                                                      | Production                  |
+| ------------------ | -------------------------------------------------------- | --------------------------- |
+| `host_permissions` | `https://*/*`, `http://*/*`                              | API host + Pusher host only |
+| `permissions`      | `storage`, `idle`, `activeTab`, `alarms`, `contextMenus` | Same                        |
+| CSP                | `script-src 'self' 'wasm-unsafe-eval'`                   | Same                        |
+| Content scripts    | `autofill-cs.js` on all http/https, any frame            | Same                        |
+| WAR                | Three autofill panel pages, dynamic URL                  | Same                        |
 
-`activeTab` is declared but unused in extension source. `alarms` schedules the
+`activeTab` lets the popup read the current tab's URL. `alarms` schedules the
 managed-backup job that follows a committed vault-security change.
+`contextMenus` adds the password generator to the right-click menu on website
+text fields. Neither Chromium nor Firefox shows a permission warning for it.
 
 No `externally_connectable` — external websites cannot message the extension
 directly.
@@ -95,13 +97,14 @@ extension inactivity. Closing popup alone does not lock.
 
 ## File map
 
-| Path                            | Role                               |
-| ------------------------------- | ---------------------------------- |
-| `manifest.json`                 | Source manifest                    |
-| `vite.config.ts`                | Main build + prod manifest rewrite |
-| `vite.config.content.ts`        | Content script IIFE                |
-| `src/env.ts`                    | Env shim                           |
-| `src/utils/ext-logging.ts`      | Log adapter                        |
-| `src/content/autofill-cs.ts`    | Content script entry               |
-| `src/content/field-detector.ts` | Field heuristics                   |
-| `src/content/origin-utils.ts`   | Origin helpers                     |
+| Path                             | Role                               |
+| -------------------------------- | ---------------------------------- |
+| `manifest.json`                  | Source manifest                    |
+| `vite.config.ts`                 | Main build + prod manifest rewrite |
+| `vite.config.content.ts`         | Content script IIFE                |
+| `src/env.ts`                     | Env shim                           |
+| `src/utils/ext-logging.ts`       | Log adapter                        |
+| `src/background/context-menu.ts` | Browser right-click menu           |
+| `src/content/autofill-cs.ts`     | Content script entry               |
+| `src/content/field-detector.ts`  | Field heuristics                   |
+| `src/content/origin-utils.ts`    | Origin helpers                     |

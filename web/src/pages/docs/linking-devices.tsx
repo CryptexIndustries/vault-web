@@ -67,8 +67,11 @@ export default function LinkingDevices() {
                     your own connection servers. To use your own servers without
                     a subscription, follow the{" "}
                     <Link href="/docs/self-hosting">self-hosting guide</Link>{" "}
-                    and add them under <strong>Vault signaling</strong>, the
-                    gear beside <strong>Linked Devices</strong>, before linking.
+                    and add them before linking. In the web app, use{" "}
+                    <strong>Vault signaling</strong>, the gear beside{" "}
+                    <strong>Linked Devices</strong>. On Android and iOS, use{" "}
+                    <strong>Connection settings</strong>, the gear beside{" "}
+                    <strong>+</strong> on the Devices tab.
                 </p>
                 <DocCallout title="One account for all your devices">
                     <p>
@@ -123,36 +126,53 @@ export default function LinkingDevices() {
                                 items={[
                                     <p key="open">
                                         Open the <strong>Devices</strong> tab
-                                        and tap <strong>+</strong>, then{" "}
-                                        <strong>Create invitation</strong>.
-                                    </p>,
-                                    <p key="name">
-                                        Enter a name for the receiving device
-                                        and tap{" "}
-                                        <strong>Create invitation</strong>.
+                                        and tap <strong>+</strong>. Under{" "}
+                                        <strong>Create invitation</strong>,
+                                        choose{" "}
+                                        <strong>With Online Services</strong> or{" "}
+                                        <strong>With your own servers</strong>.
                                     </p>,
                                     <p key="method">
                                         Let the other device scan the QR code,
                                         or tap <strong>Share file</strong> to
                                         send it an invitation file. Keep this
-                                        screen open. It shows the verification
-                                        words the other device asks for.
+                                        screen open. It shows the 12 words the
+                                        other device asks for.
+                                    </p>,
+                                    <p key="name">
+                                        When <strong>Vault sent</strong>{" "}
+                                        appears, name the other device and tap{" "}
+                                        <strong>Done</strong>.
                                     </p>,
                                 ]}
                             />
+                            <p>
+                                Leaving this screen cancels the invitation. The
+                                app waits up to 15 minutes for the other device
+                                and pauses auto-lock while it waits. If time
+                                runs out, you can try again.
+                            </p>
+                            <p>
+                                With Online Services, you may see a{" "}
+                                <strong>Root access</strong> option. Turning it
+                                on lets the new device manage your account. With
+                                your own servers, tap{" "}
+                                <strong>Connection</strong> to choose which
+                                servers to use.
+                            </p>
                             <DocScreenshot
                                 src="/images/docs/android-link-add-menu.png"
                                 width={720}
                                 height={1500}
-                                alt="Android Devices tab with the Add menu showing Create invitation, Use invitation and Connect an agent"
-                                caption="On Android, tap + on the Devices tab and choose Create invitation."
+                                alt="Android Devices tab with the Link a device menu showing With Online Services, With your own servers, Use invitation and Connect an agent"
+                                caption="On Android, tap + on the Devices tab and choose how to link."
                             />
                             <DocScreenshot
                                 src="/images/docs/android-invitation.png"
                                 width={720}
                                 height={1500}
-                                alt="Android Share invitation screen with a QR code, verification words, Share file and Copy invitation"
-                                caption="The invitation screen shows the QR code and the verification words."
+                                alt="Android Create invitation screen with a QR code, 12 numbered words, Share file, Copy invitation and Root access"
+                                caption="The invitation screen shows the QR code and the 12 words."
                             />
                         </>
                     ) : (
@@ -245,16 +265,12 @@ export default function LinkingDevices() {
                                     <p key="package">
                                         Tap <strong>Tap to scan</strong> to scan
                                         the QR code, or{" "}
-                                        <strong>Choose link file</strong> to
-                                        open the invitation file.
+                                        <strong>Open file</strong> to open the
+                                        invitation file.
                                     </p>,
                                     <p key="words">
-                                        Enter the verification words shown on
-                                        the sending device and tap{" "}
-                                        <strong>
-                                            Connect to sending device
-                                        </strong>
-                                        .
+                                        Enter the 12 words shown on the sending
+                                        device and tap <strong>Connect</strong>.
                                     </p>,
                                     <p key="save">
                                         Name the vault, choose a master password
@@ -269,7 +285,7 @@ export default function LinkingDevices() {
                                 src="/images/docs/android-use-invitation-tab.png"
                                 width={720}
                                 height={1500}
-                                alt="Android first screen on the Use invitation tab with Tap to scan, Choose link file and Paste link data"
+                                alt="Android first screen on the Use invitation tab with Tap to scan, Open file and Paste"
                                 caption="On a new install, open Use invitation instead of creating a vault."
                             />
                             <DocScreenshot
@@ -295,11 +311,10 @@ export default function LinkingDevices() {
                                         invitation.
                                     </p>,
                                     <p key="words">
-                                        Enter the verification words and tap{" "}
-                                        <strong>Connect &amp; merge</strong>.
-                                        The phone adds the other device&apos;s
-                                        items and overwrites nothing in this
-                                        vault.
+                                        Enter the 12 words and tap{" "}
+                                        <strong>Connect</strong>. The phone adds
+                                        the other device&apos;s items and
+                                        overwrites nothing in this vault.
                                     </p>,
                                 ]}
                             />
@@ -410,8 +425,8 @@ export default function LinkingDevices() {
                                                 and choose{" "}
                                                 <strong>Use invitation</strong>.
                                                 You can also choose{" "}
-                                                <strong>Manage</strong>, then{" "}
-                                                <strong>Link</strong> and{" "}
+                                                <strong>Linked Devices</strong>,
+                                                then <strong>Link</strong> and{" "}
                                                 <strong>
                                                     Receive invitation
                                                 </strong>
@@ -573,18 +588,29 @@ export default function LinkingDevices() {
             </DocSection>
             <DocSection id="sync" title="Sync your changes">
                 <p>
-                    New links connect automatically and sync after connecting.
-                    Open and unlock both vaults so they can exchange changes.
-                    The web app can sync in a background tab. If you use the
-                    extension, keep its popup open while syncing.
+                    Linked devices sync by default when they connect and when
+                    you save changes. Keep both vaults open and unlocked. The
+                    web app can sync in a background tab. On mobile, keep the
+                    app in the foreground.
                 </p>
                 <p>
-                    In the web vault, choose <strong>Manage</strong> beside
-                    <strong> Linked Devices</strong> and select the other
-                    device. Check that <strong>Last successful sync</strong>{" "}
-                    updates. If automatic connection is off, use{" "}
-                    <strong>Connect</strong>. Once connected,{" "}
-                    <strong>Sync now</strong> lets you start a sync manually.
+                    In the browser extension, keep the popup or vault tab open.
+                    Select the connection status to turn{" "}
+                    <strong>Sync automatically</strong> on or off.
+                </p>
+                <p>
+                    To update all connected devices, choose{" "}
+                    <strong>Sync all</strong>. On the web, select the circular
+                    arrows beside <strong>Linked Devices</strong>. If your phone
+                    links two other devices, keep its vault open too. It passes
+                    changes between them when automatic sync is on.
+                </p>
+                <p>
+                    To sync one device on the web, open{" "}
+                    <strong>Linked Devices</strong> and select the device.
+                    Choose <strong>Connect</strong> if automatic connection is
+                    off, then <strong>Sync now</strong>. Check that{" "}
+                    <strong>Last successful sync</strong> updates.
                 </p>
                 <DocScreenshot
                     src="/images/walkthrough/sync.png"
@@ -598,13 +624,13 @@ export default function LinkingDevices() {
                     sidebar, or press and hold its row on a touch screen. Choose{" "}
                     <strong>Edit name and sync settings</strong> to change{" "}
                     <strong>Connect automatically</strong>,
-                    <strong> Sync after connecting</strong>, or
+                    <strong> Sync automatically</strong>, or
                     <strong> Disconnect after inactivity</strong>.
                 </p>
             </DocSection>
             <DocSection id="manage" title="Manage devices and links">
                 <p>
-                    Choose <strong>Manage</strong> beside Linked Devices, or
+                    Choose <strong>Linked Devices</strong> in the sidebar, or
                     open the <strong>Devices</strong> tab in Account. Selecting
                     a device in the sidebar, or choosing{" "}
                     <strong>View details</strong> in its menu, opens the same
@@ -676,7 +702,7 @@ export default function LinkingDevices() {
                                 ? "Web application: select a device to see its connection status and last successful sync."
                                 : deviceView === "list"
                                   ? "Web application: search by device name or ID and filter the device list."
-                                  : "Web application: configure automatic connection, sync after connecting, and idle disconnection."
+                                  : "The web app can connect and sync automatically, then disconnect after a period of inactivity."
                         }
                     />
                 </div>

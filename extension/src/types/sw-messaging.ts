@@ -1,12 +1,25 @@
 import type {
     CredentialURL,
+    Directory,
     CredentialURLMatchMode,
     ItemType,
     PasskeyData,
     AdditionalKeyProtectionKind,
+    Vault,
 } from "@cryptex-industries/vault-core/proto";
-import { type CredentialDraftFormSchemaType } from "@cryptex-industries/vault-core/vault-utils/vault";
+import type {
+    CredentialConflictReview,
+    CredentialDraftFormSchemaType,
+    CredentialRevision,
+} from "@cryptex-industries/vault-core/vault-utils/vault";
 import type { LogEntry } from "@/utils/logging";
+
+export const UNLOCKED_VAULT_KEY = "UV";
+
+// Session storage holds agent keys as base64 because JSON cannot store typed arrays.
+export type SessionVault = Omit<Vault, "ConnectedAgents"> & {
+    ConnectedAgents?: unknown;
+};
 
 export enum MessageType {
     GetState = 0,
@@ -103,7 +116,9 @@ export enum MessageType {
      * call this extension-only message to learn the secret nonce.
      */
     ClaimAutofillFrame = 27,
-    GetDirectories = 29,
+
+    /** Read directories and credential summaries together for the popup. */
+    GetVaultList = 29,
 
     /** Popup: read the sender-verified origin context for the active tab. */
     GetActivePageOrigin = 30,
@@ -117,12 +132,7 @@ export enum MessageType {
      */
     SyncSetLastSync = 32,
 
-    /**
-     * Popup: read the stashed in-flight credential form draft (if any).
-     * The SW validates the draft against the live unlocked vault before
-     * returning it and drops stale drafts (e.g. the edited credential was
-     * deleted or its version changed via sync).
-     */
+    /** Restore the current vault's draft, including edits to deleted items. */
     GetCredentialDraft = 33,
 
     /** Popup: stash/replace the in-flight credential form draft. */
@@ -158,7 +168,7 @@ export enum MessageType {
     /** Popup: rename a directory in the unlocked vault. */
     UpdateDirectory = 44,
 
-    /** Popup: delete a directory and every credential it contains. */
+    /** Delete the directory and keep its credentials in Root. */
     DeleteDirectory = 45,
 
     /**
@@ -209,6 +219,9 @@ export enum MessageType {
 
     /** Popup: clear the worker's in-memory logs. */
     ClearLogs = 59,
+
+    /** Popup: move one credential to another directory. */
+    MoveCredential = 60,
 }
 
 /**
@@ -297,6 +310,8 @@ export type LiteCredential = {
     urlMatchMode: CredentialURLMatchMode;
     additionalUrls: CredentialURL[];
     hasTOTP?: boolean;
+    /** Returned only to privileged extension views. */
+    hasPassword?: boolean;
     directoryId: string;
     type: ItemType;
     passkey?: Pick<PasskeyData, "RPID" | "UserName" | "UserDisplayName">;
@@ -321,7 +336,14 @@ export interface UpdateDirectoryRequest {
 }
 
 export interface DeleteDirectoryRequest {
+    directory: Directory;
+    vaultDbIndex: number;
+}
+
+export interface MoveCredentialRequest {
     id: string;
+    /** Empty for Root. */
+    directoryId: string;
 }
 
 export interface ActivePageOrigin {
@@ -338,6 +360,9 @@ export interface GetActivePageOriginResponse {
 
 /** Internal SW-to-content-script query used to validate the current document. */
 export const ACTIVE_PAGE_ORIGIN_QUERY = "cryptex:active-page-origin" as const;
+
+/** Internal SW-to-content-script request from the browser's right-click menu. */
+export const CONTEXT_MENU_GENERATE = "cryptex:context-menu-generate" as const;
 
 /** Response for `MessageType.GetCredentialsForOrigin`. */
 export interface GetCredentialsForOriginResponse {
@@ -476,7 +501,7 @@ export type ConsumePasskeyAssertionResultResponse =
     | { ok: true; status: "fallback" }
     | { ok: false; error: string };
 
-export type CredentialDraftMode = "create" | "edit";
+export type CredentialDraftMode = "create" | "edit" | "copy";
 
 /**
  * Which option the SSH key form was on. Only "import" is recorded: the popup
@@ -485,43 +510,29 @@ export type CredentialDraftMode = "create" | "edit";
  */
 export type CredentialDraftSSHKeySource = "import";
 
-/**
- * In-flight credential form draft owned by the SW in session storage.
- * Modeled on the Proton Pass extension's item drafts: a single active
- * draft whose form data is captured while the user types. Session-scoped:
- * cleared on vault lock, idle lock, and browser shutdown (session
- * storage semantics), plus explicit save/discard.
- */
-export interface CredentialDraft {
-    /** `VaultMetadata.DBIndex` of the vault the draft belongs to. */
-    vaultDbIndex: number;
-    mode: CredentialDraftMode;
-    /** Edit mode only: ID of the credential being edited. */
-    credentialId: string | null;
-    /**
-     * Edit mode only: `Credential.Version` at stash time. Used to detect
-     * stale drafts when the credential changed (sync) while the popup was closed.
-     */
-    credentialVersion: number | null;
-    form: CredentialDraftFormSchemaType;
-    /** Epoch millis when the draft was stashed. */
-    stashedAt: number;
-    sshKeySource?: CredentialDraftSSHKeySource;
-}
-
-/** Payload for `MessageType.SaveCredentialDraft`. */
 export interface SaveCredentialDraftRequest {
     mode: CredentialDraftMode;
-    /** Required in edit mode. */
-    credentialId?: string;
+    /** Sync can change the item before the first autosave. */
+    openedRevision: CredentialRevision | null;
+    /** Only fields edited locally need their original values on reopen. */
+    original?: Partial<CredentialDraftFormSchemaType>;
     form: CredentialDraftFormSchemaType;
     sshKeySource?: CredentialDraftSSHKeySource;
 }
 
-/** Response for `MessageType.GetCredentialDraft`. */
+export interface CredentialDraft extends SaveCredentialDraftRequest {
+    vaultDbIndex: number;
+    draftId: string;
+}
+
 export interface GetCredentialDraftResponse {
     ok: true;
-    draft: CredentialDraft | null;
+    draft:
+        | (CredentialDraft & {
+              conflict: CredentialConflictReview | null;
+              directoryMissing?: boolean;
+          })
+        | null;
 }
 
 /** A worker log entry as it crosses the JSON envelope. */

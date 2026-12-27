@@ -2,7 +2,7 @@
 
 Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the Android & iOS tab of the changelog page show that version's section.
 
-## 0.10.0 - 2026-12-11
+## 0.10.0 - 2026-12-27
 
 ### Added
 
@@ -23,6 +23,7 @@ Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the
 
 ### Fixed
 
+- Plaintext JSON exports now exclude deleted credentials.
 - "Sync all" now brings connected devices up to date in one tap. Devices that synced first used to miss changes from the others.
 - The app no longer shows "Synced" before the other device saves your changes.
 - The app stays responsive while it prepares an invitation, checks the 12 words, unlocks a vault or creates a password-protected share link.

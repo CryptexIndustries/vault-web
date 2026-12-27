@@ -2,7 +2,7 @@
 
 Each `web-vX.Y.Z` release and the Web app tab of the changelog page show that version's section.
 
-## 1.16.0 - 2026-12-18
+## 1.16.0 - 2026-12-27
 
 ### Added
 
@@ -21,6 +21,7 @@ Each `web-vX.Y.Z` release and the Web app tab of the changelog page show that ve
 
 ### Fixed
 
+- Plaintext JSON exports now exclude deleted credentials.
 - You can type your vault password as soon as the Unlock tab opens.
 - The login form now highlights each invalid website address with a red border.
 - If your selected directory disappears, you can choose another directory or Root without losing your edits.

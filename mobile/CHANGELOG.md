@@ -2,6 +2,12 @@
 
 Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the Android & iOS tab of the changelog page show that version's section.
 
+## 0.10.1 - 2026-12-28
+
+### Fixed
+
+- Fixed the build failure that blocked the F-Droid release of 0.10.0.
+
 ## 0.10.0 - 2026-12-27
 
 ### Added

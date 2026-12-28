@@ -24,7 +24,8 @@ Builds:
       - apt-get update
       - apt-get install -y curl xz-utils unzip make perl golang-go g++ ninja-build
         rustup
-      - echo 'deb https://deb.debian.org/debian forky main' > /etc/apt/sources.list.d/forky.list
+      - echo 'deb [check-valid-until=no] https://snapshot.debian.org/archive/debian/20261210T120000Z/
+        forky main' > /etc/apt/sources.list.d/forky.list
       - apt-get update
       - apt-get install -y --no-install-recommends -t forky nodejs node-corepack
       - corepack enable pnpm
@@ -69,7 +70,8 @@ Builds:
       - apt-get update
       - apt-get install -y curl xz-utils unzip make perl golang-go g++ ninja-build
         rustup
-      - echo 'deb https://deb.debian.org/debian forky main' > /etc/apt/sources.list.d/forky.list
+      - echo 'deb [check-valid-until=no] https://snapshot.debian.org/archive/debian/20261210T120000Z/
+        forky main' > /etc/apt/sources.list.d/forky.list
       - apt-get update
       - apt-get install -y --no-install-recommends -t forky nodejs node-corepack
       - corepack enable pnpm
@@ -114,7 +116,8 @@ Builds:
       - apt-get update
       - apt-get install -y curl xz-utils unzip make perl golang-go g++ ninja-build
         rustup
-      - echo 'deb https://deb.debian.org/debian forky main' > /etc/apt/sources.list.d/forky.list
+      - echo 'deb [check-valid-until=no] https://snapshot.debian.org/archive/debian/20261210T120000Z/
+        forky main' > /etc/apt/sources.list.d/forky.list
       - apt-get update
       - apt-get install -y --no-install-recommends -t forky nodejs node-corepack
       - corepack enable pnpm
@@ -159,7 +162,8 @@ Builds:
       - apt-get update
       - apt-get install -y curl xz-utils unzip make perl golang-go g++ ninja-build
         rustup
-      - echo 'deb https://deb.debian.org/debian forky main' > /etc/apt/sources.list.d/forky.list
+      - echo 'deb [check-valid-until=no] https://snapshot.debian.org/archive/debian/20261210T120000Z/
+        forky main' > /etc/apt/sources.list.d/forky.list
       - apt-get update
       - apt-get install -y --no-install-recommends -t forky nodejs node-corepack
       - corepack enable pnpm

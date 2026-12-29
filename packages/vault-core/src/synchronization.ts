@@ -13,6 +13,8 @@ import { ONLINE_SERVICES_SELECTION_ID } from "./consts";
 import { constructSyncPresenceChannelName } from "./presence";
 import { authorizePresenceChannel } from "./pusher-auth";
 import { getVaultCoreRuntime } from "./runtime";
+import { getSyncVersionVectors } from "./sync-operations";
+import { hashConnectedAgentSettings } from "./vault-utils/connected-agents";
 import * as VaultUtilTypes from "./proto/vault";
 import {
     VaultItemSynchronizationMessageCommand as Command,
@@ -166,6 +168,7 @@ type SyncRound = {
     confirmedProtocol: boolean;
     incomplete?: boolean;
     syncAllID?: string;
+    advertisedAgents?: ReadonlyMap<string, VaultUtilTypes.ConnectedAgent>;
     requested?: Map<string, VaultUtilTypes.VersionVector>;
     timeout: ReturnType<typeof setTimeout>;
     forwardUntil: number;
@@ -1882,6 +1885,25 @@ class VaultItemSynchronization {
         );
     }
 
+    // History can change mid-transfer without scheduling another sync.
+    private async advertiseAgents(round: SyncRound) {
+        const vectors = await this.vaultOps.getConnectedAgentVersionVectors();
+        if (!vectors.length) return vectors;
+        const { ConnectedAgents } = await this.vaultOps.getItems(
+            vectors.map(({ ID }) => ({
+                Type: SyncItemType.ConnectedAgentItem,
+                ID,
+            })),
+        );
+        const advertised = new Map(
+            ConnectedAgents.map((agent) => [agent.ID, agent]),
+        );
+        if (vectors.some(({ ID }) => !advertised.has(ID)))
+            throw new Error("Missing requested sync records");
+        round.advertisedAgents = advertised;
+        return getSyncVersionVectors(ConnectedAgents);
+    }
+
     private async sendEcho(
         deviceID: string,
         channel: RTCDataChannel,
@@ -1892,7 +1914,7 @@ class VaultItemSynchronization {
             await this.vaultOps.getCredentialVersionVectors(),
             await this.vaultOps.getDirectoryVersionVectors(),
             await this.vaultOps.getShareLinkVersionVectors(),
-            await this.vaultOps.getConnectedAgentVersionVectors(),
+            await this.advertiseAgents(round),
             await this.vaultOps.getBackupDestinationVersionVectors(),
             id,
             round.incomplete,
@@ -2385,14 +2407,15 @@ class VaultItemSynchronization {
         finish?: (outcome: SyncOutcome) => void,
     ): Promise<void> {
         const id = "sync:" + ulid();
-        if (!this.beginRound(deviceID, id, "echo", true, finish)) return;
+        const round = this.beginRound(deviceID, id, "echo", true, finish);
+        if (!round) return;
         try {
             const { data } =
                 await SynchronizationEnvelope.createSyncHelloMessage(
                     await this.vaultOps.getCredentialVersionVectors(),
                     await this.vaultOps.getDirectoryVersionVectors(),
                     await this.vaultOps.getShareLinkVersionVectors(),
-                    await this.vaultOps.getConnectedAgentVersionVectors(),
+                    await this.advertiseAgents(round),
                     await this.vaultOps.getBackupDestinationVersionVectors(),
                     options,
                     id,
@@ -2673,7 +2696,18 @@ class VaultItemSynchronization {
                     current.Hash === vector.Hash
                 )
                     continue;
-                if (!shouldAcceptVersionedRecord(current, vector)) continue;
+                // A device with older agent settings may have unsynced requests.
+                const mergeActivity =
+                    type === SyncItemType.ConnectedAgentItem &&
+                    current &&
+                    !current.Deleted &&
+                    !vector.Deleted &&
+                    current.Hash !== vector.Hash;
+                if (
+                    !mergeActivity &&
+                    !shouldAcceptVersionedRecord(current, vector)
+                )
+                    continue;
                 items.push({ Type: type, ID: vector.ID });
                 requested.set(type + ":" + vector.ID, vector);
             }
@@ -2720,6 +2754,20 @@ class VaultItemSynchronization {
 
         const generation = this.peerGenerations.get(remoteDeviceID);
         const response = await this.vaultOps.getItems(items);
+        const advertised = this.rounds
+            .get(remoteDeviceID)
+            ?.get(envelopeID)?.advertisedAgents;
+        const agents = response.ConnectedAgents.map((current) => {
+            const previous = advertised?.get(current.ID);
+            return previous &&
+                !current.Deleted &&
+                previous.Hash !== current.Hash &&
+                previous.Version === current.Version &&
+                hashConnectedAgentSettings(previous) ===
+                    hashConnectedAgentSettings(current)
+                ? previous
+                : current;
+        });
 
         const envelope =
             await SynchronizationEnvelope.createSyncDataResponseMessage(
@@ -2727,7 +2775,7 @@ class VaultItemSynchronization {
                 response.Credentials,
                 response.Directories,
                 response.ShareLinks,
-                response.ConnectedAgents,
+                agents,
                 response.BackupDestinations,
             );
 

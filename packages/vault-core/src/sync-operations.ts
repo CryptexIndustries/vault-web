@@ -6,6 +6,7 @@ import {
     type Vault,
     type VersionVector,
 } from "./proto/vault";
+import { connectedAgentSettingsVersion } from "./vault-utils/connected-agents";
 import {
     type Directory,
     resolveDirectoryNameCollisions,
@@ -24,17 +25,19 @@ export function getSyncVersionVectors(
     }));
 }
 
-// Recording a successful sync must not trigger another one.
+// Ignore last-sync timestamps and SSH request activity to avoid starting another sync.
 export function syncRecordRevision(vault: SyncDataResponseMessage) {
-    return JSON.stringify(
-        [
-            vault.Credentials,
-            vault.Directories,
-            vault.ShareLinks,
-            vault.ConnectedAgents,
-            vault.BackupDestinations,
-        ].map((records) => getSyncVersionVectors(records ?? [])),
-    );
+    return JSON.stringify({
+        Credentials: getSyncVersionVectors(vault.Credentials),
+        Directories: getSyncVersionVectors(vault.Directories),
+        ShareLinks: getSyncVersionVectors(vault.ShareLinks ?? []),
+        ConnectedAgents: (vault.ConnectedAgents ?? []).map(
+            connectedAgentSettingsVersion,
+        ),
+        BackupDestinations: getSyncVersionVectors(
+            vault.BackupDestinations ?? [],
+        ),
+    } satisfies Record<keyof SyncDataResponseMessage, VersionVector[]>);
 }
 
 export function watchSyncRecords(read: () => Vault, changed: () => void) {

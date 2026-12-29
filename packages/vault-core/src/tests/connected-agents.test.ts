@@ -17,7 +17,11 @@ Object.defineProperty(globalThis, "crypto", {
 });
 
 import * as VaultUtilTypes from "../proto/vault";
-import { getSyncVersionVectors, selectSyncItems } from "../sync-operations";
+import {
+    getSyncVersionVectors,
+    selectSyncItems,
+    watchSyncRecords,
+} from "../sync-operations";
 import { SynchronizationEnvelope } from "../synchronization-utils";
 import {
     appendConnectedAgentHistory,
@@ -109,7 +113,7 @@ describe("connected agent records", () => {
         expect(created.Hash).toMatch(/^[0-9a-f]{64}$/);
     });
 
-    it("bumps the version only when something changes", async () => {
+    it("bumps the version when a setting changes", async () => {
         const created = await agent();
 
         expect(
@@ -149,7 +153,10 @@ describe("connected agent records", () => {
             NOW + 1,
         ]);
         expect(denied.LastUsedTimestamp).toBe(NOW + 1);
-        expect(denied.Version).toBe(2);
+        expect(denied.Version).toBe(created.Version);
+        expect(denied.DateModifiedTimestamp).toBe(
+            created.DateModifiedTimestamp,
+        );
         expect(denied.Hash).not.toBe(first.Hash);
     });
 
@@ -307,6 +314,95 @@ describe("merging synced connected agents", () => {
 });
 
 describe("connected agent sync", () => {
+    const { AgentOutcomeDenied } = VaultUtilTypes.AgentRequestOutcome;
+
+    it("starts a sync for agent settings and revocation but ignores request activity", async () => {
+        const vault = new Vault();
+        let current = await agent();
+        vault.ConnectedAgents = [current];
+        const changed = jest.fn();
+        const observe = watchSyncRecords(() => vault, changed);
+
+        for (const entry of [
+            request(NOW),
+            request(NOW + 1, AgentOutcomeDenied),
+        ]) {
+            const now = entry.Timestamp;
+            current = await appendConnectedAgentHistory(current, entry, now);
+            vault.ConnectedAgents = [current];
+            observe();
+        }
+        expect(changed).not.toHaveBeenCalled();
+
+        const grant = await updateConnectedAgentRecord(
+            current,
+            { CredentialIDs: ["ssh-key", "second"], KeysRevision: 2 },
+            NOW + 2,
+        );
+        vault.ConnectedAgents = [grant];
+        observe();
+
+        // A remote pause and resume can change only the version.
+        const paused = await updateConnectedAgentRecord(
+            grant,
+            { Paused: true },
+            NOW + 2,
+        );
+        const resumed = await updateConnectedAgentRecord(
+            paused,
+            { Paused: false },
+            NOW + 2,
+        );
+        vault.ConnectedAgents = mergeReceivedConnectedAgents(
+            [grant],
+            [resumed],
+            NOW + 2,
+        );
+        observe();
+        vault.ConnectedAgents = [await markConnectedAgentDeleted(resumed)];
+        observe();
+        expect(changed).toHaveBeenCalledTimes(3);
+    });
+
+    it("keeps a newer pause when a request follows an older key grant", async () => {
+        const denied = request(NOW, AgentOutcomeDenied);
+        const shared = await appendConnectedAgentHistory(
+            await agent(),
+            denied,
+            NOW,
+        );
+        const grant = await updateConnectedAgentRecord(
+            shared,
+            { CredentialIDs: ["ssh-key", "second"], KeysRevision: 2 },
+            NOW + 1,
+        );
+        const phone = await updateConnectedAgentRecord(
+            shared,
+            { Paused: true },
+            NOW + 2,
+        );
+        const approved = request(NOW + 3);
+        const web = await appendConnectedAgentHistory(
+            grant,
+            [denied, approved],
+            NOW + 3,
+        );
+        const merged = mergeReceivedConnectedAgents([web], [phone], NOW + 4);
+        expect(merged).toMatchObject([
+            {
+                Paused: true,
+                CredentialIDs: phone.CredentialIDs,
+                DateModifiedTimestamp: phone.DateModifiedTimestamp,
+                History: [approved, denied, denied],
+                LastUsedTimestamp: approved.Timestamp,
+                KnownHosts: web.KnownHosts,
+            },
+        ]);
+        expect(mergeReceivedConnectedAgents([phone], merged, NOW + 5)).toEqual(
+            merged,
+        );
+    });
+
     it("includes agents and their tombstones in version vectors", async () => {
         const live = await agent(1);
         const deleted = await markConnectedAgentDeleted(await agent(2));

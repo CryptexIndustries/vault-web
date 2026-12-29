@@ -6,6 +6,7 @@ Each `extension-vX.Y.Z` release and the Extension tab of the changelog page show
 
 ### Fixed
 
+- Receiving SSH agent request history from a linked device no longer starts another sync.
 - Syncing SSH agent history no longer triggers or delays backups to your own S3-compatible bucket. Your next backup still includes that history.
 
 ## 1.16.0 - 2026-12-27

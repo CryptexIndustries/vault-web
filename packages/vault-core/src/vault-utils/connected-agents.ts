@@ -20,10 +20,7 @@ export const CONNECTED_AGENT_MAX_KNOWN_HOSTS = 100;
 /** known_hosts names are capped at this length (request-check HOST_NAME_LENGTH). */
 const KNOWN_HOST_NAME_LENGTH = 255;
 
-/**
- * Tombstones jump this far ahead in version so a revocation always beats
- * edits (history, key grants) other devices made in the meantime.
- */
+/** A revocation must take precedence over settings edited on other devices. */
 export const CONNECTED_AGENT_TOMBSTONE_VERSION_BUMP = 1_000_000;
 
 // Ed25519 public keys and seeds, and X-Wing (ML-KEM-768 + X25519) public keys.
@@ -104,6 +101,9 @@ export const hashConnectedAgentSync = (record: ConnectedAgentContent): string =>
         }).finish(),
     );
 
+export const hashConnectedAgentSettings = (record: ConnectedAgentContent) =>
+    hashConnectedAgentSync(connectedAgentSettings(record));
+
 export async function createConnectedAgentRecord(
     input: Omit<
         ConnectedAgentContent,
@@ -138,22 +138,26 @@ export async function createConnectedAgentRecord(
     };
 }
 
-/** Returns a new version of the record, or the same object if nothing changed. */
+/** Unsent history must never outrank a pause or grant change on another device. */
 export async function updateConnectedAgentRecord(
     record: VaultUtilTypes.ConnectedAgent,
     changes: ConnectedAgentChanges,
     now = Date.now(),
 ): Promise<VaultUtilTypes.ConnectedAgent> {
     const next = { ...record, ...changes };
-    const hash = hashConnectedAgentSync(next);
-    if (hash === record.Hash) return record;
-    return {
-        ...next,
-        Hash: hash,
-        Version: record.Version + 1,
-        DateModifiedTimestamp: now,
-    };
+    next.Hash = hashConnectedAgentSync(next);
+    if (next.Hash === record.Hash) return record;
+    if (
+        hashConnectedAgentSettings(next) !== hashConnectedAgentSettings(record)
+    ) {
+        next.Version++;
+        next.DateModifiedTimestamp = now;
+    }
+    return next;
 }
+
+const requestKey = (entry: VaultUtilTypes.AgentRequestRecord) =>
+    uint8ToBase64(VaultUtilTypes.AgentRequestRecord.encode(entry).finish());
 
 /** Newest first, without entries older than 90 days or beyond 200. */
 export function pruneConnectedAgentHistory(
@@ -163,7 +167,13 @@ export function pruneConnectedAgentHistory(
     const cutoff = now - CONNECTED_AGENT_HISTORY_MAX_AGE_MS;
     return history
         .filter((entry) => entry.Timestamp >= cutoff)
-        .sort((a, b) => b.Timestamp - a.Timestamp)
+        .sort((a, b) => {
+            if (a.Timestamp !== b.Timestamp) return b.Timestamp - a.Timestamp;
+            // Both devices must order simultaneous requests the same way.
+            const left = requestKey(a);
+            const right = requestKey(b);
+            return left < right ? -1 : left > right ? 1 : 0;
+        })
         .slice(0, CONNECTED_AGENT_HISTORY_MAX_ENTRIES);
 }
 
@@ -206,12 +216,9 @@ export function mergeKnownHosts(
 }
 
 /**
- * Adds requests to the history (one, or the ones queued while the vault
- * was locked, in one write). Approved requests also move
- * LastUsedTimestamp, so one write (and one version bump) covers both. A
- * login the user approved (not a remembered rule) records the server name
- * for its host key in KnownHosts, so denied or ignored prompts can't seed
- * names.
+ * Saves a request or a batch queued while locked. Approvals also update
+ * LastUsedTimestamp. Only logins the user approves directly add server
+ * names to KnownHosts.
  */
 export function appendConnectedAgentHistory(
     record: VaultUtilTypes.ConnectedAgent,
@@ -327,31 +334,61 @@ const hasValidIdentity = (record: VaultUtilTypes.ConnectedAgent): boolean =>
     record.ID === connectedAgentID(record.AgentSignPublicKey) &&
     isAllowedRelayUrl(record.RelayOrigin);
 
-/**
- * What a received record becomes before it is stored: the relay stays the
- * one it was paired on, history is pruned and capped, approved names are
- * the union of both sides, and the hash is recomputed over the result.
- */
+// Requests have no ID. Match copies one for one so retries preserve duplicates.
+function mergeHistory(
+    history: VaultUtilTypes.AgentRequestRecord[],
+    other: readonly VaultUtilTypes.AgentRequestRecord[],
+) {
+    const counts = new Map<string, number>();
+    for (const entry of history) {
+        const key = requestKey(entry);
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    for (const entry of other) {
+        const key = requestKey(entry);
+        const count = counts.get(key);
+        if (count) counts.set(key, count - 1);
+        else history.push({ ...entry });
+    }
+}
+
 function normalizeReceived(
     winner: VaultUtilTypes.ConnectedAgent,
     other: VaultUtilTypes.ConnectedAgent | undefined,
-    relayOrigin: string,
     now: number,
 ): VaultUtilTypes.ConnectedAgent {
     const next = cloneConnectedAgent(winner);
-    next.RelayOrigin = relayOrigin;
     if (next.Deleted) {
         next.KnownHosts = [];
         next.History = [];
     } else {
+        if (other) {
+            mergeHistory(next.History, other.History);
+            next.LastUsedTimestamp = Math.max(
+                next.LastUsedTimestamp,
+                other.LastUsedTimestamp,
+            );
+        }
         next.History = pruneConnectedAgentHistory(next.History, now);
         next.KnownHosts = mergeKnownHosts(
-            other && !other.Deleted ? other.KnownHosts : [],
+            other?.KnownHosts ?? [],
             next.KnownHosts,
         );
     }
     next.Hash = hashConnectedAgentSync(next);
     return next;
+}
+
+export function connectedAgentSettingsVersion(
+    record: VaultUtilTypes.ConnectedAgent,
+): VaultUtilTypes.VersionVector {
+    return {
+        ID: record.ID,
+        Hash: hashConnectedAgentSettings(record),
+        Version: record.Version,
+        DateModifiedTimestamp: record.DateModifiedTimestamp,
+        Deleted: record.Deleted,
+    };
 }
 
 /**
@@ -372,10 +409,7 @@ export function mergeReceivedConnectedAgents(
                 logRejected("invalid identity", record);
                 continue;
             }
-            records.set(
-                record.ID,
-                normalizeReceived(record, undefined, record.RelayOrigin, now),
-            );
+            records.set(record.ID, normalizeReceived(record, undefined, now));
             continue;
         }
         const changedField = IDENTITY_FIELDS.find(
@@ -391,25 +425,28 @@ export function mergeReceivedConnectedAgents(
         }
         if (record.RelayOrigin !== existing.RelayOrigin)
             logRejected("RelayOrigin changed (kept the first)", record);
-        // Compared by its real hash: a sender can't win ties with a made-up one.
-        const candidate = normalizeReceived(
-            record,
-            undefined,
-            existing.RelayOrigin,
-            now,
-        );
+        const candidate = {
+            ...record,
+            RelayOrigin: existing.RelayOrigin,
+            History: record.Deleted
+                ? []
+                : pruneConnectedAgentHistory(record.History, now),
+            KnownHosts: record.Deleted
+                ? []
+                : mergeKnownHosts(record.KnownHosts ?? []),
+        };
         // A tombstone wins over a live record whatever its version.
         const accept =
             (candidate.Deleted && !existing.Deleted) ||
-            shouldAcceptVersionedRecord(existing, candidate);
+            shouldAcceptVersionedRecord(
+                connectedAgentSettingsVersion(existing),
+                connectedAgentSettingsVersion(candidate),
+            );
         const merged = normalizeReceived(
             accept ? candidate : existing,
             accept ? existing : candidate,
-            existing.RelayOrigin,
             now,
         );
-        // Rejected: this side's record stays, with the names the other side
-        // approved.
         if (accept || merged.Hash !== existing.Hash)
             records.set(record.ID, merged);
     }

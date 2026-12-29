@@ -18,7 +18,12 @@ import { ensureSyncSigningKeypair } from "@cryptex-industries/vault-core/vault-u
 import { LinkedDevices } from "@cryptex-industries/vault-core/vault-utils/vault";
 import * as syncCrypto from "@cryptex-industries/vault-core/vault-utils/sync-crypto";
 import { createBackupDestinationRecord } from "@cryptex-industries/vault-core/vault-utils/backup-destinations";
-import { createConnectedAgentRecord } from "@cryptex-industries/vault-core/vault-utils/connected-agents";
+import {
+    appendConnectedAgentHistory,
+    createConnectedAgentRecord,
+    mergeReceivedConnectedAgents,
+    updateConnectedAgentRecord,
+} from "@cryptex-industries/vault-core/vault-utils/connected-agents";
 import {
     getSyncVersionVectors,
     selectSyncItems,
@@ -133,7 +138,7 @@ const versionVector = (id: string): VaultUtilTypes.VersionVector => ({
 function createOps(
     own: LinkedDevices,
     peer: LinkedDevices,
-    records = VaultUtilTypes.SyncDataResponseMessage.create(),
+    records: VaultUtilTypes.SyncDataResponseMessage,
 ): VaultOperations {
     return {
         getCredentialVersionVectors: async () =>
@@ -147,7 +152,13 @@ function createOps(
         getBackupDestinationVersionVectors: async () =>
             getSyncVersionVectors(records.BackupDestinations),
         getItems: async (items) => selectSyncItems(records, items),
-        updateItems: async () => undefined,
+        updateItems: async (_, credentials, _links, agents) => {
+            records.Credentials.push(...credentials);
+            records.ConnectedAgents = mergeReceivedConnectedAgents(
+                records.ConnectedAgents,
+                agents,
+            );
+        },
         getSynchronizationConfig: async () => own,
         getSyncSigningPublicKey: async () => own.SyncSigningPublicKey,
         getSyncSigningPrivateKey: async () => own.SyncSigningPrivateKey,
@@ -163,12 +174,10 @@ function createPair(
         Credentials: [VaultUtilTypes.Credential.create(versionVector("local"))],
     },
 ) {
-    const localOps = createOps(
-        keys.local,
-        keys.remote,
-        VaultUtilTypes.SyncDataResponseMessage.create(records),
-    );
-    const remoteOps = createOps(keys.remote, keys.local);
+    const local = VaultUtilTypes.SyncDataResponseMessage.create(records);
+    const remote = VaultUtilTypes.SyncDataResponseMessage.create();
+    const localOps = createOps(keys.local, keys.remote, local);
+    const remoteOps = createOps(keys.remote, keys.local, remote);
     const localController = new SyncConnectionController(localOps);
     const remoteController = new SyncConnectionController(remoteOps);
     const localSync = (
@@ -218,6 +227,8 @@ function createPair(
     };
 
     return {
+        local,
+        remote,
         remoteOps,
         localController,
         remoteController,
@@ -232,8 +243,8 @@ function createPair(
 }
 
 describe("VaultItemSynchronization encrypted transport", () => {
-    it("requests and applies connected agents the remote is missing", async () => {
-        const agent = await createConnectedAgentRecord({
+    function pairedAgent() {
+        return createConnectedAgentRecord({
             Name: "build box",
             AgentSignPublicKey: new Uint8Array(32).fill(1),
             AgentKEMPublicKey: new Uint8Array(1216).fill(2),
@@ -249,16 +260,76 @@ describe("VaultItemSynchronization encrypted transport", () => {
             CredentialIDs: [],
             KeysRevision: 0,
         });
-        const pair = createPair({ ConnectedAgents: [agent] });
-        const updateItems = jest.spyOn(pair.remoteOps, "updateItems");
+    }
 
-        await pair.localSync.transmitSyncHello(
-            "remote-device",
-            pair.localChannel,
+    it.each(["web", "phone"])(
+        "syncs a phone pause and unsent web history in one round started by %s",
+        async (sender) => {
+            const agent = await pairedAgent();
+            const entry = VaultUtilTypes.AgentRequestRecord.create({
+                Timestamp: Date.now(),
+                Outcome:
+                    VaultUtilTypes.AgentRequestOutcome
+                        .AgentOutcomeApprovedByRule,
+            });
+            const web = await appendConnectedAgentHistory(agent, entry);
+            const phone = await updateConnectedAgentRecord(agent, {
+                Paused: true,
+            });
+            const [local, remote] =
+                sender === "web" ? [web, phone] : [phone, web];
+            const pair = createPair({ ConnectedAgents: [local] });
+            pair.remote.ConnectedAgents = [remote];
+
+            await pair.localSync.transmitSyncHello(
+                "remote-device",
+                pair.localChannel,
+            );
+            await pair.flush();
+
+            expect(pair.local.ConnectedAgents).toEqual(
+                pair.remote.ConnectedAgents,
+            );
+            expect(pair.local.ConnectedAgents).toMatchObject([
+                { Paused: true, History: [entry] },
+            ]);
+        },
+    );
+
+    it("preserves password edits during SSH activity and rejects stale agent settings", async () => {
+        const agent = await pairedAgent();
+        const { local, remote, localSync, localChannel, flush } = createPair({
+            ConnectedAgents: [agent],
+        });
+        const paused = await updateConnectedAgentRecord(agent, {
+            Paused: true,
+        });
+        await localSync.transmitSyncHello("remote-device", localChannel);
+        local.ConnectedAgents = [paused];
+        await flush();
+        expect(remote.ConnectedAgents).toEqual([]);
+
+        const credential = VaultUtilTypes.Credential.create({
+            ...versionVector("login"),
+            Password: "updated",
+        });
+        local.Credentials = [credential];
+        const activity = await appendConnectedAgentHistory(
+            paused,
+            VaultUtilTypes.AgentRequestRecord.create({
+                Timestamp: Date.now(),
+                Outcome: VaultUtilTypes.AgentRequestOutcome.AgentOutcomeRefused,
+            }),
         );
-        await pair.flush();
+        await localSync.transmitSyncHello("remote-device", localChannel);
+        local.ConnectedAgents = [activity];
+        await flush();
+        expect(remote.Credentials).toEqual([credential]);
+        expect(remote.ConnectedAgents).toEqual([paused]);
 
-        expect(updateItems).toHaveBeenCalledWith([], [], [], [agent], []);
+        await localSync.transmitSyncHello("remote-device", localChannel);
+        await flush();
+        expect(remote.ConnectedAgents).toEqual([activity]);
     });
 
     it("requests and applies backup destinations the remote is missing", async () => {

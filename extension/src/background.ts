@@ -34,6 +34,7 @@ import {
 import {
     applyBackupDestinationChange,
     mergeReceivedBackupDestinations,
+    shouldScheduleDestinationBackup,
     visibleBackupDestinations,
 } from "@cryptex-industries/vault-core/vault-utils/backup-destinations";
 import { S3Error } from "@cryptex-industries/vault-core/vault-utils/s3-client";
@@ -1236,14 +1237,19 @@ async function processMessageUncoordinated(
                 return { ok: true, config: vault.LinkedDevices };
             }
             case MessageType.SyncUpdateItems: {
-                const vault = await getVaultFromSessionStorage();
+                const previous = await getVaultForReading();
                 const metadata = await getVaultMetadataFromSessionStorage();
                 const dek = await getVaultDEKFromSessionStorage();
 
-                if (!vault || !metadata || !dek) {
+                if (!previous || !metadata || !dek) {
                     return { ok: false, error: "VAULT_NOT_UNLOCKED" };
                 }
 
+                const vault = {
+                    ...previous,
+                    Directories: [...previous.Directories],
+                    Credentials: [...previous.Credentials],
+                };
                 for (const directory of payload.directories) {
                     const existingIndex = vault.Directories.findIndex(
                         (entry) => entry.ID === directory.ID,
@@ -1288,17 +1294,17 @@ async function processMessageUncoordinated(
                     parseSyncedBackupDestinations(payload.backupDestinations),
                 );
 
-                // TODO: Remove the unnecessary object assignment when we clean up the storage layer
-                const metadataInstance = Object.assign(
-                    new Storage.VaultMetadata(),
-                    metadata,
+                await metadata.save(vault, dek);
+                const scheduleBackup = shouldScheduleDestinationBackup(
+                    "synchronization.apply",
+                    previous,
+                    vault,
                 );
-                await metadataInstance.save(vault, dek);
-
                 await setVaultInSessionStorage(
-                    metadataInstance,
+                    metadata,
                     vault,
                     metadata.DBIndex!,
+                    { scheduleBackup },
                 );
 
                 return { ok: true };
@@ -1330,17 +1336,12 @@ async function processMessageUncoordinated(
 
                 device.LastSync = payload.timestamp;
 
-                // TODO: Remove the unnecessary object assignment when we clean up the storage layer
-                const metadataInstance = Object.assign(
-                    new Storage.VaultMetadata(),
-                    metadata,
-                );
-                await metadataInstance.save(vault, dek);
-
+                await metadata.save(vault, dek);
                 await setVaultInSessionStorage(
-                    metadataInstance,
+                    metadata,
                     vault,
                     metadata.DBIndex!,
+                    { scheduleBackup: false },
                 );
 
                 return { ok: true };
@@ -2074,7 +2075,7 @@ async function getVaultForReading(): Promise<VaultUtilTypes.Vault | null> {
     });
 }
 
-async function getVaultMetadataFromSessionStorage(): Promise<VaultUtilTypes.VaultMetadata | null> {
+async function getVaultMetadataFromSessionStorage(): Promise<Storage.VaultMetadata | null> {
     const _metadata = await chrome.storage.session.get([
         UNLOCKED_VAULT_METADATA_KEY,
     ]);
@@ -2105,6 +2106,7 @@ async function setVaultInSessionStorage(
     metadata: VaultUtilTypes.VaultMetadata,
     vault: VaultUtilTypes.Vault,
     vaultDbIndex: number,
+    { scheduleBackup = true } = {},
 ): Promise<void> {
     const encodedMetadata = VaultUtilTypes.VaultMetadata.encode(metadata)
         .finish()
@@ -2121,7 +2123,7 @@ async function setVaultInSessionStorage(
     });
     // onChanged fires later, after reads that may follow this save.
     sessionVaultRead = null;
-    backupDestinations.vaultSaved(vault, metadata);
+    if (scheduleBackup) backupDestinations.vaultSaved(vault, metadata);
 }
 
 async function clearSessionStorage(): Promise<void> {

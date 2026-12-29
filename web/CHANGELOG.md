@@ -2,6 +2,12 @@
 
 Each `web-vX.Y.Z` release and the Web app tab of the changelog page show that version's section.
 
+## Unreleased
+
+### Fixed
+
+- Recording or syncing SSH agent history no longer triggers or delays backups to your own S3-compatible bucket. Your next backup still includes that history.
+
 ## 1.16.0 - 2026-12-27
 
 ### Added

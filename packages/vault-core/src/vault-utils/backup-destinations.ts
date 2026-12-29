@@ -6,13 +6,16 @@
  *   <Prefix><destination ID>/<device ID>/<timestamp>.cryx
  */
 
+import { equalBytes } from "@noble/curves/utils.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { ulid } from "ulidx";
 
 import { base64UrlToUint8, uint8ToBase64Url } from "../encoding";
 import * as VaultUtilTypes from "../proto/vault";
+import { connectedAgentSettings } from "./connected-agents";
 import type { S3Object } from "./s3-client";
 import { shouldAcceptVersionedRecord } from "./vault";
+import type { VaultWriteKind } from "./vault-write-coordinator";
 
 type BackupDestination = VaultUtilTypes.BackupDestination;
 
@@ -358,11 +361,31 @@ export function newBackupDeviceIdentity(
     };
 }
 
+/** Backup files keep SSH history even though it doesn't trigger uploads. */
+const backupSourceBytes = (vault: VaultUtilTypes.Vault) =>
+    VaultUtilTypes.Vault.encode({
+        ...vault,
+        LinkedDevices: undefined,
+        AgentApprover: undefined,
+        ConnectedAgents: vault.ConnectedAgents.map(connectedAgentSettings),
+    }).finish();
+
+/** Each notification restarts the upload delay and clears pending retries. */
+export function shouldScheduleDestinationBackup(
+    kind: VaultWriteKind,
+    previous: VaultUtilTypes.Vault,
+    next: VaultUtilTypes.Vault,
+): boolean {
+    if (kind === "agent.history") return false;
+    if (kind !== "synchronization.apply") return true;
+    if (!previous.BackupDestinations.length && !next.BackupDestinations.length)
+        return false;
+    return !equalBytes(backupSourceBytes(previous), backupSourceBytes(next));
+}
+
 /**
- * Fingerprint of what a backup made now would hold: the vault without the
- * parts backups leave out, plus the key envelope, so a security change counts
- * as a change. Keyed with the marker key from the vault, so the copy stored
- * outside it says nothing about the contents.
+ * Include the key envelope so security changes trigger a backup.
+ * The marker key keeps the stored fingerprint private.
  */
 export async function backupSourceHash(
     vault: VaultUtilTypes.Vault,
@@ -372,11 +395,7 @@ export async function backupSourceHash(
     const envelopeBytes = envelope
         ? VaultUtilTypes.KeyEnvelope.encode(envelope).finish()
         : new Uint8Array();
-    const vaultBytes = VaultUtilTypes.Vault.encode({
-        ...vault,
-        LinkedDevices: undefined,
-        AgentApprover: undefined,
-    }).finish();
+    const vaultBytes = backupSourceBytes(vault);
     const message = new Uint8Array(
         4 + envelopeBytes.byteLength + vaultBytes.byteLength,
     );

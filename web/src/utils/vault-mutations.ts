@@ -1,5 +1,6 @@
 import { err, ok, type Result } from "neverthrow";
 
+import { shouldScheduleDestinationBackup } from "@cryptex-industries/vault-core/vault-utils/backup-destinations";
 import {
     type CredentialEditConflict,
     type CredentialFormSchemaType,
@@ -73,10 +74,10 @@ export async function persistVaultMutation<T>(
         if (saveResult.isErr()) return err(saveResult.error);
 
         vaultStore.set(unlockedVaultAtom, mutation.vault);
-        // SSH agent history changes on every request, so it goes into the next
-        // managed backup instead of starting one.
+        // Managed backups track SSH activity without scheduling an upload.
         markManagedBackupDirty(kind !== "agent.history");
-        markBackupDestinationsDirty();
+        if (shouldScheduleDestinationBackup(kind, currentVault, mutation.vault))
+            markBackupDestinationsDirty();
         return ok(mutation.result);
     });
 }

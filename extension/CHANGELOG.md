@@ -2,6 +2,12 @@
 
 Each `extension-vX.Y.Z` release and the Extension tab of the changelog page show that version's section. The extension's version follows the web app's, so a version can have no extension changes.
 
+## Unreleased
+
+### Fixed
+
+- Syncing SSH agent history no longer triggers or delays backups to your own S3-compatible bucket. Your next backup still includes that history.
+
 ## 1.16.0 - 2026-12-27
 
 ### Added

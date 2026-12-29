@@ -9,7 +9,7 @@ Object.defineProperty(globalThis, "crypto", {
     writable: true,
 });
 
-import { KeyEnvelope } from "../proto/vault";
+import { ConnectedAgent, KeyEnvelope } from "../proto/vault";
 import {
     BACKUP_DESTINATION_TOMBSTONE_VERSION_BUMP,
     applyBackupDestinationChange,
@@ -186,7 +186,7 @@ describe("backup destination records", () => {
                 id: opened.ID,
                 input: { ...input(), Bucket: "" },
             }),
-        ).toThrow();
+        ).toThrow(/bucket name/i);
     });
 });
 
@@ -400,6 +400,27 @@ describe("uploads", () => {
 
 describe("backup source hash", () => {
     const key = "a".repeat(43);
+
+    it("counts agent settings and grants but ignores sync metadata", async () => {
+        const vault = new Vault();
+        const agent = ConnectedAgent.fromPartial({ ID: "build" });
+        const hash = (changes: Partial<ConnectedAgent>) =>
+            backupSourceHash(
+                { ...vault, ConnectedAgents: [{ ...agent, ...changes }] },
+                undefined,
+                key,
+            );
+        const base = await hash({});
+        expect(
+            await hash({ Hash: "new", Version: 2, DateModifiedTimestamp: 123 }),
+        ).toBe(base);
+        expect(await hash({ Name: "renamed" })).not.toBe(base);
+        expect(await hash({ Paused: true })).not.toBe(base);
+        expect(await hash({ CredentialIDs: ["key"] })).not.toBe(base);
+        expect(await hash({ KeysRevision: 1 })).not.toBe(base);
+        expect(await hash({ Deleted: true })).not.toBe(base);
+        expect(await backupSourceHash(vault, undefined, key)).not.toBe(base);
+    });
 
     it("ignores device-local data and counts content and security changes", async () => {
         const vault = new Vault();

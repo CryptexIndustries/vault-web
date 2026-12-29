@@ -2,6 +2,12 @@
 
 Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the Android & iOS tab of the changelog page show that version's section.
 
+## Unreleased
+
+### Fixed
+
+- Recording or syncing SSH agent history no longer triggers or delays backups to your own S3-compatible bucket. Your next backup still includes that history.
+
 ## 0.10.1 - 2026-12-28
 
 ### Fixed

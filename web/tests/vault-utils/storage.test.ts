@@ -688,7 +688,7 @@ describe("vault-utils/storage", () => {
         expect(mockEncryptDataBlob).not.toHaveBeenCalled();
     });
 
-    it("serializeVault leaves this device's agent approver keys out of backups", async () => {
+    it("serializeVault keeps SSH activity and leaves out this device's approver keys", async () => {
         const existingBlob = EncryptedBlob.CreateDefault();
         existingBlob.Envelope = {
             Version: 3,
@@ -699,6 +699,15 @@ describe("vault-utils/storage", () => {
             VaultID: "test-vault",
         };
         const vault = new Vault();
+        const agent = {
+            ID: "agent-a",
+            History: [{ Timestamp: 123, Host: "example.com" }],
+            LastUsedTimestamp: 123,
+            KnownHosts: [{ Name: "example.com", Fingerprint: "host-key" }],
+        };
+        vault.ConnectedAgents = [
+            VaultUtilTypes.ConnectedAgent.fromPartial(agent),
+        ];
         const signSeed = new Uint8Array(32).fill(7);
         vault.AgentApprover = {
             SignSeed: signSeed,
@@ -725,7 +734,7 @@ describe("vault-utils/storage", () => {
 
         await serializeVault(vault, existingBlob, dek);
 
-        expect(serialized).toBeDefined();
+        expect(serialized?.ConnectedAgents).toMatchObject([agent]);
         expect(serialized?.AgentApprover).toBeUndefined();
         // Managed backups use the same serializer; the vault in memory keeps the keys.
         expect(vault.AgentApprover?.SignSeed).toEqual(signSeed);

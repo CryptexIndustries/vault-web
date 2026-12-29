@@ -9,7 +9,13 @@ Object.defineProperty(globalThis, "crypto", {
     writable: true,
 });
 
-import type { BackupDestination } from "../proto/vault";
+import {
+    AgentRequestKind,
+    AgentRequestOutcome,
+    AgentRequestRecord,
+    type BackupDestination,
+    Vault,
+} from "../proto/vault";
 import {
     BACKUP_DESTINATION_DEBOUNCE_MS,
     BackupDestinationScheduler,
@@ -17,10 +23,17 @@ import {
     type BackupDestinationStatus,
 } from "../vault-utils/backup-destination-scheduler";
 import {
+    backupSourceHash,
     createBackupDestinationRecord,
     createBackupDeviceID,
+    shouldScheduleDestinationBackup,
     updateBackupDestinationRecord,
 } from "../vault-utils/backup-destinations";
+import {
+    appendConnectedAgentHistory,
+    mergeReceivedConnectedAgents,
+} from "../vault-utils/connected-agents";
+import type { VaultWriteKind } from "../vault-utils/vault-write-coordinator";
 import { fakeBucket } from "./helpers/fake-s3";
 
 const destination = () =>
@@ -107,6 +120,91 @@ function setup(destinations: BackupDestination[]) {
 }
 
 describe("backup destination scheduler", () => {
+    it("keeps local and synced SSH activity from starting or delaying backups", async () => {
+        const record = destination();
+        const t = setup([record]);
+        const key = "a".repeat(43);
+        let vault = Vault.fromPartial({
+            BackupDestinations: [record],
+            Credentials: [{ ID: "login", Password: "old" }],
+            ConnectedAgents: [{ ID: "build" }],
+        });
+        t.vault.source = await backupSourceHash(vault, undefined, key);
+        const save = async (kind: VaultWriteKind, changes: Partial<Vault>) => {
+            const previous = vault;
+            vault = { ...vault, ...changes };
+            t.vault.source = await backupSourceHash(vault, undefined, key);
+            if (shouldScheduleDestinationBackup(kind, previous, vault))
+                t.scheduler.markDirty();
+        };
+        let timestamp = Date.now();
+        const activity = async (changes: Partial<Vault> = {}) => {
+            const local = await appendConnectedAgentHistory(
+                vault.ConnectedAgents[0]!,
+                AgentRequestRecord.fromPartial({
+                    Timestamp: ++timestamp,
+                    Kind: AgentRequestKind.AgentRequestSignature,
+                    Outcome: AgentRequestOutcome.AgentOutcomeDenied,
+                }),
+            );
+            await save("agent.history", { ConnectedAgents: [local] });
+            const synced = await appendConnectedAgentHistory(
+                local,
+                AgentRequestRecord.fromPartial({
+                    Timestamp: ++timestamp,
+                    Kind: AgentRequestKind.AgentRequestLogin,
+                    Outcome: AgentRequestOutcome.AgentOutcomeApproved,
+                    Host: "example.com",
+                    HostKeyFingerprint: "host-key",
+                }),
+            );
+            const agents = mergeReceivedConnectedAgents([local], [synced]);
+            await save("synchronization.apply", {
+                ...changes,
+                ConnectedAgents: agents,
+            });
+        };
+        await t.scheduler.start();
+        await t.fireTimer();
+        await activity();
+        expect(t.timers).toHaveLength(0);
+        await t.scheduler.flushBeforeLock();
+        t.scheduler.stop();
+        await t.scheduler.start();
+        expect(t.timers).toHaveLength(0);
+        expect(t.vault.created).toBe(1);
+
+        await save("credential.upsert", {
+            Credentials: [{ ...vault.Credentials[0]!, Password: "edited" }],
+        });
+        const due = t.timers[0];
+        for (let i = 0; i < 3; i++) await activity();
+        expect(t.timers[0]).toBe(due);
+        await t.fireTimer();
+        expect(t.vault.created).toBe(2);
+
+        t.bucketOptions.putStatus = 503;
+        await activity({
+            Credentials: [{ ...vault.Credentials[0]!, Password: "synced" }],
+        });
+        await t.fireTimer();
+        const retry = t.timers[0];
+        await activity();
+        expect(t.timers[0]).toBe(retry);
+        t.bucketOptions.putStatus = undefined;
+        await t.fireTimer();
+        expect(t.stored.get(record.ID)?.sourceHash).toBe(t.vault.source);
+
+        await activity();
+        const agent = vault.ConnectedAgents[0]!;
+        expect(agent.History[0]?.Timestamp).toBe(timestamp);
+        expect(agent.LastUsedTimestamp).toBe(timestamp);
+        expect(agent.KnownHosts[0]?.Name).toBe("example.com");
+        const before = t.vault.created;
+        await t.scheduler.backupNow(record.ID);
+        expect(t.vault.created).toBe(before + 1);
+    });
+
     it("uploads after the debounce and skips an unchanged vault", async () => {
         const record = destination();
         const t = setup([record]);
@@ -319,7 +417,10 @@ describe("backup destination scheduler", () => {
         await t.fireTimer();
 
         t.failing.add(current.ID);
-        await expect(t.scheduler.backupNow(current.ID)).rejects.toThrow();
+        await expect(t.scheduler.backupNow(current.ID)).rejects.toMatchObject({
+            status: 503,
+            retryable: true,
+        });
         await t.fireTimer();
         expect(t.timers).toHaveLength(1);
 

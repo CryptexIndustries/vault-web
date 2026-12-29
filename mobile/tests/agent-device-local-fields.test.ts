@@ -1,39 +1,15 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import * as VaultUtilTypes from "@cryptex-industries/vault-core/proto";
+import { EncryptedBlob } from "@cryptex-industries/vault-core/vault-utils/encryption";
+import { decryptWithDEK } from "@cryptex-industries/vault-core/vault-utils/envelope-encryption";
 import {
     decodeReceivedVault,
     Vault,
 } from "@cryptex-industries/vault-core/vault-utils/vault";
 
-const mockReencrypt = jest.fn(async (bytes: Uint8Array) => ({ bytes }));
-
 jest.mock("react-native-mmkv", () => ({ MMKV: class {} }));
 jest.mock("react-native-quick-base64", () => ({}));
 jest.mock("expo-secure-store", () => ({}));
-jest.mock(
-    "@cryptex-industries/vault-core/vault-utils/vault-envelope-ops",
-    () => ({
-        reencryptVaultBytesWithDEK: mockReencrypt,
-    }),
-);
-jest.mock(
-    "@cryptex-industries/vault-core/vault-utils/envelope-encryption",
-    () => ({
-        ...jest.requireActual<object>(
-            "@cryptex-industries/vault-core/vault-utils/envelope-encryption",
-        ),
-        isEnvelopeBlob: () => true,
-    }),
-);
-jest.mock("@cryptex-industries/vault-core/proto", () => {
-    const actual = jest.requireActual<
-        typeof import("@cryptex-industries/vault-core/proto")
-    >("@cryptex-industries/vault-core/proto");
-    return {
-        ...actual,
-        EncryptedBlob: { encode: () => ({ finish: () => new Uint8Array() }) },
-    };
-});
 
 const { serializeVault } =
     require("@/app_lib/vault-utils/storage") as typeof import("@/app_lib/vault-utils/storage");
@@ -56,17 +32,36 @@ function vaultWithDeviceLocalFields() {
 }
 
 describe("device-local vault fields", () => {
-    it("backups and exports leave out the SSH agent approver identity", async () => {
-        await serializeVault(
-            vaultWithDeviceLocalFields(),
-            { Envelope: {}, KDFConfigArgon2ID: undefined } as never,
-            {} as CryptoKey,
-        ).catch(() => undefined);
-        const bytes = mockReencrypt.mock.calls[0]?.[0];
-        expect(bytes).toBeDefined();
-        expect(
-            VaultUtilTypes.Vault.decode(bytes!).AgentApprover,
-        ).toBeUndefined();
+    it("backups and exports keep SSH activity and leave out the approver identity", async () => {
+        const vault = vaultWithDeviceLocalFields();
+        const agent = {
+            ID: "agent-a",
+            History: [{ Timestamp: 123, Host: "example.com" }],
+            LastUsedTimestamp: 123,
+            KnownHosts: [{ Name: "example.com", Fingerprint: "host-key" }],
+        };
+        vault.ConnectedAgents = [
+            VaultUtilTypes.ConnectedAgent.fromPartial(agent),
+        ];
+        const blob = EncryptedBlob.CreateDefault();
+        blob.Envelope = VaultUtilTypes.KeyEnvelope.fromPartial({ Version: 3 });
+        const dek = await crypto.subtle.generateKey(
+            { name: "AES-GCM", length: 256 },
+            false,
+            ["encrypt", "decrypt"],
+        );
+        const encrypted = VaultUtilTypes.EncryptedBlob.decode(
+            await serializeVault(vault, blob, dek),
+        );
+        const plain = await decryptWithDEK(
+            dek,
+            encrypted.Blob,
+            encrypted.HeaderIV,
+        );
+        if (plain.isErr()) throw new Error(plain.error);
+        const backup = VaultUtilTypes.Vault.decode(plain.value);
+        expect(backup.AgentApprover).toBeUndefined();
+        expect(backup.ConnectedAgents).toMatchObject([agent]);
     });
 
     it("a received vault never keeps the sender's fields 12 and 14", () => {

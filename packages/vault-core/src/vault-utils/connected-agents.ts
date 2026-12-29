@@ -74,6 +74,23 @@ const digestHex = (value: Uint8Array): string =>
         .map((byte) => byte.toString(16).padStart(2, "0"))
         .join("");
 
+const EMPTY_SYNC_METADATA = {
+    Hash: "",
+    Version: 0,
+    DateModifiedTimestamp: 0,
+};
+
+/** SSH requests change the sync metadata even when settings stay the same. */
+export const connectedAgentSettings = (
+    record: ConnectedAgentContent,
+): VaultUtilTypes.ConnectedAgent => ({
+    ...record,
+    ...EMPTY_SYNC_METADATA,
+    LastUsedTimestamp: 0,
+    KnownHosts: [],
+    History: [],
+});
+
 /**
  * SHA-256 over the protobuf encoding with the sync metadata zeroed. The
  * encoding is deterministic and covers every field, history included, so any
@@ -83,9 +100,7 @@ export const hashConnectedAgentSync = (record: ConnectedAgentContent): string =>
     digestHex(
         VaultUtilTypes.ConnectedAgent.encode({
             ...record,
-            Hash: "",
-            Version: 0,
-            DateModifiedTimestamp: 0,
+            ...EMPTY_SYNC_METADATA,
         }).finish(),
     );
 

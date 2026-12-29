@@ -446,9 +446,9 @@ const DeleteVaultDialog: React.FC<{
     );
 };
 
-const SecretField: React.FC<{ ctrl: Controller; id: string }> = ({
+const SecretField: React.FC<{ ctrl: Controller; firstTabStop: boolean }> = ({
     ctrl,
-    id,
+    firstTabStop,
 }) => {
     const {
         register,
@@ -458,9 +458,10 @@ const SecretField: React.FC<{ ctrl: Controller; id: string }> = ({
     return (
         <>
             <FormInput
-                id={id}
+                id="secret-key"
                 type="password"
                 autoFocus
+                tabIndex={firstTabStop ? 1 : undefined}
                 placeholder={
                     ctrl.useRecovery
                         ? "Optional when using recovery"
@@ -487,6 +488,9 @@ const SecretField: React.FC<{ ctrl: Controller; id: string }> = ({
 const UnlockTab: React.FC<UnlockTabProps> = (props) => {
     const ctrl = useUnlockController(props);
     const [showRecovery, setShowRecovery] = useState(false);
+    const [passwordFirst, setPasswordFirst] = useState(
+        () => !document.hasFocus(),
+    );
 
     if (props.vaults == null) return null;
 
@@ -496,7 +500,13 @@ const UnlockTab: React.FC<UnlockTabProps> = (props) => {
     const selectedDescription = selectedVaultData?.Description?.trim();
 
     return (
-        <div>
+        <div
+            onFocusCapture={() => {
+                // Vivaldi fires focus before it finishes handling Tab.
+                if (passwordFirst)
+                    requestAnimationFrame(() => setPasswordFirst(false));
+            }}
+        >
             <div className="space-y-2 pt-4">
                 <div className="flex items-center gap-2">
                     <Select
@@ -574,7 +584,7 @@ const UnlockTab: React.FC<UnlockTabProps> = (props) => {
                             className="font-mono text-xs"
                         />
                     ) : (
-                        <SecretField ctrl={ctrl} id="secret-key" />
+                        <SecretField ctrl={ctrl} firstTabStop={passwordFirst} />
                     )}
                 </div>
 

@@ -167,7 +167,10 @@ test("creates a vault and manages a credential through lock and unlock", async (
     await expect(
         page.getByRole("button", { name: "Unlock Vault" }),
     ).toBeVisible();
-    await page.getByPlaceholder("Enter your secret key").fill(vaultSecret);
+    await page.getByRole("tab", { name: "Create" }).click();
+    await page.getByRole("tab", { name: "Unlock" }).click();
+    await expect(page.getByPlaceholder("Enter your secret key")).toBeFocused();
+    await page.keyboard.type(vaultSecret);
     await page.getByRole("button", { name: "Unlock Vault" }).click();
     await expect(editedCredentialActions).toBeVisible();
 

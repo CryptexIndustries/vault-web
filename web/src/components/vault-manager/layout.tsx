@@ -98,6 +98,7 @@ const VaultManager: React.FC<{
 }) => {
     const router = useRouter();
     const [activeTab, setActiveTab] = useState("loading");
+    const unlockTabRef = useRef<HTMLButtonElement>(null);
     const [unsavedLinkedVault, setUnsavedLinkedVault] = useState(false);
     const [pendingLeave, setPendingLeave] = useState<
         { tab: string } | { history: true } | null
@@ -307,7 +308,19 @@ const VaultManager: React.FC<{
                     onValueChange={handleTabChange}
                     className="w-full max-w-sm sm:w-96"
                 >
-                    <TabsList className="flex w-full [&>button]:flex-auto">
+                    <TabsList
+                        className="flex w-full [&>button]:flex-auto"
+                        onMouseDown={(event) => {
+                            // Canceling mousedown on the button would also block the tab switch.
+                            if (
+                                activeTab !== "unlock" &&
+                                !unsavedLinkedVault &&
+                                event.target === unlockTabRef.current
+                            ) {
+                                event.preventDefault();
+                            }
+                        }}
+                    >
                         {isLoading ? (
                             <TabsTrigger
                                 value="loading"
@@ -319,6 +332,7 @@ const VaultManager: React.FC<{
                         ) : (
                             <>
                                 <TabsTrigger
+                                    ref={unlockTabRef}
                                     value="unlock"
                                     disabled={!encryptedVaults?.length}
                                 >

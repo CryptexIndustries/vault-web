@@ -7,6 +7,8 @@ Each `web-vX.Y.Z` release and the Web app tab of the changelog page show that ve
 ### Fixed
 
 - Recording or syncing SSH agent history no longer triggers or delays backups to your own S3-compatible bucket. Your next backup still includes that history.
+- You can type your vault password as soon as you switch back to Unlock.
+- If Vivaldi or another browser keeps focus in the address bar when Unlock loads, the vault password field is now the first tab stop on the page.
 
 ## 1.16.0 - 2026-12-27
 

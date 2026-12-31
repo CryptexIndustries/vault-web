@@ -7,7 +7,7 @@
  * Results). Most cases run the real runtime and approver over the fake
  * relay; the transition table at the end uses a fake approver.
  */
-import { afterEach, describe, expect, it } from "@jest/globals";
+import { afterEach, describe, expect, it, jest } from "@jest/globals";
 
 import { uint8ToBase64 } from "../encoding";
 import { Status, type ServerFrame } from "../proto/agent";
@@ -1000,18 +1000,25 @@ describe("pause while saving, and delivery evidence through a lock", () => {
         "finalizes an acknowledged signature as Approved when a lock comes %i microtask(s) after the Result",
         async (hops) => {
             const t = await runtimeOnRelay();
-            const { id } = await waitingRequest(t, 300);
-            intercept(t.relay, "send", (_socket, _frame, pass) => {
-                pass();
-                let later = Promise.resolve();
-                for (let i = 1; i < hops; i++) later = later.then(() => {});
-                void later.then(() => {
-                    t.runtime.setLocking(true);
-                    t.state.unlocked = false;
+            jest.useFakeTimers();
+            try {
+                t.send(300);
+                await jest.advanceTimersByTimeAsync(0);
+                const { id } = t.runtime.pendingRequests()[0]!;
+                intercept(t.relay, "send", (_socket, _frame, pass) => {
+                    pass();
+                    let later = Promise.resolve();
+                    for (let i = 1; i < hops; i++) later = later.then(() => {});
+                    void later.then(() => {
+                        t.runtime.setLocking(true);
+                        t.state.unlocked = false;
+                    });
                 });
-            });
-            await expect(t.runtime.approve(id)).resolves.toBeUndefined();
-            await sleep(350);
+                await expect(t.runtime.approve(id)).resolves.toBeUndefined();
+                await jest.advanceTimersByTimeAsync(350);
+            } finally {
+                jest.useRealTimers();
+            }
             t.state.unlocked = true;
             await t.runtime.onVaultUnlocked();
             expect(t.replies()).toEqual(["signature"]);

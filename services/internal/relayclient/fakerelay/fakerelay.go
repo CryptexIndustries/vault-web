@@ -8,7 +8,6 @@ package fakerelay
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"crypto/rand"
 	"net/http"
 	"net/http/httptest"
@@ -67,11 +66,13 @@ type slot struct {
 }
 
 type conn struct {
-	ws   *websocket.Conn
-	key  []byte
-	role agentpb.Role
-	ctx  context.Context
-	stop context.CancelFunc
+	ws  *websocket.Conn
+	key []byte
+	// signKey is the combined public key the client authenticated with.
+	signKey []byte
+	role    agentpb.Role
+	ctx     context.Context
+	stop    context.CancelFunc
 }
 
 // Start runs a fake relay on a local port until the test ends.
@@ -279,7 +280,8 @@ func (r *Relay) handleConnect(w http.ResponseWriter, req *http.Request) {
 		c.fail(agentpb.Status_STATUS_UNAUTHORIZED, "wrong token")
 		return
 	}
-	c.key = auth.PublicKey
+	c.key = agentproto.RelayID(auth.PublicKey)
+	c.signKey = auth.PublicKey
 	r.mu.Lock()
 	r.auths[string(c.key)]++
 	if r.claimRevoked[string(c.key)] {
@@ -359,7 +361,7 @@ func (r *Relay) handleFrame(c *conn, f *agentpb.ClientFrame) *agentpb.ServerFram
 	case *agentpb.ClientFrame_RegisterAgent:
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		if c.role != agentpb.Role_ROLE_APPROVER || len(fr.RegisterAgent.AgentKey) != ed25519.PublicKeySize || len(fr.RegisterAgent.RevocationKey) != ed25519.PublicKeySize {
+		if c.role != agentpb.Role_ROLE_APPROVER || len(fr.RegisterAgent.AgentKey) != agentproto.RelayIDSize || len(fr.RegisterAgent.RevocationKey) != agentproto.SignPublicKeySize {
 			return result(f.Id, agentpb.Status_STATUS_BAD_REQUEST, "")
 		}
 		if a, exists := r.agents[string(fr.RegisterAgent.AgentKey)]; exists && !bytes.Equal(a, c.key) {
@@ -410,11 +412,12 @@ func (r *Relay) handleFrame(c *conn, f *agentpb.ClientFrame) *agentpb.ServerFram
 		_ = proto.Unmarshal(s.offer, &offer)
 		env := fr.AnswerSlot.Envelope
 		h, err := agentproto.ParseHeader(env)
-		if err != nil || !bytes.Equal(h.Sender, c.key) || !bytes.Equal(h.Recipient, offer.SignPublicKey) ||
-			len(env.PairingMac) != 32 || !agentproto.VerifySignature(env, h) {
+		agentKey := agentproto.RelayID(offer.SignPublicKey)
+		if err != nil || !bytes.Equal(h.Sender, c.key) || !bytes.Equal(h.Recipient, agentKey) ||
+			len(env.PairingMac) != 32 || !agentproto.VerifySignature(env, c.signKey) {
 			return result(f.Id, agentpb.Status_STATUS_BAD_REQUEST, "")
 		}
-		if a, ok := r.agents[string(offer.SignPublicKey)]; !ok || !bytes.Equal(a, c.key) {
+		if a, ok := r.agents[string(agentKey)]; !ok || !bytes.Equal(a, c.key) {
 			return result(f.Id, agentpb.Status_STATUS_BAD_REQUEST, "register the agent first")
 		}
 		delete(r.slots, string(fr.AnswerSlot.SlotId))
@@ -447,7 +450,7 @@ func (r *Relay) handleSend(c *conn, id uint32, env *agentpb.Envelope) *agentpb.S
 		return result(id, agentpb.Status_STATUS_TOO_LARGE, "")
 	}
 	h, err := agentproto.ParseHeader(env)
-	if err != nil || !bytes.Equal(h.Sender, c.key) || !agentproto.VerifySignature(env, h) || len(env.PairingMac) != 0 {
+	if err != nil || !bytes.Equal(h.Sender, c.key) || !agentproto.VerifySignature(env, c.signKey) || len(env.PairingMac) != 0 {
 		return result(id, agentpb.Status_STATUS_BAD_REQUEST, "")
 	}
 	if agentproto.CheckExpiry(h, time.Now()) != nil {

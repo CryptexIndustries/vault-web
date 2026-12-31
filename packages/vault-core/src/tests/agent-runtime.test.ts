@@ -30,7 +30,8 @@ import {
     type RuntimeDeps,
 } from "../agent/runtime";
 import { uint8ToBase64 } from "../encoding";
-import { Approver } from "../agent/approver";
+import { generateAgentIdentity } from "../agent/envelope";
+import { REVOCATION_SEED_SIZE } from "../agent/identity";
 import {
     checkKnownHost,
     knownHostWarnings,
@@ -42,12 +43,13 @@ import {
     webSocketURL,
 } from "../agent/relay-client";
 import {
+    cleanupRelayHarness,
     fakeApprover,
     fakeRuntimeDeps,
     incomingRequest as request,
     KEY,
     loginCheck,
-    sshsig,
+    runtimeOnRelay,
 } from "./helpers/fake-relay";
 
 const KEY_BASE64 = uint8ToBase64(KEY);
@@ -868,10 +870,7 @@ describe("stopping the runtime", () => {
                 createApprover: () => approver,
                 loadIdentity: async () => {
                     await identityLoaded;
-                    return {
-                        signSeed: new Uint8Array(32),
-                        kemSeed: new Uint8Array(32),
-                    };
+                    return generateAgentIdentity();
                 },
                 vault: {
                     hasAgentRecord: () => false,
@@ -928,86 +927,33 @@ describe("stopping the runtime", () => {
 
 describe("expiry with the real approver", () => {
     it("records Expired once and notifies the next request", async () => {
+        const notified: string[] = [];
+        const { runtime, send, outcomes } = await runtimeOnRelay({
+            ui: {
+                isForeground: () => false,
+                openRequest: () => undefined,
+                showNotification: (id) => notified.push(id),
+                cancelNotification: () => undefined,
+            },
+        });
         jest.useFakeTimers();
         try {
-            const history: AgentRequestRecord[] = [];
-            const notified: string[] = [];
-            let approver: Approver | undefined;
-            const runtime = new AgentRuntime(
-                fakeRuntimeDeps({
-                    createApprover: (host) => {
-                        approver = new Approver(host);
-                        // No relay: requests are fed in below.
-                        approver.start = () => undefined;
-                        return approver;
-                    },
-                    vault: {
-                        hasAgentRecord: () => false,
-                        isPaused: () => false,
-                        canSign: () => false,
-                        grantedKey: () => "locked",
-                        appendHistory: async (_agentId, entry) => {
-                            history.push(entry);
-                            return true;
-                        },
-                        appendHistoryEntries: async (_agentId, entries) => {
-                            history.push(...entries);
-                            return true;
-                        },
-                    },
-                    ui: {
-                        isForeground: () => false,
-                        openRequest: () => undefined,
-                        showNotification: (id) => notified.push(id),
-                        cancelNotification: () => undefined,
-                    },
-                }),
-            );
-            await runtime.reload();
-            const agent = {
-                id: "agent-a",
-                peer: {
-                    signPublicKey: new Uint8Array(32),
-                    kemPublicKey: new Uint8Array(1216),
-                },
-                relay: {
-                    kind: "hosted",
-                    url: "https://relay.cryptex-vault.com",
-                },
-                grantedKeys: [KEY],
-            };
-            const sign = request().sign;
-            const now = Date.now();
-            const feed = (fill: number, lifetime: number) =>
-                (
-                    approver as unknown as {
-                        handleSignRequest(...args: unknown[]): void;
-                    }
-                ).handleSignRequest(
-                    agent,
-                    {
-                        messageId: new Uint8Array(16).fill(fill),
-                        expiresAt: now + lifetime,
-                        retain: false,
-                    },
-                    { ...sign, data: sshsig("git") },
-                    now,
-                );
-            feed(1, 1_000);
-            feed(2, 2_000);
+            send(1_000);
+            send(2_000);
+            await jest.advanceTimersByTimeAsync(0);
             expect(runtime.waitingCount()).toBe(2);
             expect(notified).toHaveLength(1);
             await jest.advanceTimersByTimeAsync(1_001);
             expect(runtime.waitingCount()).toBe(1);
-            expect(history.map((entry) => entry.Outcome)).toEqual([
+            expect(outcomes()).toEqual([
                 AgentRequestOutcome.AgentOutcomeExpired,
             ]);
             expect(notified).toHaveLength(2);
             await jest.advanceTimersByTimeAsync(1_000);
-            expect(history).toHaveLength(2);
-            runtime.stop();
+            expect(outcomes()).toHaveLength(2);
         } finally {
             jest.useRealTimers();
+            cleanupRelayHarness();
         }
     });
 });
@@ -1015,7 +961,7 @@ describe("expiry with the real approver", () => {
 /** What a fake approver's accept resolves with. */
 const PAIRED = {
     confirmationCode: "1234-5678",
-    revocationSeed: new Uint8Array(32),
+    revocationSeed: new Uint8Array(REVOCATION_SEED_SIZE),
     keysRevision: 1,
 };
 

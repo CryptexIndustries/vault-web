@@ -25,7 +25,7 @@ type pairing struct {
 func makeOffer(t *testing.T, agent *agentproto.Identity) []byte {
 	t.Helper()
 	offer, err := proto.Marshal(&agentpb.PairingOffer{
-		ProtocolVersion: 1, SignPublicKey: agent.ID(), KemPublicKey: agent.KEMPublicKey(),
+		ProtocolVersion: agentproto.Version, SignPublicKey: agent.Sign.PublicKey(), KemPublicKey: agent.KEMPublicKey(),
 		Hostname: "arch-desktop", Os: "linux", Arch: "amd64", AgentVersion: "0.1.0",
 	})
 	if err != nil {
@@ -76,7 +76,7 @@ func answerFrame(slotID []byte, env *agentpb.Envelope) *agentpb.ClientFrame {
 func (h *harness) accept(approver *agentproto.Identity, p *pairing) *agentpb.Envelope {
 	h.t.Helper()
 	env, err := agentproto.Seal(approver, peerOf(p.agent), &agentpb.Message{Body: &agentpb.Message_PairingAccept{PairingAccept: &agentpb.PairingAccept{
-		ApproverSignPublicKey: approver.ID(), ApproverKemPublicKey: approver.KEMPublicKey(),
+		ApproverSignPublicKey: approver.Sign.PublicKey(), ApproverKemPublicKey: approver.KEMPublicKey(),
 		ApproverName: "Pixel 8", AgentName: "workstation",
 	}}}, agentproto.SealOptions{
 		ExpiresAt: h.clock.now().Add(time.Minute),
@@ -151,7 +151,7 @@ func TestPairingLifecycle(t *testing.T) {
 	got, pinned, err := agentproto.OpenPairingAccept(p.agent, agentproto.PairingBinding{
 		Secret: p.secret, OfferHash: agentproto.OfferHash(p.offer),
 	}, answer.Envelope, h.clock.now())
-	if err != nil || got.AgentName != "workstation" || !bytes.Equal(pinned.SignPublicKey, approver.ID()) {
+	if err != nil || got.AgentName != "workstation" || !bytes.Equal(pinned.SignPublicKey, approver.Sign.PublicKey()) {
 		t.Fatalf("open accept: %v %v", got, err)
 	}
 	p.c.expectClosed()
@@ -217,7 +217,7 @@ func TestPairingSocketRules(t *testing.T) {
 	agent := newIdentity(t)
 	good := makeOffer(t, agent)
 	offerWith := func(mutate func(*agentpb.PairingOffer)) []byte {
-		o := &agentpb.PairingOffer{ProtocolVersion: 1, SignPublicKey: agent.ID(), KemPublicKey: agent.KEMPublicKey()}
+		o := &agentpb.PairingOffer{ProtocolVersion: agentproto.Version, SignPublicKey: agent.Sign.PublicKey(), KemPublicKey: agent.KEMPublicKey()}
 		mutate(o)
 		raw, _ := proto.Marshal(o)
 		return raw
@@ -231,7 +231,7 @@ func TestPairingSocketRules(t *testing.T) {
 			o.Hostname = strings.Repeat("x", agentproto.MaxOfferSize)
 		})), agentpb.Status_STATUS_TOO_LARGE},
 		{"not an offer", openSlotFrame([]byte{0xff, 0xff}), agentpb.Status_STATUS_BAD_REQUEST},
-		{"wrong version", openSlotFrame(offerWith(func(o *agentpb.PairingOffer) { o.ProtocolVersion = 2 })), agentpb.Status_STATUS_BAD_REQUEST},
+		{"wrong version", openSlotFrame(offerWith(func(o *agentpb.PairingOffer) { o.ProtocolVersion = agentproto.Version + 1 })), agentpb.Status_STATUS_BAD_REQUEST},
 		{"short KEM key", openSlotFrame(offerWith(func(o *agentpb.PairingOffer) { o.KemPublicKey = o.KemPublicKey[:32] })), agentpb.Status_STATUS_BAD_REQUEST},
 		{"short sign key", openSlotFrame(offerWith(func(o *agentpb.PairingOffer) { o.SignPublicKey = o.SignPublicKey[:16] })), agentpb.Status_STATUS_BAD_REQUEST},
 		{"Send", sendFrame(nil), agentpb.Status_STATUS_BAD_REQUEST},

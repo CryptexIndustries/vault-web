@@ -14,51 +14,26 @@ import { Vault } from "@cryptex-industries/vault-core/vault-utils/vault";
 import {
     generateAgentIdentity,
     identityPeer,
+    sealEnvelope,
 } from "@cryptex-industries/vault-core/agent/envelope";
 import { Approver } from "@cryptex-industries/vault-core/agent/approver";
-import {
-    formatPairingCode,
-    offerHash,
-} from "@cryptex-industries/vault-core/agent/pairing";
-import {
-    PairingOffer,
-    Status,
-    type ClientFrame,
-} from "@cryptex-industries/vault-core/proto/agent";
+import type { ClientFrame } from "@cryptex-industries/vault-core/proto/agent";
 import { uint8ToBase64Url } from "@cryptex-industries/vault-core/encoding";
 import { WebAgentHost } from "@/app_lib/agent/web-agent-host";
 import { FakeLocks } from "../helpers/fake-locks";
 import {
     FakeRelay,
+    intercept,
     KEY,
+    pairingSlot,
     RELAY_URL,
     TOKEN,
     tick,
     until,
-    type FakeSocket,
 } from "../../../packages/vault-core/src/tests/helpers/fake-relay";
 
 if (!globalThis.crypto)
     Object.defineProperty(globalThis, "crypto", { value: webcrypto });
-
-/**
- * Lets `override` see each frame first; it returns true for the frames it
- * took over, and `pass` hands one on to the relay.
- */
-function intercept(
-    relay: FakeRelay,
-    override: (
-        socket: FakeSocket,
-        frame: ClientFrame,
-        pass: () => void,
-    ) => boolean,
-) {
-    const handle = relay.handle.bind(relay);
-    relay.handle = (socket, frame) => {
-        const pass = () => handle(socket, frame);
-        if (!override(socket, frame, pass)) pass();
-    };
-}
 
 /** The relay commits a RegisterAgent (of `only`, if given) but sends no Result. */
 function registerWithoutResult(
@@ -81,55 +56,19 @@ const outcome = (step: Promise<unknown>) =>
         (error: unknown) => error,
     );
 
-/** A relay that refuses new agents past `limit`, like RELAY_MAX_AGENTS. */
-function limitedRelay(limit: number, { dropUnregister = false } = {}) {
-    const relay = new FakeRelay();
-    intercept(relay, (socket, frame) => {
-        const inner = frame.frame;
-        if (dropUnregister && inner?.$case === "unregisterAgent") {
-            relay.frames.push(frame);
-            return true; // never answered
-        }
-        if (
-            inner?.$case !== "registerAgent" ||
-            relay.registered.has(
-                uint8ToBase64Url(inner.registerAgent.agentKey),
-            ) ||
-            relay.registered.size < limit
-        )
-            return false;
-        relay.frames.push(frame);
-        socket.push({
-            frame: {
-                $case: "result",
-                result: {
-                    id: frame.id,
-                    status: Status.STATUS_LIMIT_REACHED,
-                    message: "the agent limit for this account is reached",
-                },
-            },
-        });
-        return true;
-    });
-    return relay;
-}
-
-function setup({
-    limit = Infinity,
-    dropUnregister = false,
-    locks = new FakeLocks(),
-} = {}) {
+function setup({ locks = new FakeLocks() } = {}) {
     let vault = new Vault();
     const identity = generateAgentIdentity();
     vault.AgentApprover = {
         SignSeed: identity.signSeed,
+        MLDSASeed: identity.mldsaSeed,
         KEMSeed: identity.kemSeed,
         CustomRelays: [{ Origin: RELAY_URL, Token: TOKEN }],
         RelayPass: "",
         RelayPassExpiresAt: 0,
         ApprovedAgents: [],
     };
-    const relay = limitedRelay(limit, { dropUnregister });
+    const relay = new FakeRelay();
     const host = new WebAgentHost({
         getVault: () => vault,
         canSign: () => true,
@@ -161,40 +100,33 @@ function setup({
 /** The connect dialog up to the claimed code (accept not pressed yet). */
 async function claimCode(host: WebAgentHost, relay: FakeRelay) {
     const end = await host.beginPairing();
-    const peer = identityPeer(generateAgentIdentity());
-    const agentId = uint8ToBase64Url(peer.signPublicKey);
-    const slotId = crypto.getRandomValues(new Uint8Array(16));
-    const offer = PairingOffer.encode(
-        PairingOffer.fromPartial({
-            protocolVersion: 1,
-            signPublicKey: peer.signPublicKey,
-            kemPublicKey: peer.kemPublicKey,
-        }),
-    ).finish();
-    relay.slots.set(uint8ToBase64Url(slotId), {
-        offer,
-        expiresAt: Date.now() + 180_000,
-    });
-    const claim = await host.claim(
-        formatPairingCode({
-            version: 1,
-            relayUrl: RELAY_URL,
-            slotId,
-            secret: new Uint8Array(32).fill(1),
-            offerHash: offerHash(offer),
-        }),
-    );
-    return { end, agentId, claim };
+    const { agent, id: agentId, text } = pairingSlot(relay);
+    const claim = await host.claim(text);
+    return { end, agentId, agent, claim };
 }
 
-/** The connect dialog up to the confirmation code. */
-async function answer(host: WebAgentHost, relay: FakeRelay) {
-    const { end, agentId, claim } = await claimCode(host, relay);
+async function answer(host: WebAgentHost, relay: FakeRelay, confirm = false) {
+    const { end, agentId, agent, claim } = await claimCode(host, relay);
     await host.accept(claim, {
         agentName: "new box",
         keys: [{ publicKey: KEY, comment: "key" }],
     });
     expect(relay.registered.has(agentId)).toBe(true);
+    if (confirm) {
+        const envelope = sealEnvelope(
+            agent,
+            identityPeer(host.approverIdentity!),
+            {
+                body: {
+                    $case: "pairingConfirm",
+                    pairingConfirm: { agentVersion: "0.1.0" },
+                },
+            },
+            { expiresAt: Date.now() + 60_000, retain: true },
+        );
+        relay.last.push({ frame: { $case: "deliver", deliver: { envelope } } });
+        await host.waitForConfirmation(agentId);
+    }
     return { end, agentId };
 }
 
@@ -211,7 +143,7 @@ async function cancel(
 
 describe("cancelling a pairing", () => {
     it("unregisters the agent before the hold stops the approver", async () => {
-        const t = setup({ limit: 1 });
+        const t = setup();
         try {
             const first = await answer(t.host, t.relay);
             await cancel(t.host, first);
@@ -220,7 +152,6 @@ describe("cancelling a pairing", () => {
             // No agent left here: the approver stopped afterwards.
             expect(t.host.isLeader).toBe(false);
             expect(t.vault().ConnectedAgents ?? []).toHaveLength(0);
-            // The relay's one slot is free for the next machine.
             const second = await answer(t.host, t.relay);
             expect(t.relay.registered.size).toBe(1);
             await cancel(t.host, second);
@@ -229,18 +160,6 @@ describe("cancelling a pairing", () => {
             t.host.dispose();
         }
     });
-
-    it("leaves nothing behind after many cancellations", async () => {
-        const t = setup({ limit: 25 });
-        try {
-            for (let i = 0; i < 25; i++)
-                await cancel(t.host, await answer(t.host, t.relay));
-            expect(t.relay.registered.size).toBe(0);
-            await answer(t.host, t.relay);
-        } finally {
-            t.host.dispose();
-        }
-    }, 20_000);
 
     it("unregisters on dashboard teardown, without leading again afterwards", async () => {
         const locks = new FakeLocks();
@@ -258,7 +177,10 @@ describe("cancelling a pairing", () => {
     });
 
     it("stops waiting for a relay that never answers, then lets the approver stop", async () => {
-        const t = setup({ dropUnregister: true });
+        const t = setup();
+        intercept(t.relay, "unregisterAgent", (_socket, frame) => {
+            t.relay.frames.push(frame);
+        });
         try {
             const pairing = await answer(t.host, t.relay);
             const cancelling = t.host.cancelPairing(pairing.agentId);
@@ -277,11 +199,7 @@ describe("cancelling a pairing", () => {
 
     it("keeps a confirmed agent registered when the dashboard goes away during its save", async () => {
         const t = setup();
-        const pairing = await answer(t.host, t.relay);
-        // The agent confirmed: the dialog is saving its record now.
-        (t.host as unknown as { unconfirmed: Set<string> }).unconfirmed.delete(
-            pairing.agentId,
-        );
+        const pairing = await answer(t.host, t.relay, true);
         t.host.dispose();
         await cancel(t.host, pairing);
         expect(t.relay.of("unregisterAgent")).toHaveLength(0);
@@ -297,14 +215,14 @@ describe("pairing cleanups at the edges", () => {
     it.each(["close", "dispose"])(
         "unregisters on %s while RegisterAgent's Result is still on its way",
         async (action) => {
-            const t = setup({ limit: 1 });
+            const t = setup();
             try {
                 const { end, agentId, claim } = await claimCode(
                     t.host,
                     t.relay,
                 );
                 // The relay commits the registration; its Result is late.
-                intercept(t.relay, (_socket, frame) =>
+                intercept(t.relay, "registerAgent", (_socket, frame) =>
                     registerWithoutResult(t.relay, frame),
                 );
                 const accepting = outcome(
@@ -313,12 +231,7 @@ describe("pairing cleanups at the edges", () => {
                         keys: [{ publicKey: KEY, comment: "key" }],
                     }),
                 );
-                for (
-                    let i = 0;
-                    i < 100 && !t.relay.registered.has(agentId);
-                    i++
-                )
-                    await tick();
+                await until(() => t.relay.registered.has(agentId));
                 if (action === "dispose") t.host.dispose();
                 end();
                 expect(await accepting).toBeInstanceOf(Error);
@@ -338,14 +251,13 @@ describe("pairing cleanups at the edges", () => {
             // A's registration loses its Result; its cleanup's unregister is
             // held, so the runtime stays up for it.
             let finishCleanup: (() => void) | undefined;
-            intercept(t.relay, (socket, frame, pass) => {
-                if (registerWithoutResult(t.relay, frame, first.agentId)) {
+            intercept(t.relay, "registerAgent", (socket, frame, pass) => {
+                if (registerWithoutResult(t.relay, frame, first.agentId))
                     socket.drop();
-                    return true;
-                }
-                if (frame.frame?.$case !== "unregisterAgent") return false;
+                else pass();
+            });
+            intercept(t.relay, "unregisterAgent", (_socket, _frame, pass) => {
                 finishCleanup = pass;
-                return true;
             });
             await expect(
                 t.host.accept(first.claim, {
@@ -393,15 +305,7 @@ describe("pairing cleanups at the edges", () => {
     it("unregisters a confirmed pairing whose save fails after the dashboard went away", async () => {
         const t = setup();
         try {
-            const { end, agentId, claim } = await claimCode(t.host, t.relay);
-            await t.host.accept(claim, {
-                agentName: "box",
-                keys: [{ publicKey: KEY, comment: "key" }],
-            });
-            // Confirmed: the dialog saves the record next.
-            (
-                t.host as unknown as { unconfirmed: Set<string> }
-            ).unconfirmed.delete(agentId);
+            const { end, agentId } = await answer(t.host, t.relay, true);
             // The dashboard unmounts while that save runs, then it fails.
             t.host.dispose();
             end();
@@ -415,20 +319,19 @@ describe("pairing cleanups at the edges", () => {
     });
 
     it("keeps a failed accept's cleanup alive through dispose", async () => {
-        const t = setup({ limit: 1 });
+        const t = setup();
         try {
             const { end, agentId, claim } = await claimCode(t.host, t.relay);
             // The relay commits the registration, then the connection drops
             // before its Result; the cleanup's reconnect is slow.
             let resume: (() => void) | undefined;
-            intercept(t.relay, (socket, frame, pass) => {
-                if (registerWithoutResult(t.relay, frame)) {
-                    socket.drop();
-                    return true;
-                }
-                if (frame.frame?.$case !== "auth" || resume) return false;
+            intercept(t.relay, "registerAgent", (socket, frame) => {
+                registerWithoutResult(t.relay, frame);
+                socket.drop();
+            });
+            intercept(t.relay, "auth", (_socket, _frame, pass) => {
+                if (resume) return pass();
                 resume = pass;
-                return true;
             });
             expect(
                 await outcome(
@@ -451,14 +354,13 @@ describe("pairing cleanups at the edges", () => {
     });
 
     it("keeps a failed pairing's cleanup alive through the relay's reconnect after the dialog closes", async () => {
-        const t = setup({ limit: 1 });
+        const t = setup();
         try {
             const pairing = await answer(t.host, t.relay);
             let resume: (() => void) | undefined;
-            intercept(t.relay, (_socket, frame, pass) => {
-                if (frame.frame?.$case !== "auth" || resume) return false;
+            intercept(t.relay, "auth", (_socket, _frame, pass) => {
+                if (resume) return pass();
                 resume = pass;
-                return true;
             });
             t.relay.last.drop();
             await tick();

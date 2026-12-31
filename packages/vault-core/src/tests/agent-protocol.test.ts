@@ -11,8 +11,8 @@ Object.defineProperty(globalThis, "crypto", {
     writable: true,
 });
 
-import { ed25519 } from "@noble/curves/ed25519.js";
 import { sha256 } from "@noble/hashes/sha2.js";
+import { concatBytes } from "@noble/hashes/utils.js";
 import { base64ToUint8, uint8ToBase64 } from "../encoding";
 import {
     Envelope,
@@ -30,6 +30,7 @@ import {
     identityPeer,
     InvalidEnvelopeError,
     openEnvelope,
+    PROTOCOL_VERSION,
     sealEnvelope,
     sealPairingAccept,
     type AgentIdentity,
@@ -41,10 +42,13 @@ import {
     parsePairingCode,
     parsePairingOffer,
     confirmationCode,
+    relayAuthInput,
     revokeInput,
     signRelayAuth,
     signRevoke,
 } from "../agent/pairing";
+import { revocationPublicKey } from "../agent/relay-client";
+import { hybridSign, hybridVerify, signPublicKey } from "../agent/sign";
 
 // Cross-language vectors shared with services/internal/agentproto. Go writes
 // go-vectors.json, this suite writes ts-vectors.json, and both suites check
@@ -55,7 +59,7 @@ const TESTDATA = join(
     "../../../../services/internal/agentproto/testdata",
 );
 
-type Seeds = { signSeed: string; kemSeed: string };
+type Seeds = { signSeed: string; mldsaSeed: string; kemSeed: string };
 type VectorEnvelope = {
     name: string;
     from: "agent" | "approver";
@@ -77,7 +81,8 @@ type VectorFile = {
     revoke: string;
 };
 
-// Same inputs as the Go generator, so deterministic outputs match exactly.
+// Both generators use the same inputs. Verify randomized signatures
+// instead of comparing their bytes.
 const NOW = 1_800_000_000_000;
 const seed = (label: string) =>
     sha256(new TextEncoder().encode(`cryptex-agent vectors ${label}`));
@@ -86,13 +91,23 @@ const bytes = base64ToUint8;
 const text = (value: string) => new TextEncoder().encode(value);
 
 function identity(seeds: Seeds): AgentIdentity {
-    return { signSeed: bytes(seeds.signSeed), kemSeed: bytes(seeds.kemSeed) };
+    return {
+        signSeed: bytes(seeds.signSeed),
+        mldsaSeed: bytes(seeds.mldsaSeed),
+        kemSeed: bytes(seeds.kemSeed),
+    };
 }
+
+const seedsOf = (name: string): AgentIdentity => ({
+    signSeed: seed(`${name} sign`),
+    mldsaSeed: seed(`${name} mldsa`),
+    kemSeed: seed(`${name} kem`),
+});
 
 function vectorOffer(agent: AgentIdentity): PairingOffer {
     const peer = identityPeer(agent);
     return {
-        protocolVersion: 1,
+        protocolVersion: PROTOCOL_VERSION,
         signPublicKey: peer.signPublicKey,
         kemPublicKey: peer.kemPublicKey,
         hostname: "arch-desktop",
@@ -103,19 +118,16 @@ function vectorOffer(agent: AgentIdentity): PairingOffer {
 }
 
 function generateTsVectors(): VectorFile {
-    const agentSeeds = {
-        signSeed: b64(seed("agent sign")),
-        kemSeed: b64(seed("agent kem")),
-    };
-    const approverSeeds = {
-        signSeed: b64(seed("approver sign")),
-        kemSeed: b64(seed("approver kem")),
-    };
-    const agent = identity(agentSeeds);
-    const approver = identity(approverSeeds);
+    const encodeSeeds = (seeds: AgentIdentity): Seeds => ({
+        signSeed: b64(seeds.signSeed),
+        mldsaSeed: b64(seeds.mldsaSeed),
+        kemSeed: b64(seeds.kemSeed),
+    });
+    const agent = seedsOf("agent");
+    const approver = seedsOf("approver");
     const offer = PairingOffer.encode(vectorOffer(agent)).finish();
     const code: PairingCode = {
-        version: 1,
+        version: PROTOCOL_VERSION,
         relayUrl: "https://relay.cryptex-vault.com",
         slotId: seed("slot").slice(0, 16),
         secret: seed("pairing secret"),
@@ -262,11 +274,15 @@ function generateTsVectors(): VectorFile {
 
     const origin = "https://relay.cryptex-vault.com";
     const nonce = seed("nonce");
+    const revocationSeed = concatBytes(
+        seed("revocation"),
+        seed("revocation mldsa"),
+    );
     return {
         now: NOW,
-        agent: agentSeeds,
-        approver: approverSeeds,
-        revocationSeed: b64(seed("revocation")),
+        agent: encodeSeeds(agent),
+        approver: encodeSeeds(approver),
+        revocationSeed: b64(revocationSeed),
         envelopes,
         pairingCode: {
             text: formatPairingCode(code),
@@ -285,7 +301,7 @@ function generateTsVectors(): VectorFile {
         },
         revoke: b64(
             RevokeRequest.encode(
-                signRevoke(seed("revocation"), origin, identityId(agent), NOW),
+                signRevoke(revocationSeed, origin, identityId(agent), NOW),
             ).finish(),
         ),
     };
@@ -344,28 +360,26 @@ describe.each(["go-vectors.json", "ts-vectors.json"])(
             ).toBe(f.confirmationCode);
         });
 
-        it("produces the same relay auth and revoke signatures", () => {
+        it("verifies the relay auth and revoke signatures", () => {
             expect(
-                b64(signRelayAuth(agent, f.auth.origin, bytes(f.auth.nonce))),
-            ).toBe(f.auth.signature);
-            const revoke = RevokeRequest.decode(bytes(f.revoke));
-            expect(revoke).toEqual(
-                signRevoke(
-                    bytes(f.revocationSeed),
-                    f.auth.origin,
-                    identityId(agent),
-                    f.now,
+                hybridVerify(
+                    signPublicKey(agent),
+                    relayAuthInput(f.auth.origin, bytes(f.auth.nonce)),
+                    bytes(f.auth.signature),
                 ),
-            );
+            ).toBe(true);
+            const revoke = RevokeRequest.decode(bytes(f.revoke));
+            expect(revoke.agentKey).toEqual(identityId(agent));
+            expect(revoke.issuedAt).toBe(f.now);
             expect(
-                ed25519.verify(
-                    revoke.signature,
+                hybridVerify(
+                    revocationPublicKey(bytes(f.revocationSeed)),
                     revokeInput(
                         f.auth.origin,
                         revoke.agentKey,
                         revoke.issuedAt,
                     ),
-                    ed25519.getPublicKey(bytes(f.revocationSeed)),
+                    revoke.signature,
                 ),
             ).toBe(true);
         });
@@ -373,11 +387,8 @@ describe.each(["go-vectors.json", "ts-vectors.json"])(
 );
 
 describe("agent envelopes", () => {
-    const agent = { signSeed: seed("agent sign"), kemSeed: seed("agent kem") };
-    const approver = {
-        signSeed: seed("approver sign"),
-        kemSeed: seed("approver kem"),
-    };
+    const agent = seedsOf("agent");
+    const approver = seedsOf("approver");
     const message: Message = {
         body: {
             $case: "pairingConfirm",
@@ -392,15 +403,16 @@ describe("agent envelopes", () => {
         openEnvelope(approver, identityPeer(agent), envelope, now);
 
     it("refuses tampered parts", () => {
-        for (const part of [
-            "header",
-            "encapsulatedKey",
-            "ciphertext",
-            "signature",
+        const envelope = sealed();
+        for (const [part, index] of [
+            ["header", envelope.header.length - 1],
+            ["encapsulatedKey", 0],
+            ["ciphertext", 0],
+            ["signature", 0], // Ed25519
+            ["signature", envelope.signature.length - 1], // ML-DSA-65
         ] as const) {
-            const envelope = sealed();
             const tampered = envelope[part].slice();
-            tampered[tampered.length - 1]! ^= 1;
+            tampered[index]! ^= 1;
             expect(() => open({ ...envelope, [part]: tampered })).toThrow(
                 InvalidEnvelopeError,
             );
@@ -408,10 +420,7 @@ describe("agent envelopes", () => {
     });
 
     it("refuses envelopes from anyone but the pinned peer", () => {
-        const stranger = {
-            signSeed: seed("stranger sign"),
-            kemSeed: seed("stranger kem"),
-        };
+        const stranger = seedsOf("stranger");
         const envelope = sealEnvelope(
             stranger,
             identityPeer(approver),
@@ -451,7 +460,7 @@ describe("agent envelopes", () => {
             identityPeer(agent),
             { secret: seed("secret"), offerHash: seed("offer") },
             {
-                approverSignPublicKey: identityId(approver),
+                approverSignPublicKey: signPublicKey(approver),
                 approverKemPublicKey: identityPeer(approver).kemPublicKey,
                 approverName: "",
                 agentName: "",
@@ -486,10 +495,7 @@ describe("agent envelopes", () => {
                 expiresAt: header.expiresAt + 1,
             }).finish(),
         };
-        changed.signature = ed25519.sign(
-            envelopeSigningInput(changed),
-            agent.signSeed,
-        );
+        changed.signature = hybridSign(agent, envelopeSigningInput(changed));
         expect(() => open(changed)).toThrow(InvalidEnvelopeError);
     });
 });

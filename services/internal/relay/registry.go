@@ -1,10 +1,10 @@
 package relay
 
 import (
-	"crypto/ed25519"
 	"time"
 
 	"github.com/CryptexIndustries/vault-web/services/internal/agentpb"
+	"github.com/CryptexIndustries/vault-web/services/internal/agentproto"
 )
 
 const passExpiredMessage = "the approving device's relay pass expired; open Cryptex Vault on it"
@@ -43,8 +43,8 @@ func (s *Server) addApproverLocked(row approverRow) *approver {
 
 func (s *Server) registerAgent(p *peer, req *agentpb.RegisterAgent) *refusal {
 	agentKey, revocationKey := req.GetAgentKey(), req.GetRevocationKey()
-	if len(agentKey) != ed25519.PublicKeySize || len(revocationKey) != ed25519.PublicKeySize {
-		return refuse(agentpb.Status_STATUS_BAD_REQUEST, "agent and revocation keys must be 32 bytes")
+	if len(agentKey) != agentproto.RelayIDSize || len(revocationKey) != agentproto.SignPublicKeySize {
+		return refuse(agentpb.Status_STATUS_BAD_REQUEST, "invalid agent or revocation key size")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

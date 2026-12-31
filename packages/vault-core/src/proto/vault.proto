@@ -189,11 +189,13 @@ message BackupDestination {
 // items. Synced so every linked device lists the agent and can revoke it;
 // only the approver answers its requests. See agent.proto for the protocol.
 message ConnectedAgent {
-    // Unpadded base64url of AgentSignPublicKey.
+    // Unpadded base64url of the relay ID of AgentSignPublicKey (see
+    // agent.proto).
     string ID = 1;
     // Chosen by the user when pairing.
     string Name = 2;
-    // The agent's Ed25519 relay key and X-Wing encryption key.
+    // The agent's combined Ed25519 and ML-DSA-65 signing key and its X-Wing
+    // encryption key.
     bytes AgentSignPublicKey = 3;
     bytes AgentKEMPublicKey = 4;
     // From the pairing offer; reported by the machine, so unverified.
@@ -201,13 +203,13 @@ message ConnectedAgent {
     string OS = 6;
     string Arch = 7;
     string AgentVersion = 8;
-    // The approving device's relay keys and name. A device recognizes
-    // itself as the approver by its own relay key.
+    // The approving device's keys and name. A device recognizes itself as
+    // the approver by its own signing key.
     bytes ApproverSignPublicKey = 9;
     bytes ApproverKEMPublicKey = 10;
     string ApproverName = 11;
-    // Ed25519 seed of the key registered for POST /v1/revoke, so any linked
-    // device can revoke the agent.
+    // Seeds of the key registered for POST /v1/revoke, so any linked device
+    // can revoke the agent: the Ed25519 seed, then the ML-DSA-65 seed.
     bytes RevocationSeed = 12;
     // Relay URL, such as "https://relay.example.com" or, behind a path,
     // "https://example.com/relay"; empty for the hosted relay (Online
@@ -285,19 +287,21 @@ message AgentRequestRecord {
 // Device-local state of this device's approver (the web dashboard keeps it
 // in the vault; Android keeps it in secure storage instead).
 message AgentApproverSettings {
-    // Seeds of the approver identity: Ed25519 relay key and X-Wing
-    // encryption key, 32 bytes each. Agents pin their public halves.
+    // Seeds of the approver identity, 32 bytes each: Ed25519 (SignSeed) and
+    // ML-DSA-65 (MLDSASeed) for signing, X-Wing (KEMSeed) for encryption.
+    // Agents pin their public halves.
     bytes SignSeed = 1;
     bytes KEMSeed = 2;
     // Self-hosted relays (token mode) this device uses.
     repeated AgentRelaySettings CustomRelays = 3;
-    // The hosted relay pass last issued for SignSeed's public key.
+    // The hosted relay pass last issued for this identity's relay ID.
     string RelayPass = 4;
     int64 RelayPassExpiresAt = 5;
     // Agents this device paired and the keys it last sent each one. The
     // approver serves only these, and only keys both here and in the synced
     // record, so a synced record alone can't add an agent or a grant.
     repeated AgentLocalApproval ApprovedAgents = 6;
+    bytes MLDSASeed = 7;
 }
 
 message AgentLocalApproval {

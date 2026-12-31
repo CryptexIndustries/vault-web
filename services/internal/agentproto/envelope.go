@@ -7,7 +7,6 @@ package agentproto
 
 import (
 	"bytes"
-	"crypto/ed25519"
 	"crypto/hkdf"
 	"crypto/hmac"
 	"crypto/hpke"
@@ -25,7 +24,7 @@ import (
 const (
 	// Version is the protocol version in EnvelopeHeader, PairingCode,
 	// PairingOffer and Challenge.
-	Version = 1
+	Version = 2
 
 	MessageIDSize = 16
 	SecretSize    = 32
@@ -63,51 +62,53 @@ func kem() hpke.KEM { return hpke.MLKEM768X25519() }
 func kdf() hpke.KDF   { return hpke.HKDFSHA256() }
 func aead() hpke.AEAD { return hpke.ChaCha20Poly1305() }
 
-// Identity is one side's long-term keys: Ed25519 for signing and the relay
-// ID, X-Wing for receiving envelopes.
+// Identity holds a client's hybrid signing key and X-Wing decryption key.
 type Identity struct {
-	Sign ed25519.PrivateKey
+	Sign *SigningKey
 	KEM  hpke.PrivateKey
 }
 
 // NewIdentity returns fresh random keys.
 func NewIdentity() (*Identity, error) {
-	signSeed := make([]byte, ed25519.SeedSize)
-	kemSeed := make([]byte, KEMSeedSize)
-	rand.Read(signSeed)
-	rand.Read(kemSeed)
-	return IdentityFromSeeds(signSeed, kemSeed)
+	kemKey, err := kem().GenerateKey()
+	if err != nil {
+		return nil, err
+	}
+	return &Identity{Sign: NewSigningKey(), KEM: kemKey}, nil
 }
 
-// IdentityFromSeeds rebuilds keys from a 32-byte Ed25519 seed and a 32-byte
-// X-Wing seed, the form they are stored in.
-func IdentityFromSeeds(signSeed, kemSeed []byte) (*Identity, error) {
-	if len(signSeed) != ed25519.SeedSize || len(kemSeed) != KEMSeedSize {
+// IdentityFromSeeds restores the Ed25519, ML-DSA-65 and X-Wing keys from storage.
+func IdentityFromSeeds(signSeed, mldsaSeed, kemSeed []byte) (*Identity, error) {
+	sign, err := SigningKeyFromSeeds(signSeed, mldsaSeed)
+	if err != nil {
+		return nil, err
+	}
+	if len(kemSeed) != KEMSeedSize {
 		return nil, errors.New("identity seeds must be 32 bytes each")
 	}
 	kemKey, err := kem().NewPrivateKey(kemSeed)
 	if err != nil {
 		return nil, err
 	}
-	return &Identity{Sign: ed25519.NewKeyFromSeed(signSeed), KEM: kemKey}, nil
+	return &Identity{Sign: sign, KEM: kemKey}, nil
 }
 
-// ID is the Ed25519 public key, which identifies the client on the relay.
-func (id *Identity) ID() []byte { return []byte(id.Sign.Public().(ed25519.PublicKey)) }
+// ID is the client's 32-byte relay ID.
+func (id *Identity) ID() []byte { return RelayID(id.Sign.PublicKey()) }
 
 // KEMPublicKey is the serialized X-Wing public key.
 func (id *Identity) KEMPublicKey() []byte { return id.KEM.PublicKey().Bytes() }
 
-// Seeds returns the Ed25519 and X-Wing seeds for storage.
-func (id *Identity) Seeds() (signSeed, kemSeed []byte, err error) {
+// Seeds returns the Ed25519, ML-DSA-65 and X-Wing seeds for storage.
+func (id *Identity) Seeds() (signSeed, mldsaSeed, kemSeed []byte, err error) {
 	kemSeed, err = id.KEM.Bytes()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	return id.Sign.Seed(), kemSeed, nil
+	return id.Sign.ed.Seed(), id.Sign.pq.Seed(), kemSeed, nil
 }
 
-// Peer is the other side as pinned at pairing.
+// Peer holds the signing and encryption keys pinned at pairing.
 type Peer struct {
 	SignPublicKey []byte
 	KEMPublicKey  []byte
@@ -140,7 +141,7 @@ func Seal(from *Identity, to Peer, msg *agentpb.Message, opts SealOptions) (*age
 	header, err := proto.MarshalOptions{Deterministic: true}.Marshal(&agentpb.EnvelopeHeader{
 		Version:   Version,
 		Sender:    from.ID(),
-		Recipient: to.SignPublicKey,
+		Recipient: RelayID(to.SignPublicKey),
 		MessageId: messageID,
 		InReplyTo: opts.InReplyTo,
 		ExpiresAt: opts.ExpiresAt.UnixMilli(),
@@ -167,7 +168,7 @@ func Seal(from *Identity, to Peer, msg *agentpb.Message, opts SealOptions) (*age
 	}
 	env := &agentpb.Envelope{Header: header, EncapsulatedKey: enc, Ciphertext: ciphertext}
 	input := SigningInput(env)
-	env.Signature = ed25519.Sign(from.Sign, input)
+	env.Signature = from.Sign.Sign(input)
 	if opts.Pairing != nil {
 		env.PairingMac = pairingTag(opts.Pairing, input)
 	}
@@ -182,8 +183,8 @@ func ParseHeader(env *agentpb.Envelope) (*agentpb.EnvelopeHeader, error) {
 		return nil, ErrInvalidEnvelope
 	}
 	if h.Version != Version ||
-		len(h.Sender) != ed25519.PublicKeySize ||
-		len(h.Recipient) != ed25519.PublicKeySize ||
+		len(h.Sender) != RelayIDSize ||
+		len(h.Recipient) != RelayIDSize ||
 		len(h.MessageId) != MessageIDSize ||
 		(len(h.InReplyTo) != 0 && len(h.InReplyTo) != MessageIDSize) ||
 		h.ExpiresAt <= 0 {
@@ -192,11 +193,10 @@ func ParseHeader(env *agentpb.Envelope) (*agentpb.EnvelopeHeader, error) {
 	return &h, nil
 }
 
-// VerifySignature checks the sender's signature against the header's sender
-// key. It says nothing about whether that sender is trusted.
-func VerifySignature(env *agentpb.Envelope, h *agentpb.EnvelopeHeader) bool {
-	return len(env.GetSignature()) == ed25519.SignatureSize &&
-		ed25519.Verify(h.Sender, SigningInput(env), env.GetSignature())
+// VerifySignature checks both signatures. The caller must match the key's
+// relay ID to the sender in the header and decide whether to trust it.
+func VerifySignature(env *agentpb.Envelope, senderKey []byte) bool {
+	return verify(senderKey, SigningInput(env), env.GetSignature())
 }
 
 // CheckExpiry refuses envelopes past their deadline or with a deadline
@@ -229,10 +229,10 @@ func Open(to *Identity, from Peer, env *agentpb.Envelope, now time.Time) (*Opene
 	if err != nil {
 		return nil, err
 	}
-	if !bytes.Equal(h.Sender, from.SignPublicKey) || !bytes.Equal(h.Recipient, to.ID()) {
+	if !bytes.Equal(h.Sender, RelayID(from.SignPublicKey)) || !bytes.Equal(h.Recipient, to.ID()) {
 		return nil, ErrInvalidEnvelope
 	}
-	if len(env.GetPairingMac()) != 0 || !VerifySignature(env, h) {
+	if len(env.GetPairingMac()) != 0 || !VerifySignature(env, from.SignPublicKey) {
 		return nil, ErrInvalidEnvelope
 	}
 	if err := CheckExpiry(h, now); err != nil {
@@ -267,9 +267,9 @@ func OpenPairingAccept(agent *Identity, binding PairingBinding, env *agentpb.Env
 	}
 	accept := msg.GetPairingAccept()
 	if accept == nil ||
-		!bytes.Equal(accept.ApproverSignPublicKey, h.Sender) ||
+		!bytes.Equal(RelayID(accept.ApproverSignPublicKey), h.Sender) ||
 		len(accept.ApproverKemPublicKey) != KEMPublicKeySize ||
-		!VerifySignature(env, h) {
+		!VerifySignature(env, accept.ApproverSignPublicKey) {
 		return nil, Peer{}, ErrInvalidEnvelope
 	}
 	return accept, Peer{SignPublicKey: accept.ApproverSignPublicKey, KEMPublicKey: accept.ApproverKemPublicKey}, nil

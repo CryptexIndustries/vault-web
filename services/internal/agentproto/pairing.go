@@ -2,7 +2,6 @@ package agentproto
 
 import (
 	"bytes"
-	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -79,7 +78,7 @@ func ParseOffer(offer, wantHash []byte) (*agentpb.PairingOffer, error) {
 	if err := proto.Unmarshal(offer, &o); err != nil {
 		return nil, ErrInvalidPairingCode
 	}
-	if o.ProtocolVersion != Version || len(o.SignPublicKey) != ed25519.PublicKeySize ||
+	if o.ProtocolVersion != Version || len(o.SignPublicKey) != SignPublicKeySize ||
 		len(o.KemPublicKey) != KEMPublicKeySize {
 		return nil, ErrInvalidPairingCode
 	}

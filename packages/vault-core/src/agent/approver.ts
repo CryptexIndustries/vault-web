@@ -1,4 +1,3 @@
-import { ed25519 } from "@noble/curves/ed25519.js";
 import { equalBytes } from "@noble/curves/utils.js";
 import { base64UrlToUint8, uint8ToBase64Url } from "../encoding";
 import {
@@ -31,6 +30,7 @@ import {
     sealPairingAccept,
     type AgentPeer,
 } from "./envelope";
+import { relayId, REVOCATION_SEED_SIZE } from "./identity";
 import {
     confirmationCode,
     parsePairingCode,
@@ -493,7 +493,7 @@ export class Approver {
             );
             const slot = await conn.claimSlot(code.slotId);
             const offer = parsePairingOffer(slot.offer, code.offerHash);
-            const agentId = idOf(offer.signPublicKey);
+            const agentId = idOf(relayId(offer.signPublicKey));
             this.claims.set(agentId, {
                 code,
                 offer,
@@ -541,12 +541,11 @@ export class Approver {
             this.claims.delete(claim.agentId);
             throw new PairingExpiredError();
         }
-        const agentKey = c.offer.signPublicKey;
         // The claim's relay, captured before RegisterAgent: the cleanup
         // reaches the agent there whatever happens afterwards.
         const pairing: Pairing = {
             relay: c.relay,
-            agentKey,
+            agentKey: relayId(c.offer.signPublicKey),
             abort: new AbortController(),
             registered: false,
             accepting: null,
@@ -595,10 +594,12 @@ export class Approver {
                     );
             });
         const conn = await step(this.connection(c.relay));
-        const revocationSeed = ed25519.utils.randomSecretKey();
+        const revocationSeed = crypto.getRandomValues(
+            new Uint8Array(REVOCATION_SEED_SIZE),
+        );
         const me = identityPeer(this.host.identity);
         const peer = {
-            signPublicKey: pairing.agentKey,
+            signPublicKey: c.offer.signPublicKey,
             kemPublicKey: c.offer.kemPublicKey,
         };
         const keysRevision = 1;

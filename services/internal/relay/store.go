@@ -88,6 +88,8 @@ CREATE TABLE IF NOT EXISTS revoked_agents (
 );
 CREATE INDEX IF NOT EXISTS revoked_agents_at ON revoked_agents (revoked_at);
 CREATE INDEX IF NOT EXISTS revoked_agents_approver ON revoked_agents (approver_key, revoked_at);
+-- Drop v1 agents so they no longer count against the agent limit.
+DELETE FROM agents WHERE length(revocation_key) = 32;
 `
 
 // openStore opens (and creates) the SQLite database. Use ":memory:" in tests.

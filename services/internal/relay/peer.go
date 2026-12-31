@@ -24,8 +24,8 @@ const (
 	// instead of a dropped socket.
 	connectReadLimit = agentproto.MaxEnvelopeSize + 4<<10
 	// preAuthReadLimit applies until Auth succeeds and on /v1/pair. Auth
-	// with a relay pass is about 5 KiB, an offer at most 4 KiB.
-	preAuthReadLimit = 8 << 10
+	// with a relay pass is about 10 KiB, an offer at most 4 KiB.
+	preAuthReadLimit = 16 << 10
 	outboundBuffer   = 256
 	writeTimeout     = 10 * time.Second
 )
@@ -76,6 +76,8 @@ type peer struct {
 	role  agentpb.Role
 	label string
 	slot  *slot
+	// Only the handler needs the full public key to verify envelopes.
+	signKey []byte
 }
 
 func (s *Server) newPeer(ws *websocket.Conn, ip, label string) *peer {

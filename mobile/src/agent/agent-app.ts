@@ -5,6 +5,7 @@ import type {
     RelayTarget,
     WebSocketLike,
 } from "@cryptex-industries/vault-core/agent/approver-types";
+import { PROTOCOL_VERSION } from "@cryptex-industries/vault-core/agent/envelope";
 import { AgentRuntime } from "@cryptex-industries/vault-core/agent/runtime";
 import {
     agentCacheFromVault,
@@ -69,7 +70,10 @@ async function getRelayPass(relay: RelayTarget): Promise<string | null> {
         return usable?.pass ?? null;
     passRequest ??= (async () => {
         try {
-            const fresh = await trpc.v1.relay.pass.mutate({ key });
+            const fresh = await trpc.v1.relay.pass.mutate({
+                key,
+                protocolVersion: PROTOCOL_VERSION,
+            });
             await saveRelayPass({
                 pass: fresh.pass,
                 expiresAt: fresh.expiresAt,

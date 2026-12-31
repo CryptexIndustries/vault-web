@@ -1,5 +1,6 @@
 import { Approver } from "@cryptex-industries/vault-core/agent/approver";
 import type { WebSocketLike } from "@cryptex-industries/vault-core/agent/approver-types";
+import { PROTOCOL_VERSION } from "@cryptex-industries/vault-core/agent/envelope";
 import { HOSTED_RELAY_URL } from "@cryptex-industries/vault-core/agent/relay-client";
 import { env } from "@/env/public";
 import {
@@ -107,7 +108,10 @@ export function createBrowserAgentHost(): WebAgentHost {
             )
                 return null;
             const { trpc } = await import("@/utils/trpc");
-            return trpc.v1.relay.pass.mutate({ key });
+            return trpc.v1.relay.pass.mutate({
+                key,
+                protocolVersion: PROTOCOL_VERSION,
+            });
         },
         locks: (navigator as Navigator & { locks?: LockManagerLike }).locks,
         notifications: browserNotifications(),

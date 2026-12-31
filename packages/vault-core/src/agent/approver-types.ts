@@ -41,14 +41,14 @@ export type ApproverHost = {
     fetch: typeof fetch;
     now?: () => number;
     /**
-     * A relay pass for the hosted relay, bound to identity's relay key. The
+     * A pass for the hosted relay, bound to the approver's relay ID. The
      * host fetches and caches it (Online Services signs out when the vault
      * locks, so it is fetched while unlocked). Null when none is available.
      */
     getPass: (relay: RelayTarget) => Promise<string | null>;
     /** The relays this device's agents use; the approver connects to each. */
     relays: () => RelayTarget[];
-    /** Agents this device approves, by agent key (base64url), with their peers. */
+    /** Agents this device approves, by relay ID (base64url), with their peers. */
     agents: () => ApprovedAgent[];
     /**
      * The hosted relay this app is configured with (NEXT_PUBLIC_RELAY_URL,
@@ -135,7 +135,7 @@ export type SignAnswer = { signature: Uint8Array } | { refusal: RefusalReason };
 export type ClaimedPairing = {
     relay: RelayTarget;
     offer: PairingOffer;
-    /** The agent ID (base64url of offer.signPublicKey). */
+    /** The agent's relay ID in unpadded base64url. */
     agentId: string;
     /** When the claim runs out (unix ms). */
     expiresAt: number;

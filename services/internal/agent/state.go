@@ -54,7 +54,7 @@ func (s *Service) applyLocked(raw []byte) error {
 	}
 	var id *agentproto.Identity
 	if st != nil {
-		if id, err = agentproto.IdentityFromSeeds(st.SignSeed, st.KEMSeed); err != nil {
+		if id, err = agentproto.IdentityFromSeeds(st.SignSeed, st.MLDSASeed, st.KEMSeed); err != nil {
 			return fmt.Errorf("state.json: %w", err)
 		}
 	}

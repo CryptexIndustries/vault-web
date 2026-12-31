@@ -61,7 +61,10 @@ export interface PairingCode {
 /** Uploaded by the agent to its pairing slot. Public data only. */
 export interface PairingOffer {
     protocolVersion: number;
-    /** Ed25519, 32 bytes. Also the agent's ID on the relay. */
+    /**
+     * Combined public key, 1984 bytes. Its relay ID is the agent's ID on the
+     * relay.
+     */
     signPublicKey: Uint8Array;
     /** X-Wing, 1216 bytes. */
     kemPublicKey: Uint8Array;
@@ -82,6 +85,7 @@ export interface GrantedKey {
 
 /** Sent once, sealed to the agent through the pairing slot. */
 export interface PairingAccept {
+    /** Combined public key; its relay ID must be the envelope's sender. */
     approverSignPublicKey: Uint8Array;
     approverKemPublicKey: Uint8Array;
     /** For example "Pixel 8". */
@@ -199,7 +203,7 @@ export interface Envelope {
     encapsulatedKey: Uint8Array;
     /** HPKE ciphertext of a serialized Message, with header as AAD. */
     ciphertext: Uint8Array;
-    /** Ed25519 signature by header.sender over the envelope's signing input. */
+    /** Combined signature by header.sender over the envelope's signing input. */
     signature: Uint8Array;
     /**
      * Only on the PairingAccept envelope: HMAC-SHA256 over the signing input
@@ -210,7 +214,7 @@ export interface Envelope {
 
 export interface EnvelopeHeader {
     version: number;
-    /** Ed25519 public keys of sender and recipient. */
+    /** Relay IDs of sender and recipient. */
     sender: Uint8Array;
     recipient: Uint8Array;
     /** 16 random bytes. */
@@ -277,9 +281,12 @@ export interface Challenge {
 }
 
 export interface Auth {
-    /** Ed25519 public key of the agent or approver. */
+    /**
+     * Combined public key of the agent or approver. The relay knows the
+     * client by its relay ID.
+     */
     publicKey: Uint8Array;
-    /** Ed25519 signature over the relay auth input (relay origin and nonce). */
+    /** Combined signature over the relay auth input (relay origin and nonce). */
     signature: Uint8Array;
     /** Approvers on the hosted relay: a relay pass from Online Services. */
     pass: string;
@@ -339,7 +346,9 @@ export interface Pong {}
 
 /** Approver only. */
 export interface RegisterAgent {
+    /** The agent's relay ID, as in every agent_key field. */
     agentKey: Uint8Array;
+    /** Combined public key of the agent's revocation key. */
     revocationKey: Uint8Array;
 }
 
@@ -414,7 +423,7 @@ export interface RevokeRequest {
     agentKey: Uint8Array;
     /** Unix milliseconds; the relay accepts five minutes either way. */
     issuedAt: number;
-    /** Ed25519 signature by the revocation key over the revoke input. */
+    /** Combined signature by the revocation key over the revoke input. */
     signature: Uint8Array;
 }
 

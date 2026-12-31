@@ -250,11 +250,17 @@ export interface BackupDestination {
  * only the approver answers its requests. See agent.proto for the protocol.
  */
 export interface ConnectedAgent {
-    /** Unpadded base64url of AgentSignPublicKey. */
+    /**
+     * Unpadded base64url of the relay ID of AgentSignPublicKey (see
+     * agent.proto).
+     */
     ID: string;
     /** Chosen by the user when pairing. */
     Name: string;
-    /** The agent's Ed25519 relay key and X-Wing encryption key. */
+    /**
+     * The agent's combined Ed25519 and ML-DSA-65 signing key and its X-Wing
+     * encryption key.
+     */
     AgentSignPublicKey: Uint8Array;
     AgentKEMPublicKey: Uint8Array;
     /** From the pairing offer; reported by the machine, so unverified. */
@@ -263,15 +269,15 @@ export interface ConnectedAgent {
     Arch: string;
     AgentVersion: string;
     /**
-     * The approving device's relay keys and name. A device recognizes
-     * itself as the approver by its own relay key.
+     * The approving device's keys and name. A device recognizes itself as
+     * the approver by its own signing key.
      */
     ApproverSignPublicKey: Uint8Array;
     ApproverKEMPublicKey: Uint8Array;
     ApproverName: string;
     /**
-     * Ed25519 seed of the key registered for POST /v1/revoke, so any linked
-     * device can revoke the agent.
+     * Seeds of the key registered for POST /v1/revoke, so any linked device
+     * can revoke the agent: the Ed25519 seed, then the ML-DSA-65 seed.
      */
     RevocationSeed: Uint8Array;
     /**
@@ -337,14 +343,15 @@ export interface AgentRequestRecord {
  */
 export interface AgentApproverSettings {
     /**
-     * Seeds of the approver identity: Ed25519 relay key and X-Wing
-     * encryption key, 32 bytes each. Agents pin their public halves.
+     * Seeds of the approver identity, 32 bytes each: Ed25519 (SignSeed) and
+     * ML-DSA-65 (MLDSASeed) for signing, X-Wing (KEMSeed) for encryption.
+     * Agents pin their public halves.
      */
     SignSeed: Uint8Array;
     KEMSeed: Uint8Array;
     /** Self-hosted relays (token mode) this device uses. */
     CustomRelays: AgentRelaySettings[];
-    /** The hosted relay pass last issued for SignSeed's public key. */
+    /** The hosted relay pass last issued for this identity's relay ID. */
     RelayPass: string;
     RelayPassExpiresAt: number;
     /**
@@ -353,6 +360,7 @@ export interface AgentApproverSettings {
      * record, so a synced record alone can't add an agent or a grant.
      */
     ApprovedAgents: AgentLocalApproval[];
+    MLDSASeed: Uint8Array;
 }
 
 export interface AgentLocalApproval {
@@ -2692,6 +2700,7 @@ function createBaseAgentApproverSettings(): AgentApproverSettings {
         RelayPass: "",
         RelayPassExpiresAt: 0,
         ApprovedAgents: [],
+        MLDSASeed: new Uint8Array(0),
     };
 }
 
@@ -2717,6 +2726,9 @@ export const AgentApproverSettings: MessageFns<AgentApproverSettings> = {
         }
         for (const v of message.ApprovedAgents) {
             AgentLocalApproval.encode(v!, writer.uint32(50).fork()).join();
+        }
+        if (message.MLDSASeed.length !== 0) {
+            writer.uint32(58).bytes(message.MLDSASeed);
         }
         return writer;
     },
@@ -2784,6 +2796,14 @@ export const AgentApproverSettings: MessageFns<AgentApproverSettings> = {
                     );
                     continue;
                 }
+                case 7: {
+                    if (tag !== 58) {
+                        break;
+                    }
+
+                    message.MLDSASeed = reader.bytes();
+                    continue;
+                }
             }
             if ((tag & 7) === 4 || tag === 0) {
                 break;
@@ -2814,6 +2834,7 @@ export const AgentApproverSettings: MessageFns<AgentApproverSettings> = {
             object.ApprovedAgents?.map((e) =>
                 AgentLocalApproval.fromPartial(e),
             ) || [];
+        message.MLDSASeed = object.MLDSASeed ?? new Uint8Array(0);
         return message;
     },
 };

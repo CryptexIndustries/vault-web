@@ -1,0 +1,6 @@
+Changed
+- SSH agent messages now use both Ed25519 and post-quantum ML-DSA-65 signatures. Update your agents and pair them again.
+
+Fixed
+- SSH agent requests no longer start a sync. The next sync includes the request history.
+- Recording or syncing SSH agent history no longer triggers or delays backups to your own S3-compatible bucket. Your next backup still includes that history.

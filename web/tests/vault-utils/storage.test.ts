@@ -50,6 +50,7 @@ jest.mock("dexie", () => {
 
 import * as VaultUtilTypes from "@cryptex-industries/vault-core/proto";
 import {
+    LinkedDevice,
     TOTP,
     Vault,
     VaultCredential,
@@ -223,7 +224,12 @@ import {
     serializeVault,
 } from "../../src/app_lib/vault-utils/storage";
 import { EncryptedBlob } from "@cryptex-industries/vault-core/vault-utils/encryption";
-import { importHkdfBaseKey } from "@cryptex-industries/vault-core/vault-utils/envelope-encryption";
+import {
+    buildKeyEnvelope,
+    decryptWithDEK,
+    generateExtractableDEK,
+    importHkdfBaseKey,
+} from "@cryptex-industries/vault-core/vault-utils/envelope-encryption";
 import type { VaultHkdfKey } from "@cryptex-industries/vault-core/envelope-crypto";
 
 const makeArgonConfig = (): VaultEncryptionConfigurationsFormElementType => ({
@@ -653,52 +659,17 @@ describe("vault-utils/storage", () => {
         expect((result as { error: string }).error).toBe("REOPEN_FAILED");
     });
 
-    it("serializeVault removes linked devices and returns encrypted binary", async () => {
+    it("serializeVault keeps SSH activity and leaves out linked devices and approver keys", async () => {
         const existingBlob = EncryptedBlob.CreateDefault();
-        existingBlob.Envelope = {
-            Version: 3,
-            DEKAlgo: "AES-GCM-256",
-            Slots: [],
-            PrimaryProtectionKind:
-                VaultUtilTypes.AdditionalKeyProtectionKind.NONE,
-            VaultID: "test-vault",
-        };
-        const vault = new Vault();
-        Object.assign(vault.LinkedDevices, { ID: "linked" });
-        const dek = await crypto.subtle.generateKey(
-            { name: "AES-GCM", length: 256 },
-            false,
-            ["encrypt", "decrypt"],
+        existingBlob.Envelope = buildKeyEnvelope(
+            [],
+            VaultUtilTypes.AdditionalKeyProtectionKind.NONE,
+            "test-vault",
         );
-
-        mockReencryptVaultBytesWithDEK.mockImplementationOnce(async (blob) => {
-            const decoded = VaultUtilTypes.Vault.decode(blob);
-            expect(
-                (decoded.LinkedDevices as { ID?: string } | undefined)?.ID,
-            ).not.toBe("linked");
-            expect(decoded.LinkedDevices?.Devices ?? []).toHaveLength(0);
-            return existingBlob;
-        });
-
-        const binary = await serializeVault(vault, existingBlob, dek);
-        const decoded = VaultUtilTypes.EncryptedBlob.decode(binary);
-
-        expect(decoded.Blob).toBeInstanceOf(Uint8Array);
-        expect(mockReencryptVaultBytesWithDEK).toHaveBeenCalledTimes(1);
-        expect(mockEncryptDataBlob).not.toHaveBeenCalled();
-    });
-
-    it("serializeVault keeps SSH activity and leaves out this device's approver keys", async () => {
-        const existingBlob = EncryptedBlob.CreateDefault();
-        existingBlob.Envelope = {
-            Version: 3,
-            DEKAlgo: "AES-GCM-256",
-            Slots: [],
-            PrimaryProtectionKind:
-                VaultUtilTypes.AdditionalKeyProtectionKind.NONE,
-            VaultID: "test-vault",
-        };
         const vault = new Vault();
+        vault.LinkedDevices.Devices.push(
+            new LinkedDevice("Phone", "sync", "public", "kem"),
+        );
         const agent = {
             ID: "agent-a",
             History: [{ Timestamp: 123, Host: "example.com" }],
@@ -712,6 +683,7 @@ describe("vault-utils/storage", () => {
         vault.AgentApprover = {
             SignSeed: signSeed,
             KEMSeed: new Uint8Array(32).fill(8),
+            MLDSASeed: new Uint8Array(32).fill(9),
             CustomRelays: [
                 { Origin: "https://relay.example.com", Token: "secret-token" },
             ],
@@ -721,22 +693,23 @@ describe("vault-utils/storage", () => {
                 { AgentID: "agent-a", Keys: [new Uint8Array([1, 2])] },
             ],
         };
-        const dek = await crypto.subtle.generateKey(
-            { name: "AES-GCM", length: 256 },
-            false,
-            ["encrypt", "decrypt"],
+        const { reencryptVaultBytesWithDEK } = jest.requireActual<
+            typeof import("@cryptex-industries/vault-core/vault-utils/vault-envelope-ops")
+        >("@cryptex-industries/vault-core/vault-utils/vault-envelope-ops");
+        mockReencryptVaultBytesWithDEK.mockImplementationOnce(
+            reencryptVaultBytesWithDEK,
         );
-        let serialized: VaultUtilTypes.Vault | undefined;
-        mockReencryptVaultBytesWithDEK.mockImplementationOnce(async (blob) => {
-            serialized = VaultUtilTypes.Vault.decode(blob);
-            return existingBlob;
-        });
-
-        await serializeVault(vault, existingBlob, dek);
-
-        expect(serialized?.ConnectedAgents).toMatchObject([agent]);
-        expect(serialized?.AgentApprover).toBeUndefined();
-        // Managed backups use the same serializer; the vault in memory keeps the keys.
+        const dek = await generateExtractableDEK();
+        const backup = EncryptedBlob.fromBinary(
+            await serializeVault(vault, existingBlob, dek),
+        );
+        const opened = await decryptWithDEK(dek, backup.Blob, backup.HeaderIV);
+        if (opened.isErr()) throw new Error(opened.error);
+        const restored = VaultUtilTypes.Vault.decode(opened.value);
+        expect(restored.LinkedDevices?.Devices).toHaveLength(0);
+        expect(restored.ConnectedAgents).toMatchObject([agent]);
+        expect(restored.AgentApprover).toBeUndefined();
+        expect(vault.LinkedDevices.Devices).toHaveLength(1);
         expect(vault.AgentApprover?.SignSeed).toEqual(signSeed);
     });
 

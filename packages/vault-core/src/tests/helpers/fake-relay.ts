@@ -29,6 +29,7 @@ import {
     identityPeer,
     openEnvelope,
     sealEnvelope,
+    PROTOCOL_VERSION,
 } from "../../agent/envelope";
 import { formatPairingCode, offerHash } from "../../agent/pairing";
 import { Backoff } from "../../agent/relay-client";
@@ -39,6 +40,8 @@ import {
     type LocalAgentApproval,
     type RuntimeDeps,
 } from "../../agent/runtime";
+import { SIGN_PUBLIC_KEY_SIZE } from "../../agent/identity";
+import { connectedAgentID } from "../../vault-utils/connected-agents";
 
 export const RELAY_URL = "https://relay.example.com";
 export const ORIGIN = "https://relay.example.com";
@@ -83,7 +86,7 @@ export class FakeSocket implements WebSocketLike {
                 frame: {
                     $case: "challenge",
                     challenge: {
-                        protocolVersion: 1,
+                        protocolVersion: PROTOCOL_VERSION,
                         nonce: (this.nonce = crypto.getRandomValues(
                             new Uint8Array(32),
                         )),
@@ -278,7 +281,7 @@ export function pairingSlot(
     const agent = generateAgentIdentity();
     const peer = identityPeer(agent);
     const offer = PairingOffer.encode({
-        protocolVersion: 1,
+        protocolVersion: PROTOCOL_VERSION,
         signPublicKey: peer.signPublicKey,
         kemPublicKey: kemPublicKey ?? peer.kemPublicKey,
         hostname: "arch-desktop",
@@ -292,7 +295,7 @@ export function pairingSlot(
         expiresAt: Date.now() + expiresIn,
     });
     const code = {
-        version: 1,
+        version: PROTOCOL_VERSION,
         relayUrl,
         slotId,
         secret: crypto.getRandomValues(new Uint8Array(32)),
@@ -301,7 +304,7 @@ export function pairingSlot(
     return {
         agent,
         peer,
-        id: uint8ToBase64Url(peer.signPublicKey),
+        id: connectedAgentID(peer.signPublicKey),
         code,
         text: formatPairingCode(code),
     };
@@ -376,8 +379,8 @@ export async function runtimeOnRelay(
     const relay = new FakeRelay();
     const agent = generateAgentIdentity();
     const peer = identityPeer(agent);
-    const agentId = uint8ToBase64Url(peer.signPublicKey);
-    relay.registered.set(agentId, new Uint8Array(32));
+    const agentId = connectedAgentID(peer.signPublicKey);
+    relay.registered.set(agentId, new Uint8Array(SIGN_PUBLIC_KEY_SIZE));
     const identity = generateAgentIdentity();
     const approverPeer = identityPeer(identity);
     const history: AgentRequestRecord[] = [];
@@ -596,6 +599,7 @@ export function fakeRuntimeDeps(
         createApprover: () => fakeApprover(),
         loadIdentity: async () => ({
             signSeed: new Uint8Array(32),
+            mldsaSeed: new Uint8Array(32),
             kemSeed: new Uint8Array(32),
         }),
         deviceName: () => "Pixel",

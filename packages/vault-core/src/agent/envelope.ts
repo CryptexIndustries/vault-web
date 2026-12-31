@@ -16,6 +16,14 @@ import {
     hpkeSeal,
     kemPublicKeyFromSeed,
 } from "./hpke";
+import { RELAY_ID_SIZE, relayId } from "./identity";
+import {
+    hybridSign,
+    hybridVerify,
+    MLDSA_SEED_SIZE,
+    signPublicKey,
+    type SigningSeeds,
+} from "./sign";
 
 /**
  * Envelopes between an agent and its approver. Byte-compatible with
@@ -23,11 +31,8 @@ import {
  * services/internal/agentproto/testdata check both directions.
  */
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 export const MESSAGE_ID_SIZE = 16;
-/** Ed25519 public keys identify agents and approvers on the relay. */
-export const SIGN_PUBLIC_KEY_SIZE = 32;
-const SIGNATURE_SIZE = 64;
 /** Largest serialized Envelope the relay accepts (STATUS_TOO_LARGE beyond). */
 export const MAX_ENVELOPE_SIZE = 64 * 1024;
 /** How long a sign request waits for an answer. */
@@ -43,13 +48,12 @@ const PAIRING_INFO = encoder.encode("cryptex-agent/v1 pairing");
 const PAIRING_MAC_INFO = encoder.encode("cryptex-agent/v1 pairing mac");
 const ENVELOPE_CONTEXT = encoder.encode("cryptex-agent/v1 envelope\x00");
 
-/** Long-term keys, stored as two 32-byte seeds. */
-export type AgentIdentity = {
-    signSeed: Uint8Array;
+/** Long-term keys, stored as three 32-byte seeds. */
+export type AgentIdentity = SigningSeeds & {
     kemSeed: Uint8Array;
 };
 
-/** The other side, as pinned at pairing. */
+/** The signing and encryption keys pinned at pairing. */
 export type AgentPeer = {
     signPublicKey: Uint8Array;
     kemPublicKey: Uint8Array;
@@ -70,18 +74,19 @@ export class InvalidEnvelopeError extends Error {
 export function generateAgentIdentity(): AgentIdentity {
     return {
         signSeed: ed25519.utils.randomSecretKey(),
+        mldsaSeed: crypto.getRandomValues(new Uint8Array(MLDSA_SEED_SIZE)),
         kemSeed: generateKemSeed(),
     };
 }
 
-/** The Ed25519 public key, which identifies the client on the relay. */
+/** The client's 32-byte relay ID. */
 export function identityId(identity: AgentIdentity): Uint8Array {
-    return ed25519.getPublicKey(identity.signSeed);
+    return relayId(signPublicKey(identity));
 }
 
 export function identityPeer(identity: AgentIdentity): AgentPeer {
     return {
-        signPublicKey: identityId(identity),
+        signPublicKey: signPublicKey(identity),
         kemPublicKey: kemPublicKeyFromSeed(identity.kemSeed),
     };
 }
@@ -130,7 +135,7 @@ function seal(
     const header = EnvelopeHeader.encode({
         version: PROTOCOL_VERSION,
         sender: identityId(from),
-        recipient: to.signPublicKey,
+        recipient: relayId(to.signPublicKey),
         messageId: crypto.getRandomValues(new Uint8Array(MESSAGE_ID_SIZE)),
         inReplyTo: options.inReplyTo ?? new Uint8Array(0),
         expiresAt: options.expiresAt,
@@ -150,7 +155,7 @@ function seal(
         pairingMac: new Uint8Array(0),
     };
     const input = envelopeSigningInput(envelope);
-    envelope.signature = ed25519.sign(input, from.signSeed);
+    envelope.signature = hybridSign(from, input);
     if (pairing) {
         envelope.pairingMac = pairingTag(pairing, input);
     }
@@ -167,8 +172,8 @@ export function parseEnvelopeHeader(envelope: Envelope): EnvelopeHeader {
     }
     if (
         header.version !== PROTOCOL_VERSION ||
-        header.sender.length !== SIGN_PUBLIC_KEY_SIZE ||
-        header.recipient.length !== SIGN_PUBLIC_KEY_SIZE ||
+        header.sender.length !== RELAY_ID_SIZE ||
+        header.recipient.length !== RELAY_ID_SIZE ||
         header.messageId.length !== MESSAGE_ID_SIZE ||
         (header.inReplyTo.length !== 0 &&
             header.inReplyTo.length !== MESSAGE_ID_SIZE) ||
@@ -191,15 +196,13 @@ export function openEnvelope(
 ): { header: EnvelopeHeader; message: Message } {
     const header = parseEnvelopeHeader(envelope);
     if (
-        !equalBytes(header.sender, from.signPublicKey) ||
+        !equalBytes(header.sender, relayId(from.signPublicKey)) ||
         !equalBytes(header.recipient, identityId(to)) ||
         envelope.pairingMac.length !== 0 ||
-        envelope.signature.length !== SIGNATURE_SIZE ||
-        !ed25519.verify(
-            envelope.signature,
+        !hybridVerify(
+            from.signPublicKey,
             envelopeSigningInput(envelope),
-            header.sender,
-            { zip215: false },
+            envelope.signature,
         )
     ) {
         throw new InvalidEnvelopeError();

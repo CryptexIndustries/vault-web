@@ -135,7 +135,7 @@ func (e *env) pair(keys []ssh.Signer) (*agent.State, string) {
 		e.t.Fatalf("Pair ended before showing the confirmation code: %v", r.err)
 	}
 	// Nothing is saved before Enter.
-	if st, _ := (agent.Store{Dir: e.paths.DataDir}).LoadState(); st != nil && bytes.Equal(ed25519.NewKeyFromSeed(st.SignSeed).Public().(ed25519.PublicKey), paired.Key) {
+	if st, _ := (agent.Store{Dir: e.paths.DataDir}).LoadState(); st != nil && bytes.Equal(stateID(e.t, st), paired.Key) {
 		e.t.Fatal("state saved before the code was confirmed")
 	}
 	if _, err := enter.Write([]byte("\n")); err != nil {
@@ -546,7 +546,7 @@ func TestPairCodeExpiry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := other.RegisterAgent(e.ctx, offer.SignPublicKey, make([]byte, 32)); err != nil {
+	if err := other.RegisterAgent(e.ctx, agentproto.RelayID(offer.SignPublicKey), make([]byte, agentproto.SignPublicKeySize)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -571,11 +571,11 @@ func TestPairCodeExpiry(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if bytes.Equal(paired.Key, offer.SignPublicKey) {
+	if bytes.Equal(paired.Key, agentproto.RelayID(offer.SignPublicKey)) {
 		t.Fatal("the second code reused the first code's identity")
 	}
 	st, _ := agent.Store{Dir: e.paths.DataDir}.LoadState()
-	if st == nil || !bytes.Equal(ed25519.NewKeyFromSeed(st.SignSeed).Public().(ed25519.PublicKey), paired.Key) {
+	if st == nil || !bytes.Equal(stateID(t, st), paired.Key) {
 		t.Fatal("saved identity isn't the one that paired")
 	}
 }
@@ -720,4 +720,13 @@ func TestOversizedAndRefusedRequests(t *testing.T) {
 	if _, err := ag.Sign(key, []byte("fine")); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func stateID(t *testing.T, st *agent.State) []byte {
+	t.Helper()
+	id, err := agentproto.IdentityFromSeeds(st.SignSeed, st.MLDSASeed, st.KEMSeed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id.ID()
 }

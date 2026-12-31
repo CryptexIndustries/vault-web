@@ -49,9 +49,10 @@ type State struct {
 	Version    int    `json:"version"`
 	RelayURL   string `json:"relay_url"`
 	RelayToken string `json:"relay_token,omitempty"`
-	// SignSeed and KEMSeed are the agent identity (secret).
-	SignSeed []byte `json:"sign_seed"`
-	KEMSeed  []byte `json:"kem_seed"`
+	// The agent's three secret seeds.
+	SignSeed  []byte `json:"sign_seed"`
+	MLDSASeed []byte `json:"mldsa_seed"`
+	KEMSeed   []byte `json:"kem_seed"`
 
 	ApproverSignKey []byte `json:"approver_sign_key"`
 	ApproverKEMKey  []byte `json:"approver_kem_key"`
@@ -186,7 +187,11 @@ func parseState(data []byte) (*State, error) {
 	if err := json.Unmarshal(data, &st); err != nil {
 		return nil, fmt.Errorf("state.json: %w", err)
 	}
-	if st.Version != 1 {
+	// Treat v1 as unpaired so the user can run pair again without --force.
+	if st.Version == 1 {
+		return nil, nil
+	}
+	if st.Version != 2 {
 		return nil, fmt.Errorf("state.json: unsupported version %d", st.Version)
 	}
 	return &st, nil

@@ -1,4 +1,3 @@
-import { ed25519 } from "@noble/curves/ed25519.js";
 import {
     ClientFrame,
     Envelope,
@@ -11,12 +10,12 @@ import {
 } from "../proto/agent";
 import type { WebSocketLike } from "./approver-types";
 import {
-    identityId,
     MAX_ENVELOPE_SIZE,
     PROTOCOL_VERSION,
     type AgentIdentity,
 } from "./envelope";
 import { signRelayAuth, signRevoke } from "./pairing";
+import { revocationSigningSeeds, signPublicKey } from "./sign";
 
 /**
  * Client side of the agent relay (agent.proto, /v1/connect and
@@ -395,7 +394,7 @@ export class RelayConnection {
                 frame: {
                     $case: "auth",
                     auth: {
-                        publicKey: identityId(options.identity),
+                        publicKey: signPublicKey(options.identity),
                         signature: signRelayAuth(
                             options.identity,
                             origin,
@@ -957,5 +956,5 @@ export async function revokeOverHttp(
 
 /** The public half of a revocation seed, registered with RegisterAgent. */
 export function revocationPublicKey(revocationSeed: Uint8Array): Uint8Array {
-    return ed25519.getPublicKey(revocationSeed);
+    return signPublicKey(revocationSigningSeeds(revocationSeed));
 }

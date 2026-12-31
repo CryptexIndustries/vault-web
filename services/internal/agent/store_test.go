@@ -20,7 +20,7 @@ func TestStateFilesArePrivateAndAtomic(t *testing.T) {
 		t.Fatalf("empty dir: %v, %v", st, err)
 	}
 	st := &State{
-		Version: 1, RelayURL: "https://relay.example.com", SignSeed: bytes.Repeat([]byte{1}, 32), KEMSeed: bytes.Repeat([]byte{2}, 32),
+		Version: 2, RelayURL: "https://relay.example.com", SignSeed: bytes.Repeat([]byte{1}, 32), MLDSASeed: bytes.Repeat([]byte{3}, 32), KEMSeed: bytes.Repeat([]byte{2}, 32),
 		ApproverName: "Pixel 8", AgentName: "workstation", Keys: []GrantedKey{{PublicKey: []byte{1, 2}, Comment: "GitHub"}},
 		KeysRevision: 3, PairedAt: time.Date(2026, 10, 19, 12, 0, 0, 0, time.UTC),
 	}
@@ -58,6 +58,7 @@ func TestStateFilesArePrivateAndAtomic(t *testing.T) {
 	}
 	got, err := store.LoadState()
 	if err != nil || got.KeysRevision != 4 || got.ApproverName != "Pixel 8" || !bytes.Equal(got.SignSeed, st.SignSeed) ||
+		!bytes.Equal(got.MLDSASeed, st.MLDSASeed) || !bytes.Equal(got.KEMSeed, st.KEMSeed) ||
 		!got.PairedAt.Equal(st.PairedAt) || len(got.Keys) != 1 {
 		t.Fatalf("round trip: %+v, %v", got, err)
 	}
@@ -79,8 +80,12 @@ func TestStateFilesArePrivateAndAtomic(t *testing.T) {
 	if hosts, _ := store.LoadHosts(); len(hosts) != 0 {
 		t.Fatal("hosts.json survived DeleteStateOf")
 	}
-	os.WriteFile(filepath.Join(dir, stateFile), []byte(`{"version":2}`), 0o600)
+	os.WriteFile(filepath.Join(dir, stateFile), []byte(`{"version":3}`), 0o600)
 	if _, err := store.LoadState(); err == nil {
 		t.Fatal("loaded a state file from a future version")
+	}
+	os.WriteFile(filepath.Join(dir, stateFile), []byte(`{"version":1}`), 0o600)
+	if st, err := store.LoadState(); st != nil || err != nil {
+		t.Fatalf("a protocol version 1 pairing loaded as %v, %v", st, err)
 	}
 }

@@ -8,6 +8,7 @@ import {
     generateAgentIdentity,
     type AgentIdentity,
 } from "@cryptex-industries/vault-core/agent/envelope";
+import { SIGN_PUBLIC_KEY_SIZE } from "@cryptex-industries/vault-core/agent/identity";
 import type {
     CachedAgent,
     CustomRelay,
@@ -20,7 +21,7 @@ import type {
  * notifications and Deny work while the vault is locked. Signing still needs
  * the unlocked vault: no SSH private key is stored here.
  *
- * - Approver identity (two 32-byte seeds) and custom relay tokens: device
+ * - Approver identity (three 32-byte seeds) and custom relay tokens: device
  *   secure storage, readable after the first unlock since boot.
  * - The hosted relay pass: secure storage too (bound to the identity key).
  * - Agents this device approves (IDs, names, public keys, relay): plain app
@@ -68,15 +69,23 @@ export function loadApproverIdentity(): Promise<AgentIdentity> {
     identityPromise ??= (async () => {
         const saved = await secure.get(IDENTITY_KEY);
         if (saved) {
-            const parsed = JSON.parse(saved) as { sign: string; kem: string };
-            return {
-                signSeed: base64ToUint8(parsed.sign),
-                kemSeed: base64ToUint8(parsed.kem),
+            const parsed = JSON.parse(saved) as {
+                sign: string;
+                mldsa?: string;
+                kem: string;
             };
+            // Version 1 identities lack the ML-DSA seed.
+            if (parsed.mldsa)
+                return {
+                    signSeed: base64ToUint8(parsed.sign),
+                    mldsaSeed: base64ToUint8(parsed.mldsa),
+                    kemSeed: base64ToUint8(parsed.kem),
+                };
         }
         const identity = generateAgentIdentity();
         await secure.set(IDENTITY_KEY, {
             sign: uint8ToBase64(identity.signSeed),
+            mldsa: uint8ToBase64(identity.mldsaSeed),
             kem: uint8ToBase64(identity.kemSeed),
         });
         return identity;
@@ -90,7 +99,7 @@ export function loadApproverIdentity(): Promise<AgentIdentity> {
 type StoredRelayPass = {
     pass: string;
     expiresAt: number;
-    /** The relay key (base64url) the pass was issued for. */
+    /** The relay ID (base64url) the pass was issued for. */
     key: string;
 };
 
@@ -138,7 +147,14 @@ export async function loadAgentCache(): Promise<CachedAgent[]> {
     return parseStored(
         await AsyncStorage.getItem(AGENT_CACHE_KEY),
         [],
-        (parsed) => (Array.isArray(parsed) ? (parsed as CachedAgent[]) : []),
+        (parsed) =>
+            Array.isArray(parsed)
+                ? (parsed as CachedAgent[]).filter(
+                      (agent) =>
+                          base64ToUint8(agent.signPublicKey).length ===
+                          SIGN_PUBLIC_KEY_SIZE,
+                  )
+                : [],
     );
 }
 

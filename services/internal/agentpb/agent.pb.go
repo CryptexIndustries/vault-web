@@ -8,12 +8,19 @@
 // TypeScript: `pnpm protogen` in packages/vault-core. Go: `go generate
 // ./internal/agentpb` in services. Both outputs are committed.
 //
-// Keys:
-// - Every agent and approver has an Ed25519 key (its ID on the relay and the
-//   key that signs its envelopes) and an X-Wing key (MLKEM768-X25519) that
-//   envelopes are encrypted to.
-// - Approvers create a separate Ed25519 revocation key per agent and keep the
-//   private half in the vault, so any linked device can revoke the agent.
+// Keys (protocol version 2):
+// - Every agent and approver has a signing key and an X-Wing key
+//   (MLKEM768-X25519) that envelopes are encrypted to.
+// - Signing keys are hybrids of Ed25519 and ML-DSA-65. The combined public
+//   key is the 32-byte Ed25519 key followed by the 1952-byte ML-DSA-65 key.
+//   A combined signature is the 64-byte Ed25519 signature followed by the
+//   3309-byte ML-DSA-65 signature, both over the same input, the ML-DSA-65
+//   one with the context string "cryptex-agent/v2 hybrid". It is valid only
+//   when both halves verify.
+// - The relay ID, which names a client on the relay and in envelope headers,
+//   is SHA-256("cryptex-agent/v2 relay id" || 0x00 || combined public key).
+// - Approvers create a separate hybrid revocation key per agent and keep its
+//   seeds in the vault, so any linked device can revoke the agent.
 //
 // Signatures cover serialized bytes exactly as sent (EnvelopeHeader inside
 // Envelope.header, PairingOffer inside OpenSlot.offer), never a re-encoding.
@@ -305,7 +312,8 @@ func (x *PairingCode) GetOfferHash() []byte {
 type PairingOffer struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	ProtocolVersion uint32                 `protobuf:"varint,1,opt,name=protocol_version,json=protocolVersion,proto3" json:"protocol_version,omitempty"`
-	// Ed25519, 32 bytes. Also the agent's ID on the relay.
+	// Combined public key, 1984 bytes. Its relay ID is the agent's ID on the
+	// relay.
 	SignPublicKey []byte `protobuf:"bytes,2,opt,name=sign_public_key,json=signPublicKey,proto3" json:"sign_public_key,omitempty"`
 	// X-Wing, 1216 bytes.
 	KemPublicKey []byte `protobuf:"bytes,3,opt,name=kem_public_key,json=kemPublicKey,proto3" json:"kem_public_key,omitempty"`
@@ -454,9 +462,10 @@ func (x *GrantedKey) GetComment() string {
 
 // Sent once, sealed to the agent through the pairing slot.
 type PairingAccept struct {
-	state                 protoimpl.MessageState `protogen:"open.v1"`
-	ApproverSignPublicKey []byte                 `protobuf:"bytes,1,opt,name=approver_sign_public_key,json=approverSignPublicKey,proto3" json:"approver_sign_public_key,omitempty"`
-	ApproverKemPublicKey  []byte                 `protobuf:"bytes,2,opt,name=approver_kem_public_key,json=approverKemPublicKey,proto3" json:"approver_kem_public_key,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Combined public key; its relay ID must be the envelope's sender.
+	ApproverSignPublicKey []byte `protobuf:"bytes,1,opt,name=approver_sign_public_key,json=approverSignPublicKey,proto3" json:"approver_sign_public_key,omitempty"`
+	ApproverKemPublicKey  []byte `protobuf:"bytes,2,opt,name=approver_kem_public_key,json=approverKemPublicKey,proto3" json:"approver_kem_public_key,omitempty"`
 	// For example "Pixel 8".
 	ApproverName string `protobuf:"bytes,3,opt,name=approver_name,json=approverName,proto3" json:"approver_name,omitempty"`
 	// The name the user gave the agent, for example "workstation".
@@ -1137,7 +1146,7 @@ type Envelope struct {
 	EncapsulatedKey []byte `protobuf:"bytes,2,opt,name=encapsulated_key,json=encapsulatedKey,proto3" json:"encapsulated_key,omitempty"`
 	// HPKE ciphertext of a serialized Message, with header as AAD.
 	Ciphertext []byte `protobuf:"bytes,3,opt,name=ciphertext,proto3" json:"ciphertext,omitempty"`
-	// Ed25519 signature by header.sender over the envelope's signing input.
+	// Combined signature by header.sender over the envelope's signing input.
 	Signature []byte `protobuf:"bytes,4,opt,name=signature,proto3" json:"signature,omitempty"`
 	// Only on the PairingAccept envelope: HMAC-SHA256 over the signing input
 	// with a key derived from PairingCode.secret.
@@ -1214,7 +1223,7 @@ func (x *Envelope) GetPairingMac() []byte {
 type EnvelopeHeader struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Version uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
-	// Ed25519 public keys of sender and recipient.
+	// Relay IDs of sender and recipient.
 	Sender    []byte `protobuf:"bytes,2,opt,name=sender,proto3" json:"sender,omitempty"`
 	Recipient []byte `protobuf:"bytes,3,opt,name=recipient,proto3" json:"recipient,omitempty"`
 	// 16 random bytes.
@@ -1830,9 +1839,10 @@ func (x *Challenge) GetServerTime() int64 {
 
 type Auth struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Ed25519 public key of the agent or approver.
+	// Combined public key of the agent or approver. The relay knows the
+	// client by its relay ID.
 	PublicKey []byte `protobuf:"bytes,1,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"`
-	// Ed25519 signature over the relay auth input (relay origin and nonce).
+	// Combined signature over the relay auth input (relay origin and nonce).
 	Signature []byte `protobuf:"bytes,2,opt,name=signature,proto3" json:"signature,omitempty"`
 	// Approvers on the hosted relay: a relay pass from Online Services.
 	Pass string `protobuf:"bytes,3,opt,name=pass,proto3" json:"pass,omitempty"`
@@ -2296,9 +2306,11 @@ func (*Pong) Descriptor() ([]byte, []int) {
 
 // Approver only.
 type RegisterAgent struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AgentKey      []byte                 `protobuf:"bytes,1,opt,name=agent_key,json=agentKey,proto3" json:"agent_key,omitempty"`
-	RevocationKey []byte                 `protobuf:"bytes,2,opt,name=revocation_key,json=revocationKey,proto3" json:"revocation_key,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The agent's relay ID, as in every agent_key field.
+	AgentKey []byte `protobuf:"bytes,1,opt,name=agent_key,json=agentKey,proto3" json:"agent_key,omitempty"`
+	// Combined public key of the agent's revocation key.
+	RevocationKey []byte `protobuf:"bytes,2,opt,name=revocation_key,json=revocationKey,proto3" json:"revocation_key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2841,7 +2853,7 @@ type RevokeRequest struct {
 	AgentKey []byte                 `protobuf:"bytes,1,opt,name=agent_key,json=agentKey,proto3" json:"agent_key,omitempty"`
 	// Unix milliseconds; the relay accepts five minutes either way.
 	IssuedAt int64 `protobuf:"varint,2,opt,name=issued_at,json=issuedAt,proto3" json:"issued_at,omitempty"`
-	// Ed25519 signature by the revocation key over the revoke input.
+	// Combined signature by the revocation key over the revoke input.
 	Signature     []byte `protobuf:"bytes,3,opt,name=signature,proto3" json:"signature,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

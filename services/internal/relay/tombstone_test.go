@@ -1,8 +1,6 @@
 package relay
 
 import (
-	"crypto/ed25519"
-	"crypto/rand"
 	"net/http"
 	"strings"
 	"testing"
@@ -37,9 +35,9 @@ func TestRevokedAgentsLeaveTombstones(t *testing.T) {
 	h.expectAgentRefused(byItself.agent, agentpb.Status_STATUS_REVOKED)
 
 	approver, agent := newIdentity(t), newIdentity(t)
-	revPub, revKey, _ := ed25519.GenerateKey(rand.Reader)
+	revKey := agentproto.NewSigningKey()
 	a, _ := h.connect(approver, agentpb.Role_ROLE_APPROVER, authOptions{})
-	a.status(registerFrame(agent, revPub))
+	a.status(registerFrame(agent, revKey.PublicKey()))
 	// Only agents that signed in at least once leave a tombstone.
 	g, _ := h.connect(agent, agentpb.Role_ROLE_AGENT, authOptions{})
 	if resp := h.postRevoke("application/x-protobuf", marshal(t, agentproto.SignRevoke(revKey, testOrigin, agent.ID(), h.clock.now().UnixMilli()))); resp.StatusCode != http.StatusNoContent {
@@ -53,7 +51,7 @@ func TestRevokedAgentsLeaveTombstones(t *testing.T) {
 	h.expectAgentRefused(newIdentity(t), agentpb.Status_STATUS_NOT_FOUND)
 
 	// Registering a tombstoned key again (a re-pair) is allowed and clears it.
-	if st := byApprover.a.status(registerFrame(byApprover.agent, make([]byte, 32))); st != agentpb.Status_STATUS_OK {
+	if st := byApprover.a.status(registerFrame(byApprover.agent, make([]byte, agentproto.SignPublicKeySize))); st != agentpb.Status_STATUS_OK {
 		t.Fatalf("register a revoked key again: %v", st)
 	}
 	h.connect(byApprover.agent, agentpb.Role_ROLE_AGENT, authOptions{})
@@ -106,8 +104,8 @@ func TestNeverConnectedAgentsLeaveNoTombstone(t *testing.T) {
 	a.expectRevoked(byApprover.ID())
 
 	byKey := newIdentity(t)
-	revPub, revKey, _ := ed25519.GenerateKey(rand.Reader)
-	a.status(registerFrame(byKey, revPub))
+	revKey := agentproto.NewSigningKey()
+	a.status(registerFrame(byKey, revKey.PublicKey()))
 	if resp := h.postRevoke("application/x-protobuf", marshal(t, agentproto.SignRevoke(revKey, testOrigin, byKey.ID(), h.clock.now().UnixMilli()))); resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("revoke: %d", resp.StatusCode)
 	}
@@ -219,14 +217,14 @@ func TestRegistrationChurnLimit(t *testing.T) {
 		agents = append(agents, agent)
 	}
 	extra := newIdentity(t)
-	if st := a.status(registerFrame(extra, make([]byte, 32))); st != agentpb.Status_STATUS_RATE_LIMITED {
+	if st := a.status(registerFrame(extra, make([]byte, agentproto.SignPublicKeySize))); st != agentpb.Status_STATUS_RATE_LIMITED {
 		t.Fatalf("register over the limit: %v", st)
 	}
 	// Reconnecting doesn't reset it.
 	a.ws.CloseNow()
 	h.waitOffline(approver)
 	a, _ = h.connect(approver, agentpb.Role_ROLE_APPROVER, authOptions{pass: pass})
-	if st := a.status(registerFrame(extra, make([]byte, 32))); st != agentpb.Status_STATUS_RATE_LIMITED {
+	if st := a.status(registerFrame(extra, make([]byte, agentproto.SignPublicKeySize))); st != agentpb.Status_STATUS_RATE_LIMITED {
 		t.Fatalf("register over the limit after reconnecting: %v", st)
 	}
 

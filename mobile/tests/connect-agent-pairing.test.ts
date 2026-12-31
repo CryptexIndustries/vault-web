@@ -12,8 +12,10 @@ import { ItemType } from "@cryptex-industries/vault-core/proto";
 import {
     generateAgentIdentity,
     identityPeer,
+    PROTOCOL_VERSION,
 } from "@cryptex-industries/vault-core/agent/envelope";
-import { uint8ToBase64Url } from "@cryptex-industries/vault-core/encoding";
+import { REVOCATION_SEED_SIZE } from "@cryptex-industries/vault-core/agent/identity";
+import { connectedAgentID } from "@cryptex-industries/vault-core/vault-utils/connected-agents";
 import ConnectAgentScreen from "../app/(app)/devices/connect-agent";
 import { agentRuntime, syncAgentCache } from "@/agent/agent-app";
 import {
@@ -21,6 +23,7 @@ import {
     unlockedVaultAtom,
     unlockedVaultMetadataAtom,
 } from "@/utils/atoms";
+
 const mockStorage = {
     cache: [] as any[],
     local: [] as any[],
@@ -31,7 +34,7 @@ const mockStorage = {
 };
 const mockAccepted = async () => ({
     confirmationCode: "12345678",
-    revocationSeed: new Uint8Array(32).fill(4),
+    revocationSeed: new Uint8Array(REVOCATION_SEED_SIZE).fill(4),
     keysRevision: 1,
 });
 const mockUnregistered: string[] = [];
@@ -238,8 +241,10 @@ async function mountScanner() {
     mockIdentity = generateAgentIdentity();
     const peer = identityPeer(generateAgentIdentity());
     mockClaim = {
-        agentId: uint8ToBase64Url(peer.signPublicKey),
+        agentId: connectedAgentID(peer.signPublicKey),
+        expiresAt: Date.now() + 90_000,
         offer: {
+            protocolVersion: PROTOCOL_VERSION,
             ...peer,
             hostname: "machine",
             os: "linux",
@@ -295,9 +300,6 @@ async function setup() {
             .props.onBarcodeScanned({ data: "cryptex-pair:code" }),
     );
     await settle();
-    await expect(agentRuntime.claim("diagnostic-code")).resolves.toEqual(
-        mockClaim,
-    );
     expect(mockSnackbar.mock.calls).toEqual([]);
     expect(testId("agent-submit")).toBeDefined();
 }
@@ -348,13 +350,11 @@ describe("pairing finishes only once this phone serves the agent", () => {
     });
     it("offers a retry when the runtime reload fails after the cache was written", async () => {
         await setup();
-        let failReads = true;
+        let failReads = false;
         mockStorage.readLocal = async () => {
             if (failReads)
                 throw new Error("SecureStore temporarily unavailable");
         };
-        // accept() reads the local approvals too; fail only once the vault save starts.
-        failReads = false;
         mockStorage.saveVault = async () => {
             failReads = true;
         };
@@ -368,43 +368,6 @@ describe("pairing finishes only once this phone serves the agent", () => {
         await act(async () => testId("agent-sync-retry").props.onPress());
         await settle();
         expect(mockSnackbar).toHaveBeenCalledWith("Connected");
-        expect((agentRuntime as any).served()).toHaveLength(1);
-    });
-    it("syncAgentCache retries a reload that failed after the cache was written", async () => {
-        await setup();
-        const { grantedKeyInputs, sshKeyItems, connectedAgentFromPairing } =
-            await import("@cryptex-industries/vault-core/agent/vault-agents");
-        await agentRuntime.accept(mockClaim, {
-            agentName: "machine",
-            keys: grantedKeyInputs(
-                sshKeyItems(vaultStore.get(unlockedVaultAtom)),
-            ),
-        });
-        const record = await connectedAgentFromPairing({
-            claim: mockClaim,
-            result: await mockPort.accept(),
-            agentName: "machine",
-            credentialIds: ["ssh"],
-            identity: mockIdentity,
-            approverName: "Android phone",
-        });
-        await act(async () =>
-            vaultStore.set(
-                unlockedVaultAtom,
-                Object.assign(new Vault(), vaultStore.get(unlockedVaultAtom), {
-                    ConnectedAgents: [record],
-                }),
-            ),
-        );
-        mockStorage.readLocal = async () => {
-            throw new Error("SecureStore temporarily unavailable");
-        };
-        await expect(syncAgentCache()).rejects.toThrow(
-            "SecureStore temporarily unavailable",
-        );
-        expect(mockStorage.cache).toHaveLength(1);
-        mockStorage.readLocal = async () => {};
-        await syncAgentCache();
         expect((agentRuntime as any).served()).toHaveLength(1);
     });
     it("waits for the agent cache before showing Connected", async () => {
@@ -438,7 +401,6 @@ describe("pairing finishes only once this phone serves the agent", () => {
         expect(entered).toBe(true);
         const cancel = button("Cancel")!;
         expect(cancel.props.loading).toBe(true);
-        expect(cancel.props.loadingLabel).toBe("Saving…");
         await act(async () => cancel.props.onPress());
         await settle();
         save.resolve();

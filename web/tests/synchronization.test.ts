@@ -7,7 +7,7 @@ import {
     jest,
 } from "@jest/globals";
 import { webcrypto } from "node:crypto";
-import { TextDecoder, TextEncoder } from "util";
+import "./helpers/jsdom-encoding";
 
 import * as VaultUtilTypes from "@cryptex-industries/vault-core/proto";
 import { SyncConnectionController } from "@cryptex-industries/vault-core/synchronization";
@@ -18,6 +18,10 @@ import { ensureSyncSigningKeypair } from "@cryptex-industries/vault-core/vault-u
 import { LinkedDevices } from "@cryptex-industries/vault-core/vault-utils/vault";
 import * as syncCrypto from "@cryptex-industries/vault-core/vault-utils/sync-crypto";
 import { createBackupDestinationRecord } from "@cryptex-industries/vault-core/vault-utils/backup-destinations";
+import {
+    REVOCATION_SEED_SIZE,
+    SIGN_PUBLIC_KEY_SIZE,
+} from "@cryptex-industries/vault-core/agent/identity";
 import {
     appendConnectedAgentHistory,
     createConnectedAgentRecord,
@@ -35,14 +39,6 @@ if (!globalThis.crypto?.subtle) {
         writable: true,
     });
 }
-Object.defineProperty(globalThis, "TextEncoder", {
-    value: TextEncoder,
-    writable: true,
-});
-Object.defineProperty(globalThis, "TextDecoder", {
-    value: TextDecoder,
-    writable: true,
-});
 
 jest.mock("../src/env/public", () => ({
     env: {
@@ -246,16 +242,16 @@ describe("VaultItemSynchronization encrypted transport", () => {
     function pairedAgent() {
         return createConnectedAgentRecord({
             Name: "build box",
-            AgentSignPublicKey: new Uint8Array(32).fill(1),
+            AgentSignPublicKey: new Uint8Array(SIGN_PUBLIC_KEY_SIZE).fill(1),
             AgentKEMPublicKey: new Uint8Array(1216).fill(2),
             Hostname: "build",
             OS: "linux",
             Arch: "amd64",
             AgentVersion: "0.1.0",
-            ApproverSignPublicKey: new Uint8Array(32).fill(3),
+            ApproverSignPublicKey: new Uint8Array(SIGN_PUBLIC_KEY_SIZE).fill(3),
             ApproverKEMPublicKey: new Uint8Array(1216).fill(4),
             ApproverName: "Laptop",
-            RevocationSeed: new Uint8Array(32).fill(5),
+            RevocationSeed: new Uint8Array(REVOCATION_SEED_SIZE).fill(5),
             RelayOrigin: "",
             CredentialIDs: [],
             KeysRevision: 0,

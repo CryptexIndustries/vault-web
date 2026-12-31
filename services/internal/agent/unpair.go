@@ -58,7 +58,7 @@ func Unpair(ctx context.Context, opts UnpairOptions) error {
 }
 
 func unregister(ctx context.Context, st *State, opts UnpairOptions) error {
-	id, err := agentproto.IdentityFromSeeds(st.SignSeed, st.KEMSeed)
+	id, err := agentproto.IdentityFromSeeds(st.SignSeed, st.MLDSASeed, st.KEMSeed)
 	if err != nil {
 		return err
 	}

@@ -1,15 +1,12 @@
-import { ed25519 } from "@noble/curves/ed25519.js";
 import { equalBytes } from "@noble/curves/utils.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { concatBytes } from "@noble/hashes/utils.js";
 import { base64UrlToUint8, uint8ToBase64Url } from "../encoding";
 import { PairingCode, PairingOffer, RevokeRequest } from "../proto/agent";
-import {
-    PROTOCOL_VERSION,
-    SIGN_PUBLIC_KEY_SIZE,
-    type AgentIdentity,
-} from "./envelope";
+import { PROTOCOL_VERSION, type AgentIdentity } from "./envelope";
 import { KEM_PUBLIC_KEY_SIZE } from "./hpke";
+import { SIGN_PUBLIC_KEY_SIZE } from "./identity";
+import { hybridSign, revocationSigningSeeds } from "./sign";
 
 /**
  * Pairing codes and relay signatures. Byte-compatible with
@@ -112,7 +109,7 @@ export function signRelayAuth(
     origin: string,
     nonce: Uint8Array,
 ): Uint8Array {
-    return ed25519.sign(relayAuthInput(origin, nonce), identity.signSeed);
+    return hybridSign(identity, relayAuthInput(origin, nonce));
 }
 
 /**
@@ -145,9 +142,9 @@ export function signRevoke(
     return {
         agentKey,
         issuedAt,
-        signature: ed25519.sign(
+        signature: hybridSign(
+            revocationSigningSeeds(revocationSeed),
             revokeInput(origin, agentKey, issuedAt),
-            revocationSeed,
         ),
     };
 }

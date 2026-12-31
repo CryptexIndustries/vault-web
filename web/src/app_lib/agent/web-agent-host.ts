@@ -105,6 +105,7 @@ const bytesEqual = (a: Uint8Array, b: Uint8Array) =>
 const emptySettings = (): VaultUtilTypes.AgentApproverSettings => ({
     SignSeed: new Uint8Array(0),
     KEMSeed: new Uint8Array(0),
+    MLDSASeed: new Uint8Array(0),
     CustomRelays: [],
     RelayPass: "",
     RelayPassExpiresAt: 0,
@@ -118,10 +119,15 @@ function identityFromVault(
     const settings = vault.AgentApprover;
     if (
         settings?.SignSeed.length !== SEED_SIZE ||
+        settings.MLDSASeed.length !== SEED_SIZE ||
         settings.KEMSeed.length !== SEED_SIZE
     )
         return null;
-    return { signSeed: settings.SignSeed, kemSeed: settings.KEMSeed };
+    return {
+        signSeed: settings.SignSeed,
+        mldsaSeed: settings.MLDSASeed,
+        kemSeed: settings.KEMSeed,
+    };
 }
 
 /**
@@ -604,6 +610,7 @@ export class WebAgentHost {
                 : {
                       ...settings,
                       SignSeed: fresh.signSeed,
+                      MLDSASeed: fresh.mldsaSeed,
                       KEMSeed: fresh.kemSeed,
                       // A pass belongs to the key it was issued for.
                       RelayPass: "",
@@ -804,6 +811,8 @@ export class WebAgentHost {
 function sameIdentity(a: AgentIdentity | null, b: AgentIdentity | null) {
     if (!a || !b) return a === b;
     return (
-        bytesEqual(a.signSeed, b.signSeed) && bytesEqual(a.kemSeed, b.kemSeed)
+        bytesEqual(a.signSeed, b.signSeed) &&
+        bytesEqual(a.mldsaSeed, b.mldsaSeed) &&
+        bytesEqual(a.kemSeed, b.kemSeed)
     );
 }

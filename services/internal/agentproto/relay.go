@@ -1,7 +1,6 @@
 package agentproto
 
 import (
-	"crypto/ed25519"
 	"encoding/binary"
 
 	"github.com/CryptexIndustries/vault-web/services/internal/agentpb"
@@ -19,13 +18,12 @@ func authInput(origin string, nonce []byte) []byte {
 
 // SignAuth answers a relay Challenge.
 func SignAuth(id *Identity, origin string, nonce []byte) []byte {
-	return ed25519.Sign(id.Sign, authInput(origin, nonce))
+	return id.Sign.Sign(authInput(origin, nonce))
 }
 
 // VerifyAuth checks an Auth signature.
 func VerifyAuth(publicKey []byte, origin string, nonce, signature []byte) bool {
-	return len(publicKey) == ed25519.PublicKeySize && len(signature) == ed25519.SignatureSize &&
-		ed25519.Verify(publicKey, authInput(origin, nonce), signature)
+	return verify(publicKey, authInput(origin, nonce), signature)
 }
 
 // revokeInput is what a revocation key signs in a RevokeRequest. The relay
@@ -40,16 +38,15 @@ func revokeInput(origin string, agentKey []byte, issuedAtMillis int64) []byte {
 }
 
 // SignRevoke builds a RevokeRequest signed with the agent's revocation key.
-func SignRevoke(revocationKey ed25519.PrivateKey, origin string, agentKey []byte, issuedAtMillis int64) *agentpb.RevokeRequest {
+func SignRevoke(revocationKey *SigningKey, origin string, agentKey []byte, issuedAtMillis int64) *agentpb.RevokeRequest {
 	return &agentpb.RevokeRequest{
 		AgentKey:  agentKey,
 		IssuedAt:  issuedAtMillis,
-		Signature: ed25519.Sign(revocationKey, revokeInput(origin, agentKey, issuedAtMillis)),
+		Signature: revocationKey.Sign(revokeInput(origin, agentKey, issuedAtMillis)),
 	}
 }
 
 // VerifyRevoke checks a RevokeRequest against the registered revocation key.
 func VerifyRevoke(revocationKey []byte, origin string, req *agentpb.RevokeRequest) bool {
-	return len(revocationKey) == ed25519.PublicKeySize && len(req.GetSignature()) == ed25519.SignatureSize &&
-		ed25519.Verify(revocationKey, revokeInput(origin, req.GetAgentKey(), req.GetIssuedAt()), req.GetSignature())
+	return verify(revocationKey, revokeInput(origin, req.GetAgentKey(), req.GetIssuedAt()), req.GetSignature())
 }

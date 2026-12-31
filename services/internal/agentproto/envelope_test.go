@@ -13,8 +13,8 @@ import (
 
 func testIdentities(t *testing.T) (agent, approver *Identity) {
 	t.Helper()
-	agent = vectorIdentity(t, vectorSeeds{seed("agent sign"), seed("agent kem")})
-	approver = vectorIdentity(t, vectorSeeds{seed("approver sign"), seed("approver kem")})
+	agent = vectorIdentity(t, vectorSeeds{seed("agent sign"), seed("agent mldsa"), seed("agent kem")})
+	approver = vectorIdentity(t, vectorSeeds{seed("approver sign"), seed("approver mldsa"), seed("approver kem")})
 	return agent, approver
 }
 
@@ -25,11 +25,11 @@ func TestIdentitySeedsRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	signSeed, kemSeed, err := id.Seeds()
+	signSeed, mldsaSeed, kemSeed, err := id.Seeds()
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, err := IdentityFromSeeds(signSeed, kemSeed)
+	again, err := IdentityFromSeeds(signSeed, mldsaSeed, kemSeed)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestOpenRefusesTampering(t *testing.T) {
 			t.Errorf("tampered %s opened", name)
 		}
 	}
-	stranger := vectorIdentity(t, vectorSeeds{seed("stranger sign"), seed("stranger kem")})
+	stranger := vectorIdentity(t, vectorSeeds{seed("stranger sign"), seed("stranger mldsa"), seed("stranger kem")})
 	if _, err := Open(approver, peerOf(stranger), seal(), vectorNow); err == nil {
 		t.Error("opened an envelope from an unexpected sender")
 	}
@@ -109,7 +109,7 @@ func TestPairingAcceptNeedsTheCode(t *testing.T) {
 	binding := PairingBinding{Secret: NewPairingSecret(), OfferHash: OfferHash(offer)}
 	accept := func(signer *Identity) *agentpb.Message {
 		return &agentpb.Message{Body: &agentpb.Message_PairingAccept{PairingAccept: &agentpb.PairingAccept{
-			ApproverSignPublicKey: signer.ID(),
+			ApproverSignPublicKey: signer.Sign.PublicKey(),
 			ApproverKemPublicKey:  signer.KEMPublicKey(),
 			AgentName:             "workstation",
 		}}}
@@ -123,7 +123,7 @@ func TestPairingAcceptNeedsTheCode(t *testing.T) {
 	}
 
 	got, peer, err := OpenPairingAccept(agent, binding, seal(approver, accept(approver), binding), vectorNow)
-	if err != nil || got.AgentName != "workstation" || !bytes.Equal(peer.SignPublicKey, approver.ID()) {
+	if err != nil || got.AgentName != "workstation" || !bytes.Equal(peer.SignPublicKey, approver.Sign.PublicKey()) {
 		t.Fatalf("valid accept: %v", err)
 	}
 
@@ -140,7 +140,7 @@ func TestPairingAcceptNeedsTheCode(t *testing.T) {
 		t.Error("accepted an answer bound to another offer")
 	}
 	// Signed by one key while naming another as the approver.
-	stranger := vectorIdentity(t, vectorSeeds{seed("stranger sign"), seed("stranger kem")})
+	stranger := vectorIdentity(t, vectorSeeds{seed("stranger sign"), seed("stranger mldsa"), seed("stranger kem")})
 	if _, _, err := OpenPairingAccept(agent, binding, seal(stranger, accept(approver), binding), vectorNow); err == nil {
 		t.Error("accepted an answer whose signer isn't the named approver")
 	}
@@ -153,13 +153,22 @@ func TestPairingAcceptNeedsTheCode(t *testing.T) {
 func TestRelaySignatures(t *testing.T) {
 	agent, _ := testIdentities(t)
 	nonce := seed("nonce")
+	key := agent.Sign.PublicKey()
 	sig := SignAuth(agent, "https://relay.example", nonce)
-	if !VerifyAuth(agent.ID(), "https://relay.example", nonce, sig) {
+	if !VerifyAuth(key, "https://relay.example", nonce, sig) {
 		t.Fatal("auth signature does not verify")
 	}
 	// A challenge answered for one relay is useless on another.
-	if VerifyAuth(agent.ID(), "https://other.example", nonce, sig) {
+	if VerifyAuth(key, "https://other.example", nonce, sig) {
 		t.Fatal("auth signature verified for another relay")
+	}
+	// Both halves must verify.
+	for _, i := range []int{0, SignatureSize - 1} {
+		bad := bytes.Clone(sig)
+		bad[i] ^= 1
+		if VerifyAuth(key, "https://relay.example", nonce, bad) {
+			t.Errorf("verified with byte %d flipped", i)
+		}
 	}
 }
 

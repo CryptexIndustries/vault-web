@@ -48,7 +48,7 @@ func serveRelay(t *testing.T, srv *httptest.Server, budget int64) {
 }
 
 func peerOf(id *agentproto.Identity) agentproto.Peer {
-	return agentproto.Peer{SignPublicKey: id.ID(), KEMPublicKey: id.KEMPublicKey()}
+	return agentproto.Peer{SignPublicKey: id.Sign.PublicKey(), KEMPublicKey: id.KEMPublicKey()}
 }
 
 // pairedService is an agent paired with phone on relayURL, holding one key
@@ -66,7 +66,7 @@ func pairedService(t *testing.T, relayURL string, phone *agentproto.Identity, co
 	s := newTestService(t)
 	st := testState(7)
 	st.RelayURL, st.RelayToken, st.Confirmed = relayURL, testRelayToken, confirmed
-	st.ApproverSignKey, st.ApproverKEMKey = phone.ID(), phone.KEMPublicKey()
+	st.ApproverSignKey, st.ApproverKEMKey = phone.Sign.PublicKey(), phone.KEMPublicKey()
 	st.Keys = []GrantedKey{{PublicKey: signer.PublicKey().Marshal()}}
 	loadState(t, s, st)
 	return s
@@ -81,7 +81,7 @@ func registeredPhone(ctx context.Context, t *testing.T, relayURL string, phone, 
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { c.Close() })
-	if err := c.RegisterAgent(ctx, agent.ID(), make([]byte, 32)); err != nil {
+	if err := c.RegisterAgent(ctx, agent.ID(), make([]byte, agentproto.SignPublicKeySize)); err != nil {
 		t.Fatal(err)
 	}
 	return c
@@ -178,7 +178,7 @@ func TestWaitingUpdateDoesNotBlockConfirm(t *testing.T) {
 	var fillers []*agentpb.Envelope
 	var used int64
 	var many []*agentpb.GrantedKey
-	for range 200 {
+	for range 185 {
 		many = append(many, &agentpb.GrantedKey{PublicKey: key, Comment: strings.Repeat("k", 255)})
 	}
 	for range 18 {
@@ -196,7 +196,7 @@ func TestWaitingUpdateDoesNotBlockConfirm(t *testing.T) {
 	defer cancel()
 	p := registeredPhone(ctx, t, url, phone, s.id)
 	for i, other := range others {
-		if err := p.RegisterAgent(ctx, other.ID(), make([]byte, 32)); err != nil {
+		if err := p.RegisterAgent(ctx, other.ID(), make([]byte, agentproto.SignPublicKeySize)); err != nil {
 			t.Fatal(err)
 		}
 		if err := p.Send(ctx, fillers[i]); err != nil {

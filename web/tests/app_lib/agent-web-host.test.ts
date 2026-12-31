@@ -17,11 +17,8 @@ import type {
     ApproverHost,
     IncomingRequest,
 } from "@cryptex-industries/vault-core/agent/approver-types";
-import {
-    generateAgentIdentity,
-    identityId,
-} from "@cryptex-industries/vault-core/agent/envelope";
-import type { ApproverPort } from "@cryptex-industries/vault-core/agent/runtime";
+import { generateAgentIdentity } from "@cryptex-industries/vault-core/agent/envelope";
+import { signPublicKey } from "@cryptex-industries/vault-core/agent/sign";
 import {
     ItemType,
     type ConnectedAgent,
@@ -39,6 +36,7 @@ import {
     setVaultDEKInSession,
 } from "../../src/utils/vault-session";
 import { FakeLocks } from "../helpers/fake-locks";
+import { fakeApprover } from "../../../packages/vault-core/src/tests/helpers/fake-relay";
 import {
     agentSigningStopped,
     resumeAgentSigning,
@@ -84,6 +82,7 @@ function vaultWithAgent() {
     const vault = new Vault();
     vault.AgentApprover = {
         SignSeed: identity.signSeed,
+        MLDSASeed: identity.mldsaSeed,
         KEMSeed: identity.kemSeed,
         CustomRelays: [],
         RelayPass: "",
@@ -108,9 +107,9 @@ function vaultWithAgent() {
         {
             ID: "agent-a",
             Name: "workstation",
-            AgentSignPublicKey: new Uint8Array(32),
+            AgentSignPublicKey: signPublicKey(generateAgentIdentity()),
             AgentKEMPublicKey: new Uint8Array(1216),
-            ApproverSignPublicKey: identityId(identity),
+            ApproverSignPublicKey: signPublicKey(identity),
             CredentialIDs: ["cred-1"],
             History: [],
             Deleted: false,
@@ -130,21 +129,10 @@ function tab(vault: Vault, locks: FakeLocks) {
         closedAll: 0,
         approverHost: null as ApproverHost | null,
     };
-    const approver: ApproverPort = {
+    const approver = fakeApprover({
         start: () => void state.started++,
         stop: () => void state.stopped++,
-        refresh: () => undefined,
-        claim: async () => {
-            throw new Error("unused");
-        },
-        accept: async () => {
-            throw new Error("unused");
-        },
-        waitConfirmed: async () => undefined,
-        answer: async () => undefined,
-        sendKeys: async () => undefined,
-        unregister: async () => undefined,
-    };
+    });
     const host = new WebAgentHost({
         getVault: () => vault,
         canSign: () => state.unlocked,
@@ -328,8 +316,9 @@ describe("the web approver host", () => {
         [
             "an agent another approver key paired",
             (vault: Vault) => {
-                vault.ConnectedAgents[0]!.ApproverSignPublicKey =
-                    new Uint8Array(32);
+                vault.ConnectedAgents[0]!.ApproverSignPublicKey = signPublicKey(
+                    generateAgentIdentity(),
+                );
             },
         ],
     ])("doesn't run for %s", async (_name, change) => {

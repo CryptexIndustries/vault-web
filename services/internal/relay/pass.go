@@ -1,7 +1,6 @@
 package relay
 
 import (
-	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -9,6 +8,8 @@ import (
 	"time"
 
 	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
+
+	"github.com/CryptexIndustries/vault-web/services/internal/agentproto"
 )
 
 // PassSigningPrefix separates relay pass signatures from any other use of the
@@ -36,15 +37,13 @@ type Pass struct {
 	Expiry   int64      `json:"exp"`
 	ID       string     `json:"jti"`
 	Limits   PassLimits `json:"lim"`
-	// Key is the approver's Ed25519 public key, unpadded base64url. It binds
-	// the pass to one device key, so a pass copied off the device is useless
-	// without that device's private key.
+	// Key is the approver's relay ID in unpadded base64url.
 	Key string `json:"key"`
 }
 
-// boundTo reports whether the pass was issued for this approver key.
-func (p *Pass) boundTo(key []byte) bool {
-	return p.Key == base64.RawURLEncoding.EncodeToString(key)
+// boundTo reports whether the pass was issued for this relay ID.
+func (p *Pass) boundTo(relayID []byte) bool {
+	return p.Key == base64.RawURLEncoding.EncodeToString(relayID)
 }
 
 func (p *Pass) issuedAt() time.Time { return time.Unix(p.IssuedAt, 0) }
@@ -97,7 +96,7 @@ func (v *passVerifier) verify(pass string) (*Pass, error) {
 	}
 	// Strict decoding makes the encoding canonical, so boundTo can compare
 	// strings.
-	if key, err := base64.RawURLEncoding.Strict().DecodeString(p.Key); err != nil || len(key) != ed25519.PublicKeySize {
+	if key, err := base64.RawURLEncoding.Strict().DecodeString(p.Key); err != nil || len(key) != agentproto.RelayIDSize {
 		return nil, errInvalidPass
 	}
 	return &p, nil

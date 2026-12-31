@@ -1,7 +1,11 @@
 import { describe, expect, it, jest } from "@jest/globals";
-import * as VaultUtilTypes from "@cryptex-industries/vault-core/proto";
 import { EncryptedBlob } from "@cryptex-industries/vault-core/vault-utils/encryption";
-import { decryptWithDEK } from "@cryptex-industries/vault-core/vault-utils/envelope-encryption";
+import {
+    buildKeyEnvelope,
+    decryptWithDEK,
+    generateExtractableDEK,
+} from "@cryptex-industries/vault-core/vault-utils/envelope-encryption";
+import * as VaultUtilTypes from "@cryptex-industries/vault-core/proto";
 import {
     decodeReceivedVault,
     Vault,
@@ -18,16 +22,16 @@ const { unknownRelayMessage } =
 
 function vaultWithDeviceLocalFields() {
     const vault = new Vault();
-    vault.AgentApprover = {
-        ...VaultUtilTypes.AgentApproverSettings.decode(new Uint8Array()),
+    vault.AgentApprover = VaultUtilTypes.AgentApproverSettings.create({
         SignSeed: new Uint8Array(32).fill(1),
         KEMSeed: new Uint8Array(32).fill(2),
-    };
-    vault.ShareSettings = VaultUtilTypes.ShareSettings.decode(new Uint8Array());
-    expect(
-        VaultUtilTypes.Vault.decode(VaultUtilTypes.Vault.encode(vault).finish())
-            .AgentApprover,
-    ).toBeDefined();
+        MLDSASeed: new Uint8Array(32).fill(3),
+    });
+    vault.ShareSettings = VaultUtilTypes.ShareSettings.create();
+    const bytes = VaultUtilTypes.Vault.encode(vault).finish();
+    expect(VaultUtilTypes.Vault.decode(bytes).AgentApprover).toEqual(
+        vault.AgentApprover,
+    );
     return vault;
 }
 
@@ -44,24 +48,21 @@ describe("device-local vault fields", () => {
             VaultUtilTypes.ConnectedAgent.fromPartial(agent),
         ];
         const blob = EncryptedBlob.CreateDefault();
-        blob.Envelope = VaultUtilTypes.KeyEnvelope.fromPartial({ Version: 3 });
-        const dek = await crypto.subtle.generateKey(
-            { name: "AES-GCM", length: 256 },
-            false,
-            ["encrypt", "decrypt"],
+        blob.Envelope = buildKeyEnvelope(
+            [],
+            VaultUtilTypes.AdditionalKeyProtectionKind.NONE,
+            "test-vault",
         );
-        const encrypted = VaultUtilTypes.EncryptedBlob.decode(
+        const dek = await generateExtractableDEK();
+        const backup = EncryptedBlob.fromBinary(
             await serializeVault(vault, blob, dek),
         );
-        const plain = await decryptWithDEK(
-            dek,
-            encrypted.Blob,
-            encrypted.HeaderIV,
-        );
-        if (plain.isErr()) throw new Error(plain.error);
-        const backup = VaultUtilTypes.Vault.decode(plain.value);
-        expect(backup.AgentApprover).toBeUndefined();
-        expect(backup.ConnectedAgents).toMatchObject([agent]);
+        const opened = await decryptWithDEK(dek, backup.Blob, backup.HeaderIV);
+        if (opened.isErr()) throw new Error(opened.error);
+        const restored = VaultUtilTypes.Vault.decode(opened.value);
+        expect(restored.ConnectedAgents).toMatchObject([agent]);
+        expect(restored.AgentApprover).toBeUndefined();
+        expect(vault.AgentApprover).toBeDefined();
     });
 
     it("a received vault never keeps the sender's fields 12 and 14", () => {

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/CryptexIndustries/vault-web/services/internal/agentpb"
+	"github.com/CryptexIndustries/vault-web/services/internal/agentproto"
 )
 
 // A pass copied off a device is useless without that device's key.
@@ -121,7 +122,7 @@ func TestAgentLimitIgnoresExpiredApprovers(t *testing.T) {
 	tb, _ := h.connect(tablet, agentpb.Role_ROLE_APPROVER, authOptions{pass: h.pass(tablet, func(o *passOptions) { o.agents = 2 })})
 	tb.register(newIdentity(t))
 	tb.register(newIdentity(t))
-	if st := tb.status(registerFrame(newIdentity(t), make([]byte, 32))); st != agentpb.Status_STATUS_LIMIT_REACHED {
+	if st := tb.status(registerFrame(newIdentity(t), make([]byte, agentproto.SignPublicKeySize))); st != agentpb.Status_STATUS_LIMIT_REACHED {
 		t.Fatalf("third agent on the live device: %v", st)
 	}
 	h.locked(func() {

@@ -36,7 +36,7 @@ func TestLargestSignRequestFits(t *testing.T) {
 			HostKey: make([]byte, 1100), SessionId: make([]byte, maxSessionIDSize), Signature: make([]byte, 1100),
 		})
 	}
-	env, err := agentproto.Seal(agentID, agentproto.Peer{SignPublicKey: approverID.ID(), KEMPublicKey: approverID.KEMPublicKey()},
+	env, err := agentproto.Seal(agentID, peerOf(approverID),
 		&agentpb.Message{Body: &agentpb.Message_SignRequest{SignRequest: &agentpb.SignRequest{
 			PublicKey: make([]byte, 1100), Data: make([]byte, 2048), Flags: 4,
 			Processes: capChain(chain), SessionBinds: binds, Hostname: strings.Repeat("h", 255),

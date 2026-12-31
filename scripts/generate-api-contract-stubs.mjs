@@ -382,6 +382,15 @@ function transformNode(
 ) {
     const transformer = (context) => {
         const visit = (child) => {
+            // Server middleware can depend on code that clients never load.
+            if (
+                replaceProcedure &&
+                ts.isCallExpression(child) &&
+                ts.isPropertyAccessExpression(child.expression) &&
+                child.expression.name.text === "use"
+            ) {
+                return ts.visitNode(child.expression.expression, visit);
+            }
             if (
                 replaceProcedure &&
                 ts.isCallExpression(child) &&

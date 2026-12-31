@@ -5,6 +5,7 @@ import {
 } from "../vault-utils/connected-agents";
 import type { VaultCredential } from "../vault-utils/vault";
 import type { GrantedKeyInput } from "./approver-types";
+import { relayId } from "./identity";
 import { revokeOverHttp } from "./relay-client";
 import { grantedKeyInputs } from "./vault-agents";
 
@@ -138,7 +139,7 @@ export async function revokeAgent(
                 revokeOverHttp(
                     relayUrl,
                     agent.RevocationSeed,
-                    agent.AgentSignPublicKey,
+                    relayId(agent.AgentSignPublicKey),
                     deps.fetch,
                     Date.now(),
                     signal,

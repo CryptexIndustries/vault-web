@@ -2,7 +2,6 @@ package relay
 
 import (
 	"bytes"
-	"crypto/ed25519"
 	"io"
 	"mime"
 	"net/http"
@@ -16,7 +15,7 @@ import (
 
 const (
 	revokesPerMinute = 30
-	revokeBodyLimit  = 1 << 10
+	revokeBodyLimit  = 4 << 10
 	// revokeWindow is how far a RevokeRequest's issued_at may be from the
 	// relay clock.
 	revokeWindow = 5 * time.Minute
@@ -62,7 +61,7 @@ func (s *Server) revoke(r *http.Request) int {
 		return http.StatusBadRequest
 	}
 	var req agentpb.RevokeRequest
-	if err := proto.Unmarshal(body, &req); err != nil || len(req.GetAgentKey()) != ed25519.PublicKeySize {
+	if err := proto.Unmarshal(body, &req); err != nil || len(req.GetAgentKey()) != agentproto.RelayIDSize {
 		return http.StatusBadRequest
 	}
 

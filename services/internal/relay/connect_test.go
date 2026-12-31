@@ -37,7 +37,7 @@ func TestAuthRejections(t *testing.T) {
 			return authOptions{pass: h.pass(id, nil)}
 		}, agentpb.Status_STATUS_BAD_REQUEST},
 		{"bad signature", newIdentity(t), func(id *agentproto.Identity) authOptions {
-			return authOptions{role: approverRole, pass: h.pass(id, nil), key: other.ID()}
+			return authOptions{role: approverRole, pass: h.pass(id, nil), key: other.Sign.PublicKey()}
 		}, agentpb.Status_STATUS_UNAUTHORIZED},
 		{"wrong origin", newIdentity(t), func(id *agentproto.Identity) authOptions {
 			return authOptions{role: approverRole, pass: h.pass(id, nil), origin: "https://other-relay.example.com"}
@@ -283,7 +283,7 @@ func TestRoleRules(t *testing.T) {
 	extra := newIdentity(t)
 	bad := agentpb.Status_STATUS_BAD_REQUEST
 	for name, frame := range map[string]*agentpb.ClientFrame{
-		"agent registers":  registerFrame(extra, make([]byte, 32)),
+		"agent registers":  registerFrame(extra, make([]byte, agentproto.SignPublicKeySize)),
 		"agent renews":     renewFrame(h.pass(f.agent, nil)),
 		"agent claims":     {Frame: &agentpb.ClientFrame_ClaimSlot{ClaimSlot: &agentpb.ClaimSlot{SlotId: make([]byte, 16)}}},
 		"agent answers":    {Frame: &agentpb.ClientFrame_AnswerSlot{AnswerSlot: &agentpb.AnswerSlot{}}},
@@ -295,10 +295,10 @@ func TestRoleRules(t *testing.T) {
 			t.Errorf("%s: %v", name, st)
 		}
 	}
-	if st := f.a.status(registerFrame(extra, make([]byte, 31))); st != bad {
+	if st := f.a.status(registerFrame(extra, make([]byte, agentproto.SignPublicKeySize-1))); st != bad {
 		t.Errorf("short revocation key: %v", st)
 	}
-	if st := f.a.status(registerFrame(f.approver, make([]byte, 32))); st != bad {
+	if st := f.a.status(registerFrame(f.approver, make([]byte, agentproto.SignPublicKeySize))); st != bad {
 		t.Errorf("approver registers itself: %v", st)
 	}
 	// A frame that needs an answer but has no id is fatal.
@@ -459,7 +459,7 @@ func TestPassExpiryStopsRouting(t *testing.T) {
 	if st := a.status(sendFrame(h.seal(approver, agent, false, time.Minute))); st != agentpb.Status_STATUS_UNAVAILABLE {
 		t.Fatalf("approver send after pass expiry: %v", st)
 	}
-	if st := a.status(registerFrame(newIdentity(t), make([]byte, 32))); st != agentpb.Status_STATUS_UNAVAILABLE {
+	if st := a.status(registerFrame(newIdentity(t), make([]byte, agentproto.SignPublicKeySize))); st != agentpb.Status_STATUS_UNAVAILABLE {
 		t.Fatalf("register after pass expiry: %v", st)
 	}
 
@@ -531,14 +531,14 @@ func TestAgentLimitPerAccount(t *testing.T) {
 	p.register(first)
 	l.register(second)
 	third := newIdentity(t)
-	if st := p.status(registerFrame(third, make([]byte, 32))); st != agentpb.Status_STATUS_LIMIT_REACHED {
+	if st := p.status(registerFrame(third, make([]byte, agentproto.SignPublicKeySize))); st != agentpb.Status_STATUS_LIMIT_REACHED {
 		t.Fatalf("third agent on the account: %v", st)
 	}
 	// Registering again is idempotent and doesn't count twice.
-	if st := p.status(registerFrame(first, make([]byte, 32))); st != agentpb.Status_STATUS_OK {
+	if st := p.status(registerFrame(first, make([]byte, agentproto.SignPublicKeySize))); st != agentpb.Status_STATUS_OK {
 		t.Fatalf("register again: %v", st)
 	}
-	if st := l.status(registerFrame(first, make([]byte, 32))); st != agentpb.Status_STATUS_ALREADY_CLAIMED {
+	if st := l.status(registerFrame(first, make([]byte, agentproto.SignPublicKeySize))); st != agentpb.Status_STATUS_ALREADY_CLAIMED {
 		t.Fatalf("register another approver's agent: %v", st)
 	}
 	// Another account has its own limit.
@@ -554,7 +554,7 @@ func TestAgentLimitPerAccount(t *testing.T) {
 		t.Fatal(st)
 	}
 	p.register(newIdentity(t))
-	if st := p.status(registerFrame(newIdentity(t), make([]byte, 32))); st != agentpb.Status_STATUS_LIMIT_REACHED {
+	if st := p.status(registerFrame(newIdentity(t), make([]byte, agentproto.SignPublicKeySize))); st != agentpb.Status_STATUS_LIMIT_REACHED {
 		t.Fatalf("fourth agent: %v", st)
 	}
 }
@@ -567,7 +567,7 @@ func TestAgentLimitTokenMode(t *testing.T) {
 	b.register(newIdentity(t))
 	// The limit is for the whole relay, whichever approver asks.
 	for _, c := range []*client{a, b} {
-		if st := c.status(registerFrame(newIdentity(t), make([]byte, 32))); st != agentpb.Status_STATUS_LIMIT_REACHED {
+		if st := c.status(registerFrame(newIdentity(t), make([]byte, agentproto.SignPublicKeySize))); st != agentpb.Status_STATUS_LIMIT_REACHED {
 			t.Fatalf("third agent: %v", st)
 		}
 	}

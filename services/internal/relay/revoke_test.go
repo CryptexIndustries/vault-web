@@ -2,8 +2,6 @@ package relay
 
 import (
 	"bytes"
-	"crypto/ed25519"
-	"crypto/rand"
 	"net/http"
 	"strings"
 	"testing"
@@ -37,15 +35,15 @@ func marshal(t *testing.T, m proto.Message) []byte {
 func TestRevokeOverHTTP(t *testing.T) {
 	h := newHarness(t, AuthTicket, nil)
 	approver, agent := newIdentity(t), newIdentity(t)
-	revPub, revKey, _ := ed25519.GenerateKey(rand.Reader)
+	revKey := agentproto.NewSigningKey()
 	a, _ := h.connect(approver, agentpb.Role_ROLE_APPROVER, authOptions{})
-	if st := a.status(registerFrame(agent, revPub)); st != agentpb.Status_STATUS_OK {
+	if st := a.status(registerFrame(agent, revKey.PublicKey())); st != agentpb.Status_STATUS_OK {
 		t.Fatal(st)
 	}
 	g, _ := h.connect(agent, agentpb.Role_ROLE_AGENT, authOptions{})
 
 	now := h.clock.now().UnixMilli()
-	_, otherKey, _ := ed25519.GenerateKey(rand.Reader)
+	otherKey := agentproto.NewSigningKey()
 	const pb = "application/x-protobuf"
 	valid := marshal(t, agentproto.SignRevoke(revKey, testOrigin, agent.ID(), now))
 	cases := []struct {
@@ -100,10 +98,10 @@ func TestRevokeOverHTTP(t *testing.T) {
 func TestRevocationKeyRotates(t *testing.T) {
 	h := newHarness(t, AuthToken, nil)
 	agent := newIdentity(t)
-	oldPub, oldKey, _ := ed25519.GenerateKey(rand.Reader)
-	newPub, newKey, _ := ed25519.GenerateKey(rand.Reader)
+	oldKey := agentproto.NewSigningKey()
+	newKey := agentproto.NewSigningKey()
 	a, _ := h.connect(newIdentity(t), agentpb.Role_ROLE_APPROVER, authOptions{})
-	for _, key := range [][]byte{oldPub, newPub} {
+	for _, key := range [][]byte{oldKey.PublicKey(), newKey.PublicKey()} {
 		if st := a.status(registerFrame(agent, key)); st != agentpb.Status_STATUS_OK {
 			t.Fatal(st)
 		}

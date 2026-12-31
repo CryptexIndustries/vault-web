@@ -972,7 +972,8 @@ nonisolated struct VaultUtilTypes_ConnectedAgent: @unchecked Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// Unpadded base64url of AgentSignPublicKey.
+  /// Unpadded base64url of the relay ID of AgentSignPublicKey (see
+  /// agent.proto).
   var id: String {
     get {_storage._id}
     set {_uniqueStorage()._id = newValue}
@@ -984,7 +985,8 @@ nonisolated struct VaultUtilTypes_ConnectedAgent: @unchecked Sendable {
     set {_uniqueStorage()._name = newValue}
   }
 
-  /// The agent's Ed25519 relay key and X-Wing encryption key.
+  /// The agent's combined Ed25519 and ML-DSA-65 signing key and its X-Wing
+  /// encryption key.
   var agentSignPublicKey: Data {
     get {_storage._agentSignPublicKey}
     set {_uniqueStorage()._agentSignPublicKey = newValue}
@@ -1016,8 +1018,8 @@ nonisolated struct VaultUtilTypes_ConnectedAgent: @unchecked Sendable {
     set {_uniqueStorage()._agentVersion = newValue}
   }
 
-  /// The approving device's relay keys and name. A device recognizes
-  /// itself as the approver by its own relay key.
+  /// The approving device's keys and name. A device recognizes itself as
+  /// the approver by its own signing key.
   var approverSignPublicKey: Data {
     get {_storage._approverSignPublicKey}
     set {_uniqueStorage()._approverSignPublicKey = newValue}
@@ -1033,8 +1035,8 @@ nonisolated struct VaultUtilTypes_ConnectedAgent: @unchecked Sendable {
     set {_uniqueStorage()._approverName = newValue}
   }
 
-  /// Ed25519 seed of the key registered for POST /v1/revoke, so any linked
-  /// device can revoke the agent.
+  /// Seeds of the key registered for POST /v1/revoke, so any linked device
+  /// can revoke the agent: the Ed25519 seed, then the ML-DSA-65 seed.
   var revocationSeed: Data {
     get {_storage._revocationSeed}
     set {_uniqueStorage()._revocationSeed = newValue}
@@ -1178,8 +1180,9 @@ nonisolated struct VaultUtilTypes_AgentApproverSettings: Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// Seeds of the approver identity: Ed25519 relay key and X-Wing
-  /// encryption key, 32 bytes each. Agents pin their public halves.
+  /// Seeds of the approver identity, 32 bytes each: Ed25519 (SignSeed) and
+  /// ML-DSA-65 (MLDSASeed) for signing, X-Wing (KEMSeed) for encryption.
+  /// Agents pin their public halves.
   var signSeed: Data = Data()
 
   var kemseed: Data = Data()
@@ -1187,7 +1190,7 @@ nonisolated struct VaultUtilTypes_AgentApproverSettings: Sendable {
   /// Self-hosted relays (token mode) this device uses.
   var customRelays: [VaultUtilTypes_AgentRelaySettings] = []
 
-  /// The hosted relay pass last issued for SignSeed's public key.
+  /// The hosted relay pass last issued for this identity's relay ID.
   var relayPass: String = String()
 
   var relayPassExpiresAt: Int64 = 0
@@ -1196,6 +1199,8 @@ nonisolated struct VaultUtilTypes_AgentApproverSettings: Sendable {
   /// approver serves only these, and only keys both here and in the synced
   /// record, so a synced record alone can't add an agent or a grant.
   var approvedAgents: [VaultUtilTypes_AgentLocalApproval] = []
+
+  var mldsaseed: Data = Data()
 
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -3160,7 +3165,7 @@ nonisolated extension VaultUtilTypes_AgentRequestRecord: SwiftProtobuf.Message, 
 
 nonisolated extension VaultUtilTypes_AgentApproverSettings: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".AgentApproverSettings"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}SignSeed\0\u{1}KEMSeed\0\u{1}CustomRelays\0\u{1}RelayPass\0\u{1}RelayPassExpiresAt\0\u{1}ApprovedAgents\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}SignSeed\0\u{1}KEMSeed\0\u{1}CustomRelays\0\u{1}RelayPass\0\u{1}RelayPassExpiresAt\0\u{1}ApprovedAgents\0\u{1}MLDSASeed\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -3174,6 +3179,7 @@ nonisolated extension VaultUtilTypes_AgentApproverSettings: SwiftProtobuf.Messag
       case 4: try { try decoder.decodeSingularStringField(value: &self.relayPass) }()
       case 5: try { try decoder.decodeSingularInt64Field(value: &self.relayPassExpiresAt) }()
       case 6: try { try decoder.decodeRepeatedMessageField(value: &self.approvedAgents) }()
+      case 7: try { try decoder.decodeSingularBytesField(value: &self.mldsaseed) }()
       default: break
       }
     }
@@ -3198,6 +3204,9 @@ nonisolated extension VaultUtilTypes_AgentApproverSettings: SwiftProtobuf.Messag
     if !self.approvedAgents.isEmpty {
       try visitor.visitRepeatedMessageField(value: self.approvedAgents, fieldNumber: 6)
     }
+    if !self.mldsaseed.isEmpty {
+      try visitor.visitSingularBytesField(value: self.mldsaseed, fieldNumber: 7)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -3208,6 +3217,7 @@ nonisolated extension VaultUtilTypes_AgentApproverSettings: SwiftProtobuf.Messag
     if lhs.relayPass != rhs.relayPass {return false}
     if lhs.relayPassExpiresAt != rhs.relayPassExpiresAt {return false}
     if lhs.approvedAgents != rhs.approvedAgents {return false}
+    if lhs.mldsaseed != rhs.mldsaseed {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

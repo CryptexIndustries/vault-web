@@ -5,7 +5,6 @@
  * @jest-environment node
  */
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
-import { ed25519 } from "@noble/curves/ed25519.js";
 
 import { uint8ToBase64Url } from "../encoding";
 import { VaultLockedError } from "../agent/runtime";
@@ -54,7 +53,15 @@ import {
     RelaySession,
     RelayStatusError,
     revokeOverHttp,
+    revocationPublicKey,
 } from "../agent/relay-client";
+import {
+    relayId,
+    REVOCATION_SEED_SIZE,
+    SIGN_PUBLIC_KEY_SIZE,
+} from "../agent/identity";
+import { hybridVerify } from "../agent/sign";
+import { connectedAgentID } from "../vault-utils/connected-agents";
 
 import {
     cleanupRelayHarness,
@@ -136,8 +143,8 @@ function harness(
 function addAgent(h: Harness, granted: Uint8Array[] | undefined = [KEY]) {
     const agent = generateAgentIdentity();
     const peer = identityPeer(agent);
-    const id = uint8ToBase64Url(peer.signPublicKey);
-    h.relay.registered.set(id, new Uint8Array(32));
+    const id = connectedAgentID(peer.signPublicKey);
+    h.relay.registered.set(id, new Uint8Array(SIGN_PUBLIC_KEY_SIZE));
     h.agents.push({
         id,
         ...peer,
@@ -191,10 +198,10 @@ describe("RelayConnection", () => {
         expect(auth.auth.role).toBe(Role.ROLE_APPROVER);
         expect(auth.auth.token).toBe(TOKEN);
         expect(
-            ed25519.verify(
-                auth.auth.signature,
-                relayAuthInput(ORIGIN, relay.last.nonce),
+            hybridVerify(
                 auth.auth.publicKey,
+                relayAuthInput(ORIGIN, relay.last.nonce),
+                auth.auth.signature,
             ),
         ).toBe(true);
         expect(conn.ready.role).toBe(Role.ROLE_APPROVER);
@@ -314,9 +321,9 @@ describe("Approver pairing", () => {
     it("claims, registers, answers and waits for PairingConfirm", async () => {
         const h = harness();
         h.approver.start();
-        const { agent, peer, code, text } = offerFor(h);
+        const { agent, id, code, text } = offerFor(h);
         const claim = await h.approver.claim(`  ${text}\n`);
-        expect(claim.agentId).toBe(uint8ToBase64Url(peer.signPublicKey));
+        expect(claim.agentId).toBe(id);
         expect(claim.offer.hostname).toBe("arch-desktop");
         expect(claim.relay).toEqual({
             kind: "custom",
@@ -335,13 +342,8 @@ describe("Approver pairing", () => {
         expect(result.confirmationCode).toMatch(/^[0-9A-Z]{4}-[0-9A-Z]{4}$/);
         expect(result.keysRevision).toBe(1);
 
-        const register = h.relay.of("registerAgent")[0]!.frame as {
-            $case: "registerAgent";
-            registerAgent: { agentKey: Uint8Array; revocationKey: Uint8Array };
-        };
-        expect(register.registerAgent.agentKey).toEqual(peer.signPublicKey);
-        expect(register.registerAgent.revocationKey).toEqual(
-            ed25519.getPublicKey(result.revocationSeed),
+        expect(h.relay.registered.get(id)).toEqual(
+            revocationPublicKey(result.revocationSeed),
         );
         const order = h.relay.frames.map((f) => f.frame?.$case);
         expect(order.indexOf("registerAgent")).toBeLessThan(
@@ -385,7 +387,7 @@ describe("Approver pairing", () => {
         h.relay.last.push({
             frame: {
                 $case: "revoked",
-                revoked: { agentKey: peer.signPublicKey },
+                revoked: { agentKey: relayId(peer.signPublicKey) },
             },
         });
         await expect(waiting).rejects.toThrow(/removed/);
@@ -507,7 +509,7 @@ describe("Approver pairing", () => {
     it("unregisters an agent itself when AnswerSlot fails (it registered it)", async () => {
         const h = harness();
         h.approver.start();
-        const { peer, text } = offerFor(h);
+        const { id, text } = offerFor(h);
         const claim = await h.approver.claim(text);
         intercept(h.relay, "answerSlot", (socket, frame) =>
             h.relay.result(
@@ -520,7 +522,6 @@ describe("Approver pairing", () => {
         await expect(
             h.approver.accept(claim, { agentName: "box", keys: [] }),
         ).rejects.toThrow(/slot expired/);
-        const id = uint8ToBase64Url(peer.signPublicKey);
         await until(() => !h.relay.registered.has(id), "unregistered");
         expect(h.relay.of("unregisterAgent")).toHaveLength(1);
     });
@@ -1015,7 +1016,9 @@ describe("Approver key updates and passes", () => {
 
 describe("revokeOverHttp", () => {
     it("posts a signed RevokeRequest for the relay origin", async () => {
-        const seed = ed25519.utils.randomSecretKey();
+        const seed = crypto.getRandomValues(
+            new Uint8Array(REVOCATION_SEED_SIZE),
+        );
         const agentKey = crypto.getRandomValues(new Uint8Array(32));
         const calls: { url: string; init: RequestInit }[] = [];
         const fakeFetch = (async (url: string, init: RequestInit) => {
@@ -1041,14 +1044,14 @@ describe("revokeOverHttp", () => {
         expect(body.agentKey).toEqual(agentKey);
         expect(body.issuedAt).toBe(1_800_000_000_000);
         expect(
-            ed25519.verify(
-                body.signature,
+            hybridVerify(
+                revocationPublicKey(seed),
                 revokeInput(
                     "https://relay.example.com",
                     agentKey,
                     body.issuedAt,
                 ),
-                ed25519.getPublicKey(seed),
+                body.signature,
             ),
         ).toBe(true);
     });

@@ -16,6 +16,7 @@ Object.defineProperty(globalThis, "crypto", {
     writable: true,
 });
 
+import { REVOCATION_SEED_SIZE, SIGN_PUBLIC_KEY_SIZE } from "../agent/identity";
 import * as VaultUtilTypes from "../proto/vault";
 import {
     getSyncVersionVectors,
@@ -56,16 +57,16 @@ const agent = (fill = 1, now = NOW) =>
     createConnectedAgentRecord(
         {
             Name: "build box",
-            AgentSignPublicKey: bytes(32, fill),
+            AgentSignPublicKey: bytes(SIGN_PUBLIC_KEY_SIZE, fill),
             AgentKEMPublicKey: bytes(1216, fill + 1),
             Hostname: "build",
             OS: "linux",
             Arch: "amd64",
             AgentVersion: "0.1.0",
-            ApproverSignPublicKey: bytes(32, 200),
+            ApproverSignPublicKey: bytes(SIGN_PUBLIC_KEY_SIZE, 200),
             ApproverKEMPublicKey: bytes(1216, 201),
             ApproverName: "Phone",
-            RevocationSeed: bytes(32, fill + 2),
+            RevocationSeed: bytes(REVOCATION_SEED_SIZE, fill + 2),
             RelayOrigin: "",
             CredentialIDs: ["ssh-key"],
             KeysRevision: 1,
@@ -102,15 +103,30 @@ describe("connected agent records", () => {
         const created = await agent();
 
         expect(created).toMatchObject({
-            ID: connectedAgentID(bytes(32, 1)),
+            ID: connectedAgentID(bytes(SIGN_PUBLIC_KEY_SIZE, 1)),
             Version: 0,
             DateModifiedTimestamp: NOW,
             PairedAtTimestamp: NOW,
             Deleted: false,
             History: [],
         });
-        expect(created.ID).not.toMatch(/[=+/]/);
+        expect(created.ID).toMatch(/^[\w-]{43}$/);
         expect(created.Hash).toMatch(/^[0-9a-f]{64}$/);
+    });
+
+    it("only lists the new pairing when a vault still holds the old one", async () => {
+        const current = await agent();
+        const key = bytes(32, 2);
+        const previous = {
+            ...current,
+            ID: Buffer.from(key).toString("base64url"),
+            AgentSignPublicKey: key,
+            ApproverSignPublicKey: bytes(32, 3),
+            RevocationSeed: bytes(32, 4),
+        };
+
+        const visible = visibleConnectedAgents([previous, current]);
+        expect(visible.map((record) => record.ID)).toEqual([current.ID]);
     });
 
     it("bumps the version when a setting changes", async () => {

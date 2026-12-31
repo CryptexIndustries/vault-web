@@ -2,6 +2,10 @@ import { beforeEach, expect, it, jest } from "@jest/globals";
 import { err, ok } from "neverthrow";
 import { Vault } from "@cryptex-industries/vault-core/vault-utils/vault";
 import { createShareLinkRecord } from "@cryptex-industries/vault-core/vault-utils/share-records";
+import {
+    REVOCATION_SEED_SIZE,
+    SIGN_PUBLIC_KEY_SIZE,
+} from "@cryptex-industries/vault-core/agent/identity";
 import { createConnectedAgentRecord } from "@cryptex-industries/vault-core/vault-utils/connected-agents";
 import { createVaultOperations } from "@/components/sync-controller";
 import {
@@ -107,16 +111,16 @@ it("merges share records received from a linked device", async () => {
 it("merges connected agents received from a linked device", async () => {
     const agent = await createConnectedAgentRecord({
         Name: "build box",
-        AgentSignPublicKey: new Uint8Array(32).fill(1),
+        AgentSignPublicKey: new Uint8Array(SIGN_PUBLIC_KEY_SIZE).fill(1),
         AgentKEMPublicKey: new Uint8Array(1216).fill(2),
         Hostname: "build",
         OS: "linux",
         Arch: "amd64",
         AgentVersion: "0.1.0",
-        ApproverSignPublicKey: new Uint8Array(32).fill(3),
+        ApproverSignPublicKey: new Uint8Array(SIGN_PUBLIC_KEY_SIZE).fill(3),
         ApproverKEMPublicKey: new Uint8Array(1216).fill(4),
         ApproverName: "Phone",
-        RevocationSeed: new Uint8Array(32).fill(5),
+        RevocationSeed: new Uint8Array(REVOCATION_SEED_SIZE).fill(5),
         RelayOrigin: "",
         CredentialIDs: ["key"],
         KeysRevision: 1,

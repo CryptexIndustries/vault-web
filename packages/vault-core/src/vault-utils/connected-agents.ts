@@ -6,6 +6,11 @@
 
 import { sha256 } from "@noble/hashes/sha2.js";
 
+import {
+    relayId,
+    REVOCATION_SEED_SIZE,
+    SIGN_PUBLIC_KEY_SIZE,
+} from "../agent/identity";
 import { base64ToUint8, uint8ToBase64, uint8ToBase64Url } from "../encoding";
 import { bytesEqual } from "../internal/ssh/wire";
 import * as VaultUtilTypes from "../proto/vault";
@@ -23,9 +28,7 @@ const KNOWN_HOST_NAME_LENGTH = 255;
 /** A revocation must take precedence over settings edited on other devices. */
 export const CONNECTED_AGENT_TOMBSTONE_VERSION_BUMP = 1_000_000;
 
-// Ed25519 public keys and seeds, and X-Wing (ML-KEM-768 + X25519) public keys.
-const SIGN_PUBLIC_KEY_SIZE = 32;
-const REVOCATION_SEED_SIZE = 32;
+// X-Wing (ML-KEM-768 + X25519) public keys.
 const KEM_PUBLIC_KEY_SIZE = 1216;
 
 export type ConnectedAgentContent = Omit<
@@ -64,7 +67,7 @@ export type ConnectedAgentChanges = Partial<
 >;
 
 export const connectedAgentID = (agentSignPublicKey: Uint8Array): string =>
-    uint8ToBase64Url(agentSignPublicKey);
+    uint8ToBase64Url(relayId(agentSignPublicKey));
 
 const digestHex = (value: Uint8Array): string =>
     Array.from(sha256(value))
@@ -469,12 +472,16 @@ export const cloneConnectedAgent = (
     Paused: record.Paused ?? false,
 });
 
-/** Not deleted, most recently paired first. */
+/** Active v2 pairings, most recent first. */
 export const visibleConnectedAgents = (
     records: readonly VaultUtilTypes.ConnectedAgent[],
 ): VaultUtilTypes.ConnectedAgent[] =>
     records
-        .filter((record) => !record.Deleted)
+        .filter(
+            (record) =>
+                !record.Deleted &&
+                record.AgentSignPublicKey.length === SIGN_PUBLIC_KEY_SIZE,
+        )
         .sort((a, b) => b.PairedAtTimestamp - a.PairedAtTimestamp);
 
 /**

@@ -33,7 +33,7 @@ func loadState(t *testing.T, s *Service, st *State) {
 
 func testState(seed byte) *State {
 	return &State{
-		Version: 1, RelayURL: "https://relay.example.com", SignSeed: bytes.Repeat([]byte{seed}, 32), KEMSeed: bytes.Repeat([]byte{seed}, 32),
+		Version: 2, RelayURL: "https://relay.example.com", SignSeed: bytes.Repeat([]byte{seed}, 32), MLDSASeed: bytes.Repeat([]byte{seed}, 32), KEMSeed: bytes.Repeat([]byte{seed}, 32),
 		ApproverName: "Pixel 8", AgentName: "workstation", KeysRevision: 1,
 	}
 }

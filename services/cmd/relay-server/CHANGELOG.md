@@ -2,6 +2,12 @@
 
 Each `relay-server-vX.Y.Z` release and the Relay tab of the changelog page show that version's section.
 
+## 0.2.0 - 2026-12-31
+
+### Changed
+
+- The relay requires post-quantum ML-DSA-65 signatures alongside Ed25519. Older agents and apps can't connect until they are updated, and agents have to be paired again.
+
 ## 0.1.1 - 2026-12-27
 
 ### Changed

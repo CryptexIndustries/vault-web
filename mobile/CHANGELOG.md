@@ -2,7 +2,11 @@
 
 Release notes for the Android and iOS apps. Each `mobile-vX.Y.Z` release and the Android & iOS tab of the changelog page show that version's section.
 
-## Unreleased
+## 0.11.0 - 2026-12-31
+
+### Changed
+
+- The app and SSH agents sign their messages with post-quantum ML-DSA-65 alongside Ed25519. Agents paired before this version stop working until they are updated and paired again.
 
 ### Fixed
 

@@ -3,8 +3,6 @@ package approvertest
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"net/http"
@@ -41,25 +39,23 @@ func (a *Approver) Pair(ctx context.Context, code string, keys []ssh.Signer, age
 	if err != nil {
 		return nil, err
 	}
-	revPub, revKey, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		return nil, err
-	}
-	if err := conn.RegisterAgent(ctx, offer.SignPublicKey, revPub); err != nil {
+	agentKey := agentproto.RelayID(offer.SignPublicKey)
+	revKey := agentproto.NewSigningKey()
+	if err := conn.RegisterAgent(ctx, agentKey, revKey.PublicKey()); err != nil {
 		return nil, fmt.Errorf("register agent: %w", err)
 	}
 	ag := &PairedAgent{
-		Key:              offer.SignPublicKey,
+		Key:              agentKey,
 		Offer:            offer,
 		RevocationKey:    revKey,
-		ConfirmationCode: agentproto.ConfirmationCode(pc.OfferHash, a.id.ID(), a.id.KEMPublicKey()),
+		ConfirmationCode: agentproto.ConfirmationCode(pc.OfferHash, a.id.Sign.PublicKey(), a.id.KEMPublicKey()),
 		peer:             agentproto.Peer{SignPublicKey: offer.SignPublicKey, KEMPublicKey: offer.KemPublicKey},
 		signers:          keys,
 		revision:         1,
 		name:             agentName,
 	}
 	env, err := agentproto.Seal(a.id, ag.peer, &agentpb.Message{Body: &agentpb.Message_PairingAccept{PairingAccept: &agentpb.PairingAccept{
-		ApproverSignPublicKey: a.id.ID(),
+		ApproverSignPublicKey: a.id.Sign.PublicKey(),
 		ApproverKemPublicKey:  a.id.KEMPublicKey(),
 		ApproverName:          a.opts.Name,
 		AgentName:             agentName,

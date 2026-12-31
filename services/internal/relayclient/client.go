@@ -109,7 +109,7 @@ func Connect(ctx context.Context, relayURL string, id *agentproto.Identity, cred
 		return nil, err
 	}
 	auth := &agentpb.ClientFrame{Frame: &agentpb.ClientFrame_Auth{Auth: &agentpb.Auth{
-		PublicKey: id.ID(),
+		PublicKey: id.Sign.PublicKey(),
 		Signature: agentproto.SignAuth(id, origin, c.challenge.GetNonce()),
 		Pass:      creds.Pass,
 		Token:     creds.Token,

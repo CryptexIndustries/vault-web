@@ -20,6 +20,7 @@ import { identityId, identityPeer, type AgentIdentity } from "./envelope";
 import { normalizeRelayUrl } from "./relay-client";
 import { NAME_LENGTH, sanitizeDisplayText } from "./request-check";
 import type { CachedAgent, GrantedKey, LocalAgentApproval } from "./runtime";
+import { signPublicKey } from "./sign";
 
 /**
  * Vault lookups and record changes for connected agents, shared by the
@@ -93,7 +94,7 @@ export function isApprovedHere(
 ) {
     return (
         !!identity &&
-        bytesEqual(agent.ApproverSignPublicKey, identityId(identity))
+        bytesEqual(agent.ApproverSignPublicKey, signPublicKey(identity))
     );
 }
 
@@ -158,7 +159,7 @@ export function isApprovedLocally(
     return approvals.some((item) => item.agentId === agentId);
 }
 
-/** The relay key (unpadded base64url) the hosted relay pass is bound to. */
+/** The relay ID (unpadded base64url) the hosted relay pass is bound to. */
 export function relayKeyOf(identity: AgentIdentity) {
     return uint8ToBase64Url(identityId(identity));
 }

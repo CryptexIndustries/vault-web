@@ -24,6 +24,7 @@ import {
 } from "@cryptex-industries/vault-core/vault-utils/vault";
 import type { CredentialFormSchemaType } from "@cryptex-industries/vault-core/vault-utils/vault";
 import { ItemType } from "@cryptex-industries/vault-core/proto";
+import { visibleConnectedAgents } from "@cryptex-industries/vault-core/vault-utils/connected-agents";
 import { sshPublicKeyLine } from "@cryptex-industries/vault-core/vault-utils/ssh-key-info";
 import { LogInspectorDialog } from "@/components/dialog/log-inspector";
 import {
@@ -474,7 +475,9 @@ export function VaultDashboard({
     }, []);
     const connectAgent = useCallback(() => {
         // Ask with the first agent, from the click, so it counts as a gesture.
-        if (!unlockedVault.ConnectedAgents?.some((agent) => !agent.Deleted)) {
+        if (
+            !visibleConnectedAgents(unlockedVault.ConnectedAgents ?? []).length
+        ) {
             askForNotificationPermission();
         }
         setIsConnectAgentOpen(true);

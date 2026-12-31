@@ -351,7 +351,7 @@ func newIdentity(t *testing.T) *agentproto.Identity {
 }
 
 func peerOf(id *agentproto.Identity) agentproto.Peer {
-	return agentproto.Peer{SignPublicKey: id.ID(), KEMPublicKey: id.KEMPublicKey()}
+	return agentproto.Peer{SignPublicKey: id.Sign.PublicKey(), KEMPublicKey: id.KEMPublicKey()}
 }
 
 type authOptions struct {
@@ -372,14 +372,14 @@ func (h *harness) open(id *agentproto.Identity, o authOptions) (*client, *agentp
 func (h *harness) auth(c *client, id *agentproto.Identity, o authOptions) *agentpb.ServerFrame {
 	h.t.Helper()
 	ch := c.next().GetChallenge()
-	if ch == nil || len(ch.Nonce) != 32 || ch.ProtocolVersion != 1 {
+	if ch == nil || len(ch.Nonce) != 32 || ch.ProtocolVersion != agentproto.Version {
 		h.t.Fatalf("bad challenge %v", ch)
 	}
 	if o.origin == "" {
 		o.origin = testOrigin
 	}
 	if o.key == nil {
-		o.key = id.ID()
+		o.key = id.Sign.PublicKey()
 	}
 	c.write(&agentpb.ClientFrame{Frame: &agentpb.ClientFrame_Auth{Auth: &agentpb.Auth{
 		PublicKey: o.key,
@@ -418,7 +418,7 @@ func registerFrame(agent *agentproto.Identity, revocationKey []byte) *agentpb.Cl
 
 func (c *client) register(agent *agentproto.Identity) {
 	c.t.Helper()
-	if st := c.status(registerFrame(agent, make([]byte, 32))); st != agentpb.Status_STATUS_OK {
+	if st := c.status(registerFrame(agent, make([]byte, agentproto.SignPublicKeySize))); st != agentpb.Status_STATUS_OK {
 		c.t.Fatalf("register agent: %v", st)
 	}
 }

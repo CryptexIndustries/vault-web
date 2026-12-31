@@ -120,15 +120,16 @@ func Pair(ctx context.Context, opts PairOptions) (*State, error) {
 		return nil, ErrPairingCancelled
 	}
 
-	signSeed, kemSeed, err := p.id.Seeds()
+	signSeed, mldsaSeed, kemSeed, err := p.id.Seeds()
 	if err != nil {
 		return nil, err
 	}
 	st := &State{
-		Version:         1,
+		Version:         2,
 		RelayURL:        relayURL,
 		RelayToken:      p.accept.RelayToken,
 		SignSeed:        signSeed,
+		MLDSASeed:       mldsaSeed,
 		KEMSeed:         kemSeed,
 		ApproverSignKey: p.approver.SignPublicKey,
 		ApproverKEMKey:  p.approver.KEMPublicKey,
@@ -229,7 +230,7 @@ func newOffer(opts PairOptions) (*agentproto.Identity, []byte, error) {
 	}
 	offer, err := proto.MarshalOptions{Deterministic: true}.Marshal(&agentpb.PairingOffer{
 		ProtocolVersion: agentproto.Version,
-		SignPublicKey:   id.ID(),
+		SignPublicKey:   id.Sign.PublicKey(),
 		KemPublicKey:    id.KEMPublicKey(),
 		Hostname:        clean(opts.Hostname, maxHostnameSize),
 		Os:              runtime.GOOS,

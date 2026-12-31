@@ -4,12 +4,19 @@ syntax = "proto3";
 // TypeScript: `pnpm protogen` in packages/vault-core. Go: `go generate
 // ./internal/agentpb` in services. Both outputs are committed.
 //
-// Keys:
-// - Every agent and approver has an Ed25519 key (its ID on the relay and the
-//   key that signs its envelopes) and an X-Wing key (MLKEM768-X25519) that
-//   envelopes are encrypted to.
-// - Approvers create a separate Ed25519 revocation key per agent and keep the
-//   private half in the vault, so any linked device can revoke the agent.
+// Keys (protocol version 2):
+// - Every agent and approver has a signing key and an X-Wing key
+//   (MLKEM768-X25519) that envelopes are encrypted to.
+// - Signing keys are hybrids of Ed25519 and ML-DSA-65. The combined public
+//   key is the 32-byte Ed25519 key followed by the 1952-byte ML-DSA-65 key.
+//   A combined signature is the 64-byte Ed25519 signature followed by the
+//   3309-byte ML-DSA-65 signature, both over the same input, the ML-DSA-65
+//   one with the context string "cryptex-agent/v2 hybrid". It is valid only
+//   when both halves verify.
+// - The relay ID, which names a client on the relay and in envelope headers,
+//   is SHA-256("cryptex-agent/v2 relay id" || 0x00 || combined public key).
+// - Approvers create a separate hybrid revocation key per agent and keep its
+//   seeds in the vault, so any linked device can revoke the agent.
 //
 // Signatures cover serialized bytes exactly as sent (EnvelopeHeader inside
 // Envelope.header, PairingOffer inside OpenSlot.offer), never a re-encoding.
@@ -37,7 +44,8 @@ message PairingCode {
 // Uploaded by the agent to its pairing slot. Public data only.
 message PairingOffer {
     uint32 protocol_version = 1;
-    // Ed25519, 32 bytes. Also the agent's ID on the relay.
+    // Combined public key, 1984 bytes. Its relay ID is the agent's ID on the
+    // relay.
     bytes sign_public_key = 2;
     // X-Wing, 1216 bytes.
     bytes kem_public_key = 3;
@@ -58,6 +66,7 @@ message GrantedKey {
 
 // Sent once, sealed to the agent through the pairing slot.
 message PairingAccept {
+    // Combined public key; its relay ID must be the envelope's sender.
     bytes approver_sign_public_key = 1;
     bytes approver_kem_public_key = 2;
     // For example "Pixel 8".
@@ -176,7 +185,7 @@ message Envelope {
     bytes encapsulated_key = 2;
     // HPKE ciphertext of a serialized Message, with header as AAD.
     bytes ciphertext = 3;
-    // Ed25519 signature by header.sender over the envelope's signing input.
+    // Combined signature by header.sender over the envelope's signing input.
     bytes signature = 4;
     // Only on the PairingAccept envelope: HMAC-SHA256 over the signing input
     // with a key derived from PairingCode.secret.
@@ -185,7 +194,7 @@ message Envelope {
 
 message EnvelopeHeader {
     uint32 version = 1;
-    // Ed25519 public keys of sender and recipient.
+    // Relay IDs of sender and recipient.
     bytes sender = 2;
     bytes recipient = 3;
     // 16 random bytes.
@@ -260,9 +269,10 @@ message Challenge {
 }
 
 message Auth {
-    // Ed25519 public key of the agent or approver.
+    // Combined public key of the agent or approver. The relay knows the
+    // client by its relay ID.
     bytes public_key = 1;
-    // Ed25519 signature over the relay auth input (relay origin and nonce).
+    // Combined signature over the relay auth input (relay origin and nonce).
     bytes signature = 2;
     // Approvers on the hosted relay: a relay pass from Online Services.
     string pass = 3;
@@ -337,7 +347,9 @@ message Pong {}
 
 // Approver only.
 message RegisterAgent {
+    // The agent's relay ID, as in every agent_key field.
     bytes agent_key = 1;
+    // Combined public key of the agent's revocation key.
     bytes revocation_key = 2;
 }
 
@@ -406,6 +418,6 @@ message RevokeRequest {
     bytes agent_key = 1;
     // Unix milliseconds; the relay accepts five minutes either way.
     int64 issued_at = 2;
-    // Ed25519 signature by the revocation key over the revoke input.
+    // Combined signature by the revocation key over the revoke input.
     bytes signature = 3;
 }

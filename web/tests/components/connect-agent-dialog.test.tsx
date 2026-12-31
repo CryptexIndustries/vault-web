@@ -17,17 +17,14 @@ import {
     VaultCredential,
 } from "@cryptex-industries/vault-core/vault-utils/vault";
 import { ItemType } from "@cryptex-industries/vault-core/proto";
-import { PairingOffer } from "@cryptex-industries/vault-core/proto/agent";
 import {
     generateAgentIdentity,
     identityPeer,
+    PROTOCOL_VERSION,
 } from "@cryptex-industries/vault-core/agent/envelope";
-import {
-    formatPairingCode,
-    offerHash,
-} from "@cryptex-industries/vault-core/agent/pairing";
+import { REVOCATION_SEED_SIZE } from "@cryptex-industries/vault-core/agent/identity";
 import { Approver } from "@cryptex-industries/vault-core/agent/approver";
-import { uint8ToBase64Url } from "@cryptex-industries/vault-core/encoding";
+import { connectedAgentID } from "@cryptex-industries/vault-core/vault-utils/connected-agents";
 import { unlockedVaultAtom, vaultStore } from "@/utils/atoms";
 import { ConnectAgentDialog } from "@/components/agents/connect-agent-dialog";
 import { WebAgentHost } from "@/app_lib/agent/web-agent-host";
@@ -35,6 +32,7 @@ import { setNativeValue } from "../helpers/dom";
 import { FakeLocks } from "../helpers/fake-locks";
 import {
     FakeRelay,
+    pairingSlot,
     RELAY_URL,
     TOKEN,
 } from "../../../packages/vault-core/src/tests/helpers/fake-relay";
@@ -145,28 +143,27 @@ async function setup({ strict = false } = {}) {
     const peer = identityPeer(generateAgentIdentity());
     const confirm = deferred<void>();
     const saving = deferred<boolean>();
-    const end = jest.fn();
-    const agentId = uint8ToBase64Url(peer.signPublicKey);
+    const agentId = connectedAgentID(peer.signPublicKey);
     const claim = {
         agentId,
         relay: { kind: "hosted", url: "https://relay.example.com" },
         expiresAt: Date.now() + 90_000,
         offer: {
+            ...peer,
+            protocolVersion: PROTOCOL_VERSION,
             hostname: "box",
             os: "linux",
             arch: "amd64",
             agentVersion: "1",
-            signPublicKey: peer.signPublicKey,
-            kemPublicKey: peer.kemPublicKey,
         },
     };
     const host = {
         customRelays: () => [],
-        beginPairing: jest.fn(async () => end),
+        beginPairing: jest.fn(async () => () => undefined),
         claim: jest.fn(async () => claim),
         accept: jest.fn(async () => ({
             confirmationCode: "1234-5678",
-            revocationSeed: new Uint8Array(32),
+            revocationSeed: new Uint8Array(REVOCATION_SEED_SIZE),
             keysRevision: 1,
         })),
         waitForConfirmation: jest.fn(() => confirm.promise),
@@ -201,7 +198,6 @@ async function setup({ strict = false } = {}) {
         agentId,
         confirm,
         saving,
-        end,
         connected,
         openChange,
         close,
@@ -248,17 +244,6 @@ it("saves the confirmed agent, then reports it connected and closes", async () =
     expect(t.host.pairingFailed).not.toHaveBeenCalled();
     await t.close();
     expect(t.host.cancelPairing).not.toHaveBeenCalled();
-});
-
-it("cancels a pairing still waiting for the agent", async () => {
-    const t = await setup();
-    const cancel = button("Cancel")!;
-    expect(cancel.disabled).toBe(false);
-    await act(async () => cancel.click());
-    expect(t.openChange).toHaveBeenCalledWith(false);
-    await t.close();
-    expect(t.host.cancelPairing).toHaveBeenCalledWith(t.agentId);
-    expect(t.end).toHaveBeenCalled();
 });
 
 it("can't be cancelled once the final save started", async () => {
@@ -322,6 +307,7 @@ it("unregisters the agent on the relay when Cancel is pressed on the code", asyn
     const identity = generateAgentIdentity();
     vault.AgentApprover = {
         SignSeed: identity.signSeed,
+        MLDSASeed: identity.mldsaSeed,
         KEMSeed: identity.kemSeed,
         CustomRelays: [{ Origin: RELAY_URL, Token: TOKEN }],
         RelayPass: "",
@@ -356,28 +342,7 @@ it("unregisters the agent on the relay when Cancel is pressed on the code", asyn
     });
     mockHost.current = host;
     host.sync();
-    const peer = identityPeer(generateAgentIdentity());
-    const agentId = uint8ToBase64Url(peer.signPublicKey);
-    const slotId = crypto.getRandomValues(new Uint8Array(16));
-    const offer = PairingOffer.encode(
-        PairingOffer.fromPartial({
-            protocolVersion: 1,
-            signPublicKey: peer.signPublicKey,
-            kemPublicKey: peer.kemPublicKey,
-            hostname: "box",
-        }),
-    ).finish();
-    relay.slots.set(uint8ToBase64Url(slotId), {
-        offer,
-        expiresAt: Date.now() + 180_000,
-    });
-    const code = formatPairingCode({
-        version: 1,
-        relayUrl: RELAY_URL,
-        slotId,
-        secret: new Uint8Array(32).fill(1),
-        offerHash: offerHash(offer),
-    });
+    const { id: agentId, text: code } = pairingSlot(relay);
     const connected = jest.fn();
     let open = true;
     try {

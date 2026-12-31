@@ -13,7 +13,9 @@ Object.defineProperty(globalThis, "crypto", {
 });
 
 import { revokeAgent } from "../agent/agent-actions";
-import { generateAgentIdentity, identityId } from "../agent/envelope";
+import { generateAgentIdentity } from "../agent/envelope";
+import { REVOCATION_SEED_SIZE, SIGN_PUBLIC_KEY_SIZE } from "../agent/identity";
+import { signPublicKey } from "../agent/sign";
 import {
     agentCacheFromVault,
     findGrantedKey,
@@ -45,16 +47,16 @@ async function vaultWithAgent() {
     vault.Credentials = [sshKeyItem("live", 1), sshKeyItem("deleted", 2, true)];
     const agent = await createConnectedAgentRecord({
         Name: "workstation",
-        AgentSignPublicKey: bytes(32, 7),
+        AgentSignPublicKey: bytes(SIGN_PUBLIC_KEY_SIZE, 7),
         AgentKEMPublicKey: bytes(1216, 8),
         Hostname: "box",
         OS: "linux",
         Arch: "amd64",
         AgentVersion: "0.1.0",
-        ApproverSignPublicKey: identityId(identity),
+        ApproverSignPublicKey: signPublicKey(identity),
         ApproverKEMPublicKey: bytes(1216, 9),
         ApproverName: "Pixel",
-        RevocationSeed: bytes(32, 10),
+        RevocationSeed: bytes(REVOCATION_SEED_SIZE, 10),
         RelayOrigin: "https://relay.example.com",
         // Both stay granted: deleting an item doesn't edit the agent record.
         CredentialIDs: ["live", "deleted"],

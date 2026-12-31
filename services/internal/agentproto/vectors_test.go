@@ -1,7 +1,6 @@
 package agentproto
 
 import (
-	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/json"
 	"flag"
@@ -23,8 +22,9 @@ import (
 var update = flag.Bool("update", false, "rewrite testdata/go-vectors.json")
 
 type vectorSeeds struct {
-	SignSeed []byte `json:"signSeed"`
-	KEMSeed  []byte `json:"kemSeed"`
+	SignSeed  []byte `json:"signSeed"`
+	MLDSASeed []byte `json:"mldsaSeed"`
+	KEMSeed   []byte `json:"kemSeed"`
 }
 
 type vectorEnvelope struct {
@@ -58,8 +58,8 @@ type vectorFile struct {
 	Revoke []byte `json:"revoke"`
 }
 
-// Both generators use these inputs, so deterministic outputs (signatures,
-// pairing code, offer hash) must match byte for byte.
+// Both generators use the same inputs. Verify randomized signatures
+// instead of comparing their bytes.
 var vectorNow = time.UnixMilli(1_800_000_000_000)
 
 func seed(label string) []byte {
@@ -69,7 +69,7 @@ func seed(label string) []byte {
 
 func vectorIdentity(t *testing.T, s vectorSeeds) *Identity {
 	t.Helper()
-	id, err := IdentityFromSeeds(s.SignSeed, s.KEMSeed)
+	id, err := IdentityFromSeeds(s.SignSeed, s.MLDSASeed, s.KEMSeed)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,13 +77,13 @@ func vectorIdentity(t *testing.T, s vectorSeeds) *Identity {
 }
 
 func peerOf(id *Identity) Peer {
-	return Peer{SignPublicKey: id.ID(), KEMPublicKey: id.KEMPublicKey()}
+	return Peer{SignPublicKey: id.Sign.PublicKey(), KEMPublicKey: id.KEMPublicKey()}
 }
 
 func vectorOffer(agent *Identity) *agentpb.PairingOffer {
 	return &agentpb.PairingOffer{
 		ProtocolVersion: Version,
-		SignPublicKey:   agent.ID(),
+		SignPublicKey:   agent.Sign.PublicKey(),
 		KemPublicKey:    agent.KEMPublicKey(),
 		Hostname:        "arch-desktop",
 		Os:              "linux",
@@ -96,9 +96,9 @@ func generateGoVectors(t *testing.T) vectorFile {
 	t.Helper()
 	var f vectorFile
 	f.Now = vectorNow.UnixMilli()
-	f.Agent = vectorSeeds{seed("agent sign"), seed("agent kem")}
-	f.Approver = vectorSeeds{seed("approver sign"), seed("approver kem")}
-	f.RevocationSeed = seed("revocation")
+	f.Agent = vectorSeeds{seed("agent sign"), seed("agent mldsa"), seed("agent kem")}
+	f.Approver = vectorSeeds{seed("approver sign"), seed("approver mldsa"), seed("approver kem")}
+	f.RevocationSeed = append(seed("revocation"), seed("revocation mldsa")...)
 	agent := vectorIdentity(t, f.Agent)
 	approver := vectorIdentity(t, f.Approver)
 
@@ -162,7 +162,7 @@ func generateGoVectors(t *testing.T) vectorFile {
 		SealOptions{ExpiresAt: vectorNow.Add(7 * 24 * time.Hour), Retain: true})
 	add("pairing accept", "approver", approver, peerOf(agent),
 		&agentpb.Message{Body: &agentpb.Message_PairingAccept{PairingAccept: &agentpb.PairingAccept{
-			ApproverSignPublicKey: approver.ID(),
+			ApproverSignPublicKey: approver.Sign.PublicKey(),
 			ApproverKemPublicKey:  approver.KEMPublicKey(),
 			ApproverName:          "Pixel 8",
 			AgentName:             "workstation",
@@ -172,12 +172,21 @@ func generateGoVectors(t *testing.T) vectorFile {
 		}}},
 		SealOptions{ExpiresAt: vectorNow.Add(time.Minute), Pairing: &PairingBinding{Secret: code.Secret, OfferHash: code.OfferHash}})
 
-	f.ConfirmationCode = ConfirmationCode(code.OfferHash, approver.ID(), approver.KEMPublicKey())
+	f.ConfirmationCode = ConfirmationCode(code.OfferHash, approver.Sign.PublicKey(), approver.KEMPublicKey())
 	f.Auth.Origin = "https://relay.cryptex-vault.com"
 	f.Auth.Nonce = seed("nonce")
 	f.Auth.Signature = SignAuth(agent, f.Auth.Origin, f.Auth.Nonce)
-	f.Revoke = mustMarshal(t, SignRevoke(ed25519.NewKeyFromSeed(f.RevocationSeed), f.Auth.Origin, agent.ID(), f.Now))
+	f.Revoke = mustMarshal(t, SignRevoke(vectorRevocationKey(t, f.RevocationSeed), f.Auth.Origin, agent.ID(), f.Now))
 	return f
+}
+
+func vectorRevocationKey(t *testing.T, seed []byte) *SigningKey {
+	t.Helper()
+	k, err := SigningKeyFromSeeds(seed[:32], seed[32:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return k
 }
 
 func mustMarshal(t *testing.T, m proto.Message) []byte {
@@ -239,7 +248,7 @@ func checkVectors(t *testing.T, f vectorFile) {
 			if err != nil {
 				t.Fatalf("%s: %v", v.Name, err)
 			}
-			if string(peer.SignPublicKey) != string(approver.ID()) {
+			if string(peer.SignPublicKey) != string(approver.Sign.PublicKey()) {
 				t.Fatalf("%s: approver key not pinned", v.Name)
 			}
 			got = &agentpb.Message{Body: &agentpb.Message_PairingAccept{PairingAccept: accept}}
@@ -275,22 +284,18 @@ func checkVectors(t *testing.T, f vectorFile) {
 		t.Fatalf("offer: %v %v", offer, err)
 	}
 
-	if got := ConfirmationCode(code.OfferHash, approver.ID(), approver.KEMPublicKey()); got != f.ConfirmationCode {
+	if got := ConfirmationCode(code.OfferHash, approver.Sign.PublicKey(), approver.KEMPublicKey()); got != f.ConfirmationCode {
 		t.Fatalf("confirmation code %q, want %q", got, f.ConfirmationCode)
 	}
-	if got := SignAuth(agent, f.Auth.Origin, f.Auth.Nonce); string(got) != string(f.Auth.Signature) {
-		t.Fatal("auth signature differs")
+	if !VerifyAuth(agent.Sign.PublicKey(), f.Auth.Origin, f.Auth.Nonce, f.Auth.Signature) {
+		t.Fatal("auth signature does not verify")
 	}
 	var revoke agentpb.RevokeRequest
 	if err := proto.Unmarshal(f.Revoke, &revoke); err != nil {
 		t.Fatal(err)
 	}
-	revocationKey := ed25519.NewKeyFromSeed(f.RevocationSeed)
-	if !VerifyRevoke(revocationKey.Public().(ed25519.PublicKey), f.Auth.Origin, &revoke) ||
+	if !VerifyRevoke(vectorRevocationKey(t, f.RevocationSeed).PublicKey(), f.Auth.Origin, &revoke) ||
 		string(revoke.AgentKey) != string(agent.ID()) || revoke.IssuedAt != f.Now {
 		t.Fatal("revoke request does not verify")
-	}
-	if want := SignRevoke(revocationKey, f.Auth.Origin, agent.ID(), f.Now); !proto.Equal(want, &revoke) {
-		t.Fatal("revoke signature differs")
 	}
 }

@@ -12,7 +12,7 @@ import (
 
 // send queues an envelope from p and delivers it if the recipient is online.
 func (s *Server) send(p *peer, env *agentpb.Envelope) *refusal {
-	h, failure := s.checkEnvelope(env, p.key)
+	h, failure := s.checkEnvelope(env, p)
 	if failure != nil {
 		return failure
 	}
@@ -88,7 +88,7 @@ func (s *Server) accountLocked(approverKey string) string {
 
 // checkEnvelope validates an envelope the way every recipient will, so
 // forgeries and junk never get queued.
-func (s *Server) checkEnvelope(env *agentpb.Envelope, sender string) (*agentpb.EnvelopeHeader, *refusal) {
+func (s *Server) checkEnvelope(env *agentpb.Envelope, p *peer) (*agentpb.EnvelopeHeader, *refusal) {
 	if env == nil {
 		return nil, refuse(agentpb.Status_STATUS_BAD_REQUEST, "missing envelope")
 	}
@@ -99,10 +99,10 @@ func (s *Server) checkEnvelope(env *agentpb.Envelope, sender string) (*agentpb.E
 	if err != nil {
 		return nil, refuse(agentpb.Status_STATUS_BAD_REQUEST, "invalid envelope header")
 	}
-	if string(h.Sender) != sender {
+	if string(h.Sender) != p.key {
 		return nil, refuse(agentpb.Status_STATUS_BAD_REQUEST, "the envelope sender is not this connection")
 	}
-	if !agentproto.VerifySignature(env, h) {
+	if !agentproto.VerifySignature(env, p.signKey) {
 		return nil, refuse(agentpb.Status_STATUS_BAD_REQUEST, "invalid envelope signature")
 	}
 	if err := agentproto.CheckExpiry(h, s.now()); err != nil {

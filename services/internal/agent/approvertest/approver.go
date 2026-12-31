@@ -6,7 +6,6 @@ package approvertest
 
 import (
 	"context"
-	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"sync"
@@ -63,12 +62,12 @@ type Approver struct {
 
 // PairedAgent is an agent this approver paired.
 type PairedAgent struct {
-	// Key is the agent's Ed25519 public key (its relay ID).
+	// Key is the agent's relay ID.
 	Key   []byte
 	Offer *agentpb.PairingOffer
 	// RevocationKey is the private half of the key registered with the
 	// relay for /v1/revoke.
-	RevocationKey ed25519.PrivateKey
+	RevocationKey *agentproto.SigningKey
 	// ConfirmationCode is what the agent must show for the user to finish
 	// pairing (agentproto.ConfirmationCode).
 	ConfirmationCode string
@@ -211,7 +210,7 @@ func (a *Approver) Close() error {
 	return nil
 }
 
-// ID is the approver's Ed25519 public key.
+// ID is the approver's relay ID.
 func (a *Approver) ID() []byte { return a.id.ID() }
 
 // Confirmed reports whether the agent's PairingConfirm arrived.

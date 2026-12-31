@@ -29,7 +29,8 @@ func (s *Server) authenticate(p *peer, auth *agentpb.Auth, nonce []byte) *refusa
 	if s.cfg.Auth == AuthToken && !s.tokenMatches(auth.GetToken()) {
 		return unauthorized("wrong relay access token")
 	}
-	key := string(auth.GetPublicKey())
+	p.signKey = auth.GetPublicKey()
+	key := string(agentproto.RelayID(p.signKey))
 	var pass *Pass
 	if role == agentpb.Role_ROLE_APPROVER && s.cfg.Auth == AuthTicket {
 		if auth.GetPass() == "" {

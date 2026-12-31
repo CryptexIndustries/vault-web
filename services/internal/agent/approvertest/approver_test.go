@@ -60,14 +60,14 @@ func TestPairChecksTheCode(t *testing.T) {
 		t.Error("paired with a malformed code")
 	}
 	code, _ := agentproto.FormatPairingCode(&agentpb.PairingCode{
-		Version: 1, RelayUrl: "https://other.example.com", SlotId: []byte{1},
+		Version: agentproto.Version, RelayUrl: "https://other.example.com", SlotId: []byte{1},
 		Secret: make([]byte, 32), OfferHash: make([]byte, 32),
 	})
 	if _, err := a.Pair(ctx, code, nil, "x"); err == nil {
 		t.Error("paired with a code for another relay")
 	}
 	code, _ = agentproto.FormatPairingCode(&agentpb.PairingCode{
-		Version: 1, RelayUrl: relay.URL, SlotId: []byte{1}, Secret: make([]byte, 32), OfferHash: make([]byte, 32),
+		Version: agentproto.Version, RelayUrl: relay.URL, SlotId: []byte{1}, Secret: make([]byte, 32), OfferHash: make([]byte, 32),
 	})
 	if _, err := a.Pair(ctx, code, nil, "x"); err == nil {
 		t.Error("paired with a slot that doesn't exist")
@@ -87,14 +87,14 @@ func TestTamperedCopyDoesNotHideTheRequest(t *testing.T) {
 	defer a.Close()
 
 	agentID, _ := agentproto.NewIdentity()
-	offer, _ := proto.Marshal(&agentpb.PairingOffer{ProtocolVersion: 1, SignPublicKey: agentID.ID(), KemPublicKey: agentID.KEMPublicKey()})
+	offer, _ := proto.Marshal(&agentpb.PairingOffer{ProtocolVersion: agentproto.Version, SignPublicKey: agentID.Sign.PublicKey(), KemPublicKey: agentID.KEMPublicKey()})
 	slotConn, opened, err := relayclient.OpenSlot(ctx, relay.URL, offer, relayclient.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer slotConn.Close()
 	code, _ := agentproto.FormatPairingCode(&agentpb.PairingCode{
-		Version: 1, RelayUrl: relay.URL, SlotId: opened.SlotId, Secret: agentproto.NewPairingSecret(), OfferHash: agentproto.OfferHash(offer),
+		Version: agentproto.Version, RelayUrl: relay.URL, SlotId: opened.SlotId, Secret: agentproto.NewPairingSecret(), OfferHash: agentproto.OfferHash(offer),
 	})
 	_, ek, _ := ed25519.GenerateKey(rand.Reader)
 	signer, _ := ssh.NewSignerFromKey(ek)
@@ -107,7 +107,7 @@ func TestTamperedCopyDoesNotHideTheRequest(t *testing.T) {
 	}
 	defer agentConn.Close()
 
-	approverPeer := agentproto.Peer{SignPublicKey: a.ID(), KEMPublicKey: a.id.KEMPublicKey()}
+	approverPeer := agentproto.Peer{SignPublicKey: a.id.Sign.PublicKey(), KEMPublicKey: a.id.KEMPublicKey()}
 	env, err := agentproto.Seal(agentID, approverPeer, &agentpb.Message{Body: &agentpb.Message_SignRequest{SignRequest: &agentpb.SignRequest{
 		PublicKey: signer.PublicKey().Marshal(), Data: sshsig("git", "sha512"),
 	}}}, agentproto.SealOptions{ExpiresAt: time.Now().Add(time.Minute)})

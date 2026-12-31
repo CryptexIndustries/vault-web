@@ -160,7 +160,7 @@ func (s *Server) openSlot(p *peer, offer []byte) *refusal {
 	sl := &slot{
 		id:        string(randomBytes(slotIDSize)),
 		offer:     offer,
-		agentKey:  string(parsed.SignPublicKey),
+		agentKey:  string(agentproto.RelayID(parsed.SignPublicKey)),
 		peer:      p,
 		expiresAt: s.now().Add(SlotLifetime),
 	}
@@ -232,7 +232,7 @@ func (s *Server) claimSlot(p *peer, id uint32, slotID []byte) *refusal {
 
 func (s *Server) answerSlot(p *peer, req *agentpb.AnswerSlot) *refusal {
 	env := req.GetEnvelope()
-	h, failure := s.checkEnvelope(env, p.key)
+	h, failure := s.checkEnvelope(env, p)
 	if failure != nil {
 		// The approver built this envelope a moment ago; any problem with it
 		// is a bad request, expiry included.

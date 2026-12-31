@@ -81,7 +81,7 @@ func unconfirmedState(t *testing.T, seed byte, relayURL string) *State {
 	}
 	st := testState(seed)
 	st.RelayURL = relayURL
-	st.ApproverSignKey, st.ApproverKEMKey = approver.ID(), approver.KEMPublicKey()
+	st.ApproverSignKey, st.ApproverKEMKey = approver.Sign.PublicKey(), approver.KEMPublicKey()
 	return st
 }
 

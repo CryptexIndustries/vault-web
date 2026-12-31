@@ -69,7 +69,7 @@ func identity(t *testing.T) *agentproto.Identity {
 }
 
 func peer(id *agentproto.Identity) agentproto.Peer {
-	return agentproto.Peer{SignPublicKey: id.ID(), KEMPublicKey: id.KEMPublicKey()}
+	return agentproto.Peer{SignPublicKey: id.Sign.PublicKey(), KEMPublicKey: id.KEMPublicKey()}
 }
 
 func ctx(t *testing.T) context.Context {
@@ -94,7 +94,7 @@ func connect(t *testing.T, url string, id *agentproto.Identity, creds relayclien
 func pairOverFakeRelay(t *testing.T, relay *fakerelay.Relay, approver *relayclient.Conn, approverID, agent *agentproto.Identity) {
 	t.Helper()
 	c := ctx(t)
-	offer, _ := proto.Marshal(&agentpb.PairingOffer{ProtocolVersion: 1, SignPublicKey: agent.ID(), KemPublicKey: agent.KEMPublicKey()})
+	offer, _ := proto.Marshal(&agentpb.PairingOffer{ProtocolVersion: agentproto.Version, SignPublicKey: agent.Sign.PublicKey(), KemPublicKey: agent.KEMPublicKey()})
 	slotConn, opened, err := relayclient.OpenSlot(c, relay.URL, offer, relayclient.Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -108,7 +108,7 @@ func pairOverFakeRelay(t *testing.T, relay *fakerelay.Relay, approver *relayclie
 	}
 	binding := &agentproto.PairingBinding{Secret: agentproto.NewPairingSecret(), OfferHash: agentproto.OfferHash(offer)}
 	env, err := agentproto.Seal(approverID, peer(agent), &agentpb.Message{Body: &agentpb.Message_PairingAccept{PairingAccept: &agentpb.PairingAccept{
-		ApproverSignPublicKey: approverID.ID(), ApproverKemPublicKey: approverID.KEMPublicKey(),
+		ApproverSignPublicKey: approverID.Sign.PublicKey(), ApproverKemPublicKey: approverID.KEMPublicKey(),
 	}}}, agentproto.SealOptions{ExpiresAt: time.Now().Add(time.Minute), Pairing: binding})
 	if err != nil {
 		t.Fatal(err)
@@ -117,7 +117,7 @@ func pairOverFakeRelay(t *testing.T, relay *fakerelay.Relay, approver *relayclie
 	if err := approver.AnswerSlot(c, opened.SlotId, env); !relayclient.IsStatus(err, agentpb.Status_STATUS_BAD_REQUEST) {
 		t.Fatalf("answer before RegisterAgent: %v", err)
 	}
-	if err := approver.RegisterAgent(c, agent.ID(), make([]byte, 32)); err != nil {
+	if err := approver.RegisterAgent(c, agent.ID(), make([]byte, agentproto.SignPublicKeySize)); err != nil {
 		t.Fatal(err)
 	}
 	if err := approver.AnswerSlot(c, opened.SlotId, env); err != nil {
@@ -275,7 +275,7 @@ func TestExpiredSlot(t *testing.T) {
 	relay := fakerelay.Start(t)
 	c := ctx(t)
 	agent := identity(t)
-	offer, _ := proto.Marshal(&agentpb.PairingOffer{ProtocolVersion: 1, SignPublicKey: agent.ID(), KemPublicKey: agent.KEMPublicKey()})
+	offer, _ := proto.Marshal(&agentpb.PairingOffer{ProtocolVersion: agentproto.Version, SignPublicKey: agent.Sign.PublicKey(), KemPublicKey: agent.KEMPublicKey()})
 	conn, _, err := relayclient.OpenSlot(c, relay.URL, offer, relayclient.Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -335,7 +335,7 @@ func stubRelay(t *testing.T, subprotocols []string, version, keepalive uint32, d
 }
 
 func TestKeepalivePingsAtTheAnnouncedInterval(t *testing.T) {
-	url, pings := stubRelay(t, []string{relayclient.Subprotocol}, 1, 1)
+	url, pings := stubRelay(t, []string{relayclient.Subprotocol}, agentproto.Version, 1)
 	conn := connect(t, url, identity(t), relayclient.Credentials{})
 	time.Sleep(2600 * time.Millisecond)
 	if n := pings.Load(); n < 2 || n > 3 {
@@ -347,11 +347,11 @@ func TestKeepalivePingsAtTheAnnouncedInterval(t *testing.T) {
 }
 
 func TestHandshakeRefusals(t *testing.T) {
-	url, _ := stubRelay(t, nil, 1, 1)
+	url, _ := stubRelay(t, nil, agentproto.Version, 1)
 	if _, err := relayclient.Connect(ctx(t), url, identity(t), relayclient.Credentials{}, relayclient.Options{}); err == nil {
 		t.Fatal("connected without the subprotocol")
 	}
-	url, _ = stubRelay(t, []string{relayclient.Subprotocol}, 2, 1)
+	url, _ = stubRelay(t, []string{relayclient.Subprotocol}, agentproto.Version+1, 1)
 	if _, err := relayclient.Connect(ctx(t), url, identity(t), relayclient.Credentials{}, relayclient.Options{}); err == nil {
 		t.Fatal("connected to a relay with another protocol version")
 	}
@@ -385,7 +385,7 @@ func TestSendChecksTheEnvelopeSize(t *testing.T) {
 	pairOverFakeRelay(t, relay, approver, approverID, agentID)
 	agent := connect(t, relay.URL, agentID, relayclient.Credentials{Role: agentpb.Role_ROLE_AGENT})
 
-	// seal makes an envelope of data bytes plus about 1.3 KiB.
+	// seal makes an envelope of data bytes plus about 4.6 KiB.
 	seal := func(data int) *agentpb.Envelope {
 		env, err := agentproto.Seal(agentID, peer(approverID), &agentpb.Message{Body: &agentpb.Message_SignRequest{SignRequest: &agentpb.SignRequest{
 			Data: make([]byte, data),
@@ -410,8 +410,8 @@ func TestSendChecksTheEnvelopeSize(t *testing.T) {
 	}
 
 	// One just under the limit goes through, and the other side reads it.
-	near := seal(agentproto.MaxEnvelopeSize - 2048)
-	if n := proto.Size(near); n > agentproto.MaxEnvelopeSize || n < agentproto.MaxEnvelopeSize-2048 {
+	near := seal(agentproto.MaxEnvelopeSize - 5<<10)
+	if n := proto.Size(near); n > agentproto.MaxEnvelopeSize || n < agentproto.MaxEnvelopeSize-5<<10 {
 		t.Fatalf("test envelope of %d bytes", n)
 	}
 	if err := agent.Send(c, near); err != nil {
@@ -425,7 +425,7 @@ func TestSendChecksTheEnvelopeSize(t *testing.T) {
 
 func TestFloodingRelayGetsDisconnected(t *testing.T) {
 	c := ctx(t)
-	url, _ := stubRelay(t, []string{relayclient.Subprotocol}, 1, 30, relayclient.MaxQueuedFrames, 1)
+	url, _ := stubRelay(t, []string{relayclient.Subprotocol}, agentproto.Version, 30, relayclient.MaxQueuedFrames, 1)
 	conn := connect(t, url, identity(t), relayclient.Credentials{})
 	// A full queue is fine.
 	if err := conn.Send(c, &agentpb.Envelope{}); err != nil {

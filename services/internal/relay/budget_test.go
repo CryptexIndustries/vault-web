@@ -1,7 +1,6 @@
 package relay
 
 import (
-	"crypto/ed25519"
 	"fmt"
 	"strings"
 	"testing"
@@ -86,7 +85,7 @@ func TestAccountQueueBudget(t *testing.T) {
 // the recipient's outbound queue holds it, so it counts against the budgets
 // until the writer takes it or the connection goes.
 func TestOutboundQueueCountsAgainstBudget(t *testing.T) {
-	const size = 60 << 10
+	const size = 56 << 10
 	h := newHarness(t, AuthToken, func(cfg *Config) {
 		cfg.MaxQueueBytes = 1 << 20
 		cfg.MaxAccountQueueBytes = 1 << 20
@@ -101,7 +100,7 @@ func TestOutboundQueueCountsAgainstBudget(t *testing.T) {
 	for i := 0; i < 1000 && !refused; i++ {
 		env := h.seal(f.approver, f.agent, true, time.Hour)
 		env.Ciphertext = make([]byte, size)
-		env.Signature = ed25519.Sign(f.approver.Sign, agentproto.SigningInput(env))
+		env.Signature = f.approver.Sign.Sign(agentproto.SigningInput(env))
 		switch st := f.a.status(sendFrame(env)); st {
 		case agentpb.Status_STATUS_OK:
 		case agentpb.Status_STATUS_LIMIT_REACHED:
